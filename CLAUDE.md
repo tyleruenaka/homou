@@ -4,7 +4,7 @@ Homou (homou.io, Greek for "together") is an open source CRM for one person or a
 
 ## Commands
 - `npm start` runs the app on http://localhost:4747. It installs and builds what is missing first (`scripts/prepare.mjs`). `npm run dev` runs it with live reload on 4748.
-- `npm run typecheck`, `npm test`, `npm run check:private`. All of them have to pass, and CI runs them too.
+- `npm run typecheck`, `npm test`, `npm run check:private`, `npm run check:style`. All of them have to pass, and CI runs them too.
 - Env for a throwaway copy: `CRM_PORT`, `CRM_WEB_PORT`, `CRM_DATA_DIR`. Never point a test at `data/`, that is the real data.
 - A new data folder gets `server/db/seed.ts` once and then opens with the opening (`web/src/features/opening/`), which asks the few questions of the setup. `web/src/pages/setup.tsx` has the same ones on a plain page, in case it cannot run. `POST /api/account/sample` fills it with made-up people.
 
@@ -30,7 +30,7 @@ Homou (homou.io, Greek for "together") is an open source CRM for one person or a
 - Server runs TypeScript directly in Node: relative imports with `.ts` extensions, `import type` for types, no enums, no path aliases. Client uses `@/` and `@shared/`.
 - Use the libraries already installed before writing anything by hand: shadcn components, Lucide icons, TanStack Table, dnd-kit, FullCalendar, React Flow, Tiptap, Recharts through `ui/chart.tsx`, cmdk, date-fns. Do not add a dependency without a strong reason.
 - Reuse `components/app/*`: `Page`, `EmptyState`, `useConfirm`, `ContactAvatar`, `ContactLink`, `ContactPicker`, `TagBadge`, `TagPicker`, `DateTimePicker`, `FieldInput`, `MultiSelect` (every choice of several things, also through `TagSelect`), `FilterBuilder`, `FilterMenu`, `FieldSelect`, `MergeField`, `MergeMenu`, `TabBar`, `SearchInput`, `StartCard`, `ValueAxis` (the numbers beside a chart), `BrandLogo` (every outside service), `Mark` and `Wordmark` (our own logo). `hooks/use-wide.ts` says whether a screen has room for an extra column, because Ask AI can take part of the window. A screen with a top bar of its own keeps the place of the buttons at the top right (dialer, light or dark, Ask AI) free with `pr-(--top-end)`, and `useWide` on that bar says what fits next to them.
-- Smallest code that does the job. No speculative options, no abstractions with one user, no comments that repeat the code. Comment only a non-obvious why.
+- Smallest code that does the job. No speculative options, no abstractions with one user, no new comments in the code. Names and types say it. The few that may stay are in CONTRIBUTING.md, "House style".
 - No secrets in responses, logs or the repo. Never render outside HTML without DOMPurify and the sandboxed frame.
 - Nothing about a real person or business in the repo: no names, addresses, numbers, ids or folders. Use `name@example.com`, `(415) 555-0123` and made-up people. On screen the person using it is "you".
 - It has to run on macOS, Windows and Linux. Anything only a Mac can do is optional and looked for first.

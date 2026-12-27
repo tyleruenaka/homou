@@ -24,9 +24,10 @@ npm run typecheck
 npm run build
 npm test
 npm run check:private
+npm run check:style
 ```
 
-The same four run on every pull request. They need no accounts and no keys: `tests/` has stand-ins for Google, Twilio, Cloudflare and Supabase. No test may reach the internet.
+The same five run on every pull request. They need no accounts and no keys: `tests/` has stand-ins for Google, Twilio, Cloudflare and Supabase. No test may reach the internet.
 
 Three test files and a script run the CRM in Cloudflare's own runtime on your computer. It is large, so it is not a part of this project. `npm install miniflare` in any other folder, then:
 
@@ -54,6 +55,16 @@ Read `CLAUDE.md` first. It is short and holds the structure, the code rules and 
 - A fixed bug comes with a test that failed before.
 - Screens: try it at 1280 and 390 pixels wide, in light and dark. Put a screenshot in the pull request.
 - Everything that leaves the CRM goes through `sendMessage`. What an agent may do is decided in `decide()`, not in its prompt.
+
+## House style
+`npm run check:style` compares your branch with `main` and looks only at what is new. Another branch to compare with goes at the end: `npm run check:style -- next-version`. On a pull request it marks the line.
+
+It fails for:
+- A new comment in the code. Let names and types say it. These may stay: a licence, what a tool needs to work (`/// <reference>`, `@vite-ignore`), and a link to an issue or a document outside that explains it.
+- A check that was switched off, such as `@ts-ignore` or `eslint-disable`. Fix what it found.
+- A pull request without one of its five headings, or with nothing under it. The template has them.
+
+It gives a hint, and never fails, for long dashes and stock words in what you write, and for more than 1,000 changed lines.
 
 ## Adding a connection
 One entry in `TOPICS` in `shared/connections.ts`, under what people want it for. The Connections page, the first-time setup, Home and the search show it from there. The types then point to the rest: its logo in `web/src/components/app/brand-logo.tsx`, what is inside its card in `web/src/features/settings/connections.tsx`, how it is doing and what "Test it" does in `server/services/connection-tests.ts`, and whether it is connected in `server/services/setup.ts`.
