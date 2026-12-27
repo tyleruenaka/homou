@@ -303,7 +303,7 @@ add({
   // An automation can text and email by itself, so starting one counts as reaching the person.
   name: 'add_to_workflow', label: 'Add a contact to an automation', group, risk: 'outbound', description: 'Puts a contact into an automation or email campaign, which may message them. When it is off or paused, they start once it is on.', input: z.object({ contactId, workflowId: automation }),
   title: a => `Add ${findContact(a.contactId)?.name ?? 'someone'} to the automation "${flow(a.workflowId).name}"`,
-  run: a => { const w = flow(a.workflowId), { added, skipped } = addPeople(w.id, { contactIds: [a.contactId], spread: false, unsure: 'add' }); return added ? `Added to ${to(w)}.${next(w)}` : `Not added: ${skipped[0]?.reason ?? 'they are already in it'}` },
+  run: async a => { const w = flow(a.workflowId), { added, skipped } = await addPeople(w.id, { contactIds: [a.contactId], spread: false, unsure: 'add' }); return added ? `Added to ${to(w)}.${next(w)}` : `Not added: ${skipped[0]?.reason ?? 'they are already in it'}` },
 })
 const crowdIn = { ...who, tag: z.string().max(200).optional().describe('Everyone with this tag') }
 type Crowd = z.infer<z.ZodObject<typeof crowdIn>>
@@ -323,8 +323,8 @@ own({
     unsure: z.enum(['add', 'leave_out']).optional().describe('What the owner wants with addresses nobody could check. Only after this tool asked'),
   }),
   title: a => { const w = flow(a.workflowId); return `Add ${named(a).said} to the automation "${w.name}"${w.status === 'published' ? ', which is on' : ''}` },
-  run: ({ workflowId, start, unsure, ...a }) => {
-    const w = flow(workflowId), r = addPeople(w.id, { contactIds: named(a).ids, source: a.tag ?? a.list, unsure, ...(start && { start: { ...start, at: start.at ? toMs(start.at) : undefined } }) })
+  run: async ({ workflowId, start, unsure, ...a }) => {
+    const w = flow(workflowId), r = await addPeople(w.id, { contactIds: named(a).ids, source: a.tag ?? a.list, unsure, ...(start && { start: { ...start, at: start.at ? toMs(start.at) : undefined } }) })
     if (r.ask?.length) return `Nobody was added yet. ${r.ask.map(q => `${q.count}: ${EMAIL_STATUS_LABELS[q.status].toLowerCase()}`).join('. ')}. Some of those may bounce. Ask the owner whether they should be in, then call this again with "unsure".`
     return `${many(r.added)} added to ${to(w)}.${leftOut(r.skipped)}${r.added ? `${r.spread ? ' Their emails go out a little each day.' : ''}${next(w)}` : ''}`
   },

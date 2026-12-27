@@ -50,7 +50,7 @@ const mail = (n: number, config: Record<string, any> = {}) => s(`send_email_${n}
 const pause = (amount: number, unit = 'days', n = 1) => s(`wait_${n}`, { mode: 'duration', duration: { amount, unit } })
 
 const note = (n: number) => s(`add_note_${n}`, { body: `n${n}` })
-const start = async (steps: WorkflowStep[], n: number, settings: Parameters<typeof flow>[1] = {}) => { const people = Array.from({ length: n }, () => person()), w = flow(steps, settings); addPeople(w.id, { contactIds: people.map(p => p.id) }); return { w: publish(w.id), people } }
+const start = async (steps: WorkflowStep[], n: number, settings: Parameters<typeof flow>[1] = {}) => { const people = Array.from({ length: n }, () => person()), w = flow(steps, settings); await addPeople(w.id, { contactIds: people.map(p => p.id) }); return { w: publish(w.id), people } }
 const live = (w: { id: string }, steps: WorkflowStep[], how: Parameters<typeof publish>[1] = { people: 'move' }) => { saveWorkflow(w.id, { graph: { triggers: [], steps } }); return publish(w.id, how) }
 /** Asleep for a while, and then a few minutes awake. */
 const later = async (ms: number) => { await goTo(Date.now() + ms); for (let i = 0; i < 4; i++) await goTo(Date.now() + MIN) }
@@ -98,7 +98,7 @@ it('brings people who were through to what was added at the end, only when asked
   expect(said(c)).toEqual(['Email 1', 'Email 2', 'Email 3']); expect(said(gone)).toEqual(['Email 1'])
 })
 it('withdraws a question about a step that is gone', async () => {
-  const c = person(), w = publish(flow([s('send_sms_1', { body: 'May I?', approve: true }), note(1)]).id); const d = person({ phone: '+14155550142' }); addPeople(w.id, { contactIds: [d.id] }); void c
+  const c = person(), w = publish(flow([s('send_sms_1', { body: 'May I?', approve: true }), note(1)]).id); const d = person({ phone: '+14155550142' }); await addPeople(w.id, { contactIds: [d.id] }); void c
   await goTo(at(2027, 6, 7, 10)); expect(listApprovals('pending')).toHaveLength(1)
   live(w, [note(1)]); expect(listApprovals('pending')).toEqual([]); await goTo(at(2027, 6, 7, 10, 1)); expect(leadOf(w.id, d.id).status).toBe('done')
 })

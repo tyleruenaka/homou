@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { dueLabel, endOfDay, parseTask } from '../web/src/features/tasks/parse.ts'
 
 // Thursday
@@ -49,6 +49,8 @@ describe('quick add', () => {
     expect(parseTask('Watch Tomorrow Never Dies', now, ['date'])).toMatchObject({ title: 'Watch Tomorrow Never Dies', dueAt: null })
   })
   it('names due dates plainly', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    onTestFinished(() => { vi.useRealTimers() })
     expect([at(12, 24), at(12, 25, 15), at(12, 28), at(1, 5, 9, 30, 2027)].map(ms => dueLabel(ms, now.getTime())).slice(2)).toEqual(['Monday', 'Jan 5, 2027, 9:30 AM'])
   })
 })

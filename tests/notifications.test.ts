@@ -64,7 +64,7 @@ it('gives way to better news about the same message', () => {
 })
 it('tells about answers to an email campaign, a pause and nothing twice', async () => {
   const people = ['Ann Low', 'Ben Fox', 'Cid Ray'].map(person), w = createWorkflow({ name: 'Clinics', list: true, graph: { triggers: [], steps: fromEmails([{ id: 's', waitDays: 0, wordings: [{ subject: 'Hi', html: '<p>Hello</p>' }] }]) }, settings: { sending: { stopForCompany: false } } })
-  addPeople(w.id, { contactIds: people.map(p => p.id) })
+  await addPeople(w.id, { contactIds: people.map(p => p.id) })
   publish(w.id, { practice: true })
   for (const p of people) await sendMessage({ contactId: p.id, channel: 'email', subject: 'Hi', body: 'Hello', practice: true, origin: { workflowId: w.id, stepId: 's', variantId: 'a' } })
   await eventsSettled(); db.delete(notifications).run()

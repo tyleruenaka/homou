@@ -14,7 +14,7 @@ import { changeQuietly, endsToTakeBack, waitsBy } from '../workflows/quiet.ts'
 import { changeCompany, findCompany } from './companies.ts'
 import { findContact, findOrCreateCompany, updateContact } from './contacts.ts'
 import { listFields } from './fields.ts'
-import { asOneMove, findOpportunity, listPipelines, updateOpportunity } from './opportunities.ts'
+import { asOneMove, findOpportunity, listPipelines, spreadOut, updateOpportunity } from './opportunities.ts'
 import { listTags } from './tags.ts'
 
 type Patch = Record<string, any>
@@ -71,6 +71,7 @@ export async function editMany(what: ManyWhat, input: Input): Promise<{ was: Pat
   }))))
   const takeBack = one ? null : endsToTakeBack(what, list.map(r => r.id))
   const was: Patch[] = (await runAs({ ...actor, depth }, () => (what === 'opportunities' ? asOneMove(list.map(o => o.id), !one, change) : change()))).flat()
+  if (what === 'opportunities') for (const id of new Set(list.flatMap((o: Patch) => (o.position === undefined ? [] : o.stageId ?? [])))) spreadOut(id)
   if (what === 'contacts' && actor.eyes && actor.eyes.sees !== 'all') for (const w of was) if (w.companyId) { if (one) hiddenCompanies.set(`${actor.by} ${w.id}`, { id: w.companyId, at: Date.now() }); w.companyId = HIDDEN_COMPANY }
   for (const [key, { at }] of hiddenCompanies) if (!fresh(at)) hiddenCompanies.delete(key)
   if (takeBack) asCrm(takeBack)

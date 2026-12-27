@@ -214,3 +214,9 @@ it('lets somebody who works alone hand over to a number', async () => {
   // Nobody else here says how it went.
   expect(box.querySelector('[data-call-notes]')).toBeTruthy()
 })
+it('says on the computer who is calling while nobody looks at the CRM', async () => {
+  const shown: string[] = []
+  vi.stubGlobal('Notification', class { static permission = 'granted'; constructor(title: string) { shown.push(title) } close() {} }); const looks = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  await comes(); await pass(10_000)
+  expect(shown).toEqual(['Maya Chen is calling']); looks.mockRestore()
+})

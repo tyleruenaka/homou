@@ -2,7 +2,7 @@ import { and, eq, like } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SENDING } from '../shared/campaigns.ts'
 import { app } from '../server/app.ts'
-import { activities, agents, companies, db, notes, opportunities, settings, workflowPeople, workflowRuns } from '../server/db/index.ts'
+import { activities, agents, companies, db, notes, opportunities, settings, sqlite, workflowPeople, workflowRuns } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { eventsSettled, NO_START, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { undoWindow } from '../server/lib/undo.ts'
@@ -10,7 +10,7 @@ import { createCompany, getCompany } from '../server/services/companies.ts'
 import { createContact, getContact } from '../server/services/contacts.ts'
 import { createField } from '../server/services/fields.ts'
 import { receiveMessage } from '../server/services/messages.ts'
-import { createOpportunity, getOpportunity, listPipelines, releaseMoves, tellMoves, updateOpportunity } from '../server/services/opportunities.ts'
+import { createOpportunity, createPipeline, getOpportunity, listPipelines, releaseMoves, tellMoves, updateOpportunity } from '../server/services/opportunities.ts'
 import { addTag, resolveTag } from '../server/services/tags.ts'
 import { deleteContacts } from '../server/services/trash.ts'
 import { tick, workflowsSettled } from '../server/workflows/engine.ts'
@@ -131,6 +131,17 @@ describe('automations and a change to many', () => {
     await post('/opportunities/many', { ids: [a.id], values: { 'opportunity.stage_id': s[2] } })
     await settle(90)
     expect(told()).toEqual([[s[0], s[1], 0], [s[1], s[2], 98]])
+  })
+  it('makes room between the places of a stage once at the end, however many come back', async () => {
+    const s = createPipeline({ name: 'Room', stages: ['One', 'Two', 'Three'].map(name => ({ name })) }).stages.map(x => x.id), ids = Array.from({ length: 60 }, (_, i) => createOpportunity({ name: `Room ${i}`, stageId: s[0], position: i + 1 }).id), late = createOpportunity({ name: 'Late', stageId: s[2] })
+    const { was } = (await post('/opportunities/many', { ids, values: { 'opportunity.stage_id': s[1] } })).json
+    updateOpportunity(late.id, { stageId: s[0] })
+    sqlite.exec('create temp table placed (id text); create temp trigger placed after update of position on main.opportunities begin insert into placed values (new.id); end')
+    await post('/opportunities/many', { changes: was })
+    const placed = sqlite.prepare('select count(*) from placed').pluck().get()
+    sqlite.exec('drop trigger temp.placed; drop table temp.placed')
+    const there = db.select({ id: opportunities.id, position: opportunities.position }).from(opportunities).where(eq(opportunities.stageId, s[0])).orderBy(opportunities.position).all()
+    expect([placed, there.map(o => o.position), there.map(o => o.id).filter(id => id !== late.id)]).toEqual([121, Array.from({ length: 61 }, (_, i) => i + 1), ids])
   })
   it('counts the seconds of Undo from the end of the whole edit, however long it takes', async () => {
     const s = stages(), ids = Array.from({ length: 900 }, (_, i) => createOpportunity({ name: `Many ${i}`, stageId: s[0] }).id), held = () => db.select().from(settings).where(like(settings.key, 'held_moves%')).all().length

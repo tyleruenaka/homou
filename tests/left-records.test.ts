@@ -110,7 +110,7 @@ describe('going back to a backup', () => {
 
   it('counts everybody on a list, also who did not start yet, and starts nobody', async () => {
     const people = [person(), person()], list = createWorkflow({ name: 'Spring offer', graph: { triggers: [{ id: 't', type: 'manual', config: {} }], steps: [{ id: 'e', type: 'send_email', config: { subject: 'Hello', html: '<p>Hi</p>' } }] }, settings: { sending: { ...DEFAULT_SENDING, timezone: 'UTC' } } as never })
-    addPeople(list.id, { contactIds: people.map(p => p.id) })
+    await addPeople(list.id, { contactIds: people.map(p => p.id) })
     publish(list.id, { practice: true })
     await wentBack()
     nudge(); await workflowsSettled()

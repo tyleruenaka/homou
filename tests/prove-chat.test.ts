@@ -88,7 +88,7 @@ describe('email campaigns', () => {
     const steps = (html: string) => ({ triggers: [], steps: fromEmails([{ waitDays: 0, wordings: [{ subject: 'Hello', html }] }]) }), w = createWorkflow({ name: 'Bakers', list: true, graph: steps('') })
     const empty = await using('Start it in practice', ['switch_workflow', { workflowId: 'Bakers', to: 'on', practice: true }])
     expect(empty.steps[0].status).toBe('failed'); expect(empty.said[0]).toContain('not even in practice'); expect(listApprovals('pending')).toEqual([])
-    saveWorkflow(w.id, { graph: steps('<p>Hi</p>') }); addPeople(w.id, { contactIds: [createContact({ firstName: 'Cy', email: 'cy@bakery.example' }).id] })
+    saveWorkflow(w.id, { graph: steps('<p>Hi</p>') }); await addPeople(w.id, { contactIds: [createContact({ firstName: 'Cy', email: 'cy@bakery.example' }).id] })
     const ready = await using('Start it in practice', ['get_workflow', { workflowId: 'Bakers' }], ['switch_workflow', { workflowId: 'Bakers', to: 'on', practice: true }], ['switch_workflow', { workflowId: 'Bakers', to: 'on' }])
     expect(ready.said[0]).toMatch(/mailbox.*To try it in practice, nothing is missing\./)
     expect(ready.steps.map(s => s.status)).toEqual(['done', 'waiting', 'failed']); expect(ready.steps[1].label).toBe('Try "Bakers" in practice: 1 email to 1 person, nothing is really sent')

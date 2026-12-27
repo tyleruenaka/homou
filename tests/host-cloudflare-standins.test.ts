@@ -72,6 +72,18 @@ describe('the database', () => {
     db.prepare("select strftime('%s', 'now')").get(); db.prepare("select strftime('%s', 'now')").get()
     expect(asked).toHaveLength(2)
   })
+  it('forgets only answers about the settings when a line goes from the settings', () => {
+    db.exec('create table settings (key text primary key, value text)')
+    db.prepare('insert into settings values (?, ?), (?, ?)').run('held', '1', 'kept', '2')
+    const people = db.prepare('select count(*) from t').pluck(), lines = db.prepare('select count(*) from settings').pluck(), n = people.get()
+    expect(lines.get()).toBe(2)
+    db.prepare('delete from "settings" where key = ?').run('held')
+    asked.length = 0
+    expect([people.get(), asked.length, lines.get(), asked.length]).toEqual([n, 0, 1, 1])
+    db.prepare('delete from t where id = ?').run('nobody')
+    asked.length = 0
+    expect([people.get(), asked.length]).toEqual([n, 1])
+  })
   it('forgets an answer that was about the table only by another name', () => {
     db.exec('create table messages (id text)')
     db.exec('drop table if exists temp.message_facts; create temp table message_facts as select id from messages m')
@@ -120,6 +132,12 @@ it('says in plain words that the free plan is used up for today', () => {
   const { exec: before } = place.storage.sql
   place.storage.sql.exec = () => { throw new Error('Exceeded allowed rows read in Durable Objects free tier.') }
   try { expect(() => db.prepare('select 12345').get()).toThrow(expect.objectContaining({ status: 503, message: expect.stringMatching(/midnight UTC/) })) } finally { place.storage.sql.exec = before }
+  expect(place).toHaveProperty('usedUpAt', expect.any(Number))
+})
+
+it('puts the count of the free day at Cloudflare into the finished program', async () => {
+  const at: string = path.join(ROOT, 'scripts/build-cloudflare.mjs'), { make } = await import(pathToFileURL(at).href)
+  expect(Object.keys((await make({ minify: false })).meta.inputs).filter(f => /(host|cloudflare)\/usage\.ts$/.test(f))).toEqual(['host/cloudflare/usage.ts'])
 })
 
 // They only ever run on Linux, with its kind of folders.

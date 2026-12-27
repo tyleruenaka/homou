@@ -78,7 +78,7 @@ r.get('/:id/people', c => {
   const { ids, ...q } = query(c)
   return c.json(listPeople(c.req.param('id'), { ...q, ids: ids?.split(','), limit: Math.min(num(c, 'limit') ?? 100, 500), offset: num(c, 'offset') } as PeopleQuery))
 })
-r.post('/:id/people', async c => { const done = addPeople(c.req.param('id'), await body(c, peopleInput) as PeopleInput); nudge(); return c.json(done) })
+r.post('/:id/people', async c => { const done = await addPeople(c.req.param('id'), await body(c, peopleInput) as PeopleInput); nudge(); return c.json(done) })
 r.post('/:id/people/update', async c => c.json({ changed: updatePeople(c.req.param('id'), await body(c, peoplePatch)) }))
 r.post('/:id/people/remove', async c => c.json({ removed: removePeople(c.req.param('id'), (await body(c, z.object({ ids: z.array(id).min(1).max(100_000) }))).ids) }))
 r.post('/:id/mailboxes/:mailboxId/let-go', c => c.json({ people: letGo(c.req.param('id'), c.req.param('mailboxId')) }))

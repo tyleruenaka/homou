@@ -6,8 +6,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls = vi.hoisted(() => ({ list: [] as { path: string; body?: any }[], answer: async (): Promise<any> => ({ text: 'We build kitchens.' }) }))
-vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: { get: () => new Promise(() => {}), patch: async (path: string, body: any) => { calls.list.push({ path, body }); return {} }, post: async (path: string, body: any) => { calls.list.push({ path, body }); return calls.answer() } } }))
-const { queryClient } = await import('../web/src/lib/queries'), { BusinessSettings } = await import('../web/src/features/settings/business'), { default: SetupPage } = await import('../web/src/pages/setup'), { SetupBar } = await import('../web/src/features/setup/first-run')
+vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: { get: () => new Promise(() => {}), patch: async (path: string, body: any) => { calls.list.push({ path, body }); return {} }, post: async (path: string, body: any) => { calls.list.push({ path, body }); return calls.answer() }, put: async () => ({}) } }))
+const { queryClient } = await import('../web/src/lib/queries'), { BusinessSettings } = await import('../web/src/features/settings/business'), { default: SetupPage } = await import('../web/src/pages/setup'), { SetupBar } = await import('../web/src/features/setup/first-run'), { hostNext } = await import('../web/src/features/settings/online-next')
 
 let root: Root
 beforeAll(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, EventSource: class { addEventListener() {} close() {} } }); Object.assign(navigator, { locks: { request: () => new Promise(() => {}) } }); Element.prototype.scrollIntoView = () => {}; Element.prototype.scrollTo = () => {} })
@@ -99,5 +99,12 @@ describe('the setup on a plain page', () => {
     await act(async () => root.unmount()); document.body.innerHTML = ''
     await show(createElement(SetupBar))
     expect(document.querySelector('a')!.getAttribute('href')).toBe('/setup?step=connect')
+  })
+  it('has the move ready at the end when it should run at Cloudflare', async () => {
+    queryClient.setQueryData(['prefs'], { opening: { host: 'cloudflare' } })
+    const again = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
+    await page({ ownerEmail: 'robin@example.com' }, true, '/setup?step=start'); await press('Skip setup')
+    expect([calls.list.at(-1)!.path, hostNext.get()]).toEqual(['/setup/finish', 'cloudflare'])
+    hostNext.set(null); again.mockRestore()
   })
 })

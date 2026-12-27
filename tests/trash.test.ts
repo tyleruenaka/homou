@@ -100,7 +100,7 @@ async function known() {
   const call = saveCall({ contactId: c.id, direction: 'in', status: 'completed', durationSec: 60, transcript: 'Quorra speaking' })
   const ring = createTask({ title: 'Ring Zyxel', type: 'call', contactId: c.id, dueAt: dayEnd(Date.now()) }), many = await messageMany({ ids: [c.id], channel: 'sms', body: 'News for {{contact.first_name}}' })
   setResult(logCall({ phone: c.phone!, contactId: c.id, direction: 'out', outcome: 'answered', notes: 'Quorra likes it', taskId: 'none' }).id, 'no_answer')
-  const w = flow([sms('First'), wait(1), sms('Second')]), run = enroll(w.id, { contactId: c.id })!, list = flow([wait(1)]); addPeople(list.id, { contactIds: [c.id], start: { at: Date.now() + 24 * HOUR } })
+  const w = flow([sms('First'), wait(1), sms('Second')]), run = enroll(w.id, { contactId: c.id })!, list = flow([wait(1)]); await addPeople(list.id, { contactIds: [c.id], start: { at: Date.now() + 24 * HOUR } })
   await workflowsSettled()
   const ai = db.insert(aiRuns).values({ kind: 'agent', contactId: c.id, title: 'About Zyxel', prompt: 'Zyxel', output: 'Quorra is nice', status: 'needs_approval', costUsd: 0.5 }).returning().get()
   const asked = requestApproval({ tool: 'send_sms', args: { contactId: c.id, body: 'Zyxel?' }, title: 'Text Zyxel', contactId: c.id, runId: ai.id })
@@ -365,11 +365,11 @@ describe('the same address again', () => {
     enroll(w.id, { contactId: through.id }); enroll(other.id, { contactId: waiting.id }); await workflowsSettled()
     deleteContacts([through.id, waiting.id, fresh.id])
     const rows = (c: { phone: string | null }) => [{ firstName: 'x', phone: c.phone! }]
-    expect(addPeople(w.id, { rows: rows(through) })).toMatchObject({ added: 0, back: 0, skipped: [{ reason: 'They have been through it before', count: 1 }] })
-    expect(addPeople(w.id, { rows: rows(fresh) })).toMatchObject({ added: 1, back: 1, contactIds: [fresh.id] })
+    expect(await addPeople(w.id, { rows: rows(through) })).toMatchObject({ added: 0, back: 0, skipped: [{ reason: 'They have been through it before', count: 1 }] })
+    expect(await addPeople(w.id, { rows: rows(fresh) })).toMatchObject({ added: 1, back: 1, contactIds: [fresh.id] })
     expect([isDeleted(through.id), isDeleted(fresh.id)]).toEqual([true, false])
     // Somebody who was in the middle of it is back where they stood.
-    expect(addPeople(other.id, { rows: rows(waiting) })).toMatchObject({ added: 0, back: 1, skipped: [{ reason: 'Already in it', count: 1 }] })
+    expect(await addPeople(other.id, { rows: rows(waiting) })).toMatchObject({ added: 0, back: 1, skipped: [{ reason: 'Already in it', count: 1 }] })
     expect([isDeleted(waiting.id), db.select().from(workflowRuns).where(eq(workflowRuns.contactId, waiting.id)).all().map(r => r.status)]).toEqual([false, ['waiting']])
   })
 })
@@ -482,7 +482,7 @@ describe('the end', () => {
     eraseContacts([findByAddress({ phone: number })!.id])
     // In a list for an automation, for somebody who is here already and for somebody new.
     const here = createContact({ firstName: 'Here', email: 'here@example.com' }), w = flow([sms('Hi')])
-    addPeople(w.id, { rows: [{ firstName: 'Here', email: 'here@example.com', phone: number }, { firstName: 'New', phone: said.phone! }] }); startPeople(); await workflowsSettled()
+    await addPeople(w.id, { rows: [{ firstName: 'Here', email: 'here@example.com', phone: number }, { firstName: 'New', phone: said.phone! }] }); startPeople(); await workflowsSettled()
     expect(getContact(here.id)).toMatchObject({ phone: number, dnd: { sms: true, email: true } })
     expect(db.select().from(messages).all()).toEqual([])
     // It did not agree to texts back then, whatever a file says now.
@@ -512,11 +512,11 @@ describe('what changes around them', () => {
     deleteContacts([c.id]); deleteCalendar(type.id); bringBack([c.id])
     expect(listAppointments({ contactId: c.id })).toMatchObject([{ id: a.id, calendarId: listCalendars()[0].id }])
   })
-  it('brings back a company whose name comes in again, instead of a second one', () => {
+  it('brings back a company whose name comes in again, instead of a second one', async () => {
     const [one, two] = [createCompany({ name: 'Acme' }), createCompany({ name: 'Bolt' })], c = person({ companyId: one.id }), w = flow([sms('Hi')])
     deleteCompany(one.id); deleteCompany(two.id)
     importContacts({ rows: [{ name: 'New One', email: 'one@example.com', companyName: 'acme' }] })
-    addPeople(w.id, { rows: [{ name: 'New Two', phone: '+14155550122', companyName: 'BOLT' } as never] })
+    await addPeople(w.id, { rows: [{ name: 'New Two', phone: '+14155550122', companyName: 'BOLT' } as never] })
     expect(listCompanies().map(f => [f.id, f.contactCount]).sort()).toEqual([[one.id, 2], [two.id, 1]].sort())
     expect(getContact(c.id).companyName).toBe('Acme')
   })
@@ -675,7 +675,7 @@ describe('texts and emails to many people, calls and their results', () => {
     noteEvent(of(b).id, { type: 'unsubscribe' }); await eventsSettled()
     expect([listContacts().total, news(), blockedAs(a.email!), blockedAs(b.email!)]).toEqual([0, [], 'unsubscribed', 'unsubscribed'])
     // The same after an email of an automation, which knows what the answer meant once they are back.
-    const f = person(), w = flow([wait(1)]); addPeople(w.id, { contactIds: [f.id] }); startPeople()
+    const f = person(), w = flow([wait(1)]); await addPeople(w.id, { contactIds: [f.id] }); startPeople()
     const sent = await sendMessage({ contactId: f.id, channel: 'email', subject: 'Offer', body: 'Hi' }); db.update(emailSends).set({ workflowId: w.id, practice: false }).where(eq(emailSends.messageId, sent.id)).run()
     deleteContacts([f.id]); email(f.email!, 'Unsubscribe'); await eventsSettled()
     expect([findContact(f.id), blockedAs(f.email!)]).toEqual([null, 'unsubscribed'])

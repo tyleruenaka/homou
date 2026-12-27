@@ -187,7 +187,7 @@ describe('where they are', () => {
   })
   it('counts the day someone gets in through the list, whatever brought them', async () => {
     const w = flow({ again: true }), a = person()
-    addPeople(w.id, { contactIds: [a.id] })
+    await addPeople(w.id, { contactIds: [a.id] })
     expect('run' in enrollAs(getWorkflow(w.id), { contactId: a.id }, { type: 'manual' })).toBe(true)
     expect(automationStats(w.id).people.people).toBe(1)
   })

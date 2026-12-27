@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it } from 'vitest'
-import { bookingHtml, type BookedView, type PageData } from '../cloud/booking-page.ts'
+import { bookingHtml, embedScript, type BookedView, type PageData } from '../cloud/booking-page.ts'
 
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const today = new Date(new Date().toDateString()).getTime(), at = (day: number, hour: number) => today + day * DAY + hour * HOUR
@@ -107,5 +107,16 @@ describe('the booking page in the browser', () => {
   it('has the colors the website asked for', () => {
     const dark = (more: Partial<PageData>) => /@media ([^{]+)\{:root\{color-scheme:dark/.exec(bookingHtml(data(more), 'n'))![1]
     expect([dark({ embed: 'light' }), dark({ embed: 'dark' }), dark({ embed: 'auto' }), dark({})]).toEqual(['not all', 'all', '(prefers-color-scheme:dark)', '(prefers-color-scheme:dark)'])
+  })
+})
+
+describe('the line for another website', () => {
+  it('puts the page where the line stands, as high as the page says, and listens to nobody else', () => {
+    const page = new JSDOM(`<p>Book a time</p><script>${embedScript('https://go.test/b/intro', 'dark')}</script><p>See you</p>`, { runScripts: 'dangerously', url: 'https://shop.test/' })
+    open.push(page)
+    const { document, MessageEvent } = page.window, frame = document.querySelector('iframe')!
+    const says = (height: number, source: Window | null) => { page.window.dispatchEvent(new MessageEvent('message', { data: { homou: { height } }, source })); return frame.style.height }
+    expect([frame.previousElementSibling!.tagName, frame.nextElementSibling!.textContent, frame.src]).toEqual(['SCRIPT', 'See you', 'https://go.test/b/intro?embed=dark'])
+    expect([says(700, frame.contentWindow), says(90, page.window as unknown as Window)]).toEqual(['700px', '700px'])
   })
 })

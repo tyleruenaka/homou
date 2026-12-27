@@ -18,7 +18,7 @@ import { useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { VIEWS, type ConversationPatch, type View } from './actions'
 import { plainText } from './data'
-import { hasContent, useDrafts, type Draft } from './drafts'
+import { hasContent, useDraft, type Draft } from './drafts'
 
 const CHANNEL = { sms: { icon: MessageSquare, label: 'Text' }, email: { icon: Mail, label: 'Email' }, call: { icon: Phone, label: 'Call' }, comment: { icon: Lock, label: 'Comment' } } as const
 const draftText = (d: Draft | undefined) => (!hasContent(d) || d!.editing ? null : d!.text || plainText(d!.html) || d!.files[0]?.name || '')
@@ -43,8 +43,8 @@ export function ViewSwitch({ view, counts, onChange }: { view: View; counts: Par
   )
 }
 
-function Row({ c, active, draft, picked, picking, onPick, onOpen, onPatch, onDone }: { c: ConversationView; active: boolean; draft: string | null; picked: boolean; picking: boolean; onPick: () => void; onOpen: () => void; onPatch: (patch: ConversationPatch) => void; onDone: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null)
+function Row({ c, active, picked, picking, onPick, onOpen, onPatch, onDone }: { c: ConversationView; active: boolean; picked: boolean; picking: boolean; onPick: () => void; onOpen: () => void; onPatch: (patch: ConversationPatch) => void; onDone: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null), draft = draftText(useDraft(c.contactId))
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   const channel = CHANNEL[(c.lastChannel ?? 'sms') as keyof typeof CHANNEL]
   const unread = c.unread > 0, closed = c.status === 'closed'
@@ -127,7 +127,7 @@ type Props = {
 const Grey = () => <div className="flex gap-3 px-2.5 py-2.5"><Skeleton className="size-9 rounded-full" /><div className="flex-1 space-y-2 py-0.5"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div></div>
 const NONE_OF: Record<string, string> = { me: 'Nothing assigned to you', both: 'Nothing of yours, and nothing unassigned', none: 'Nothing unassigned' }
 export function ConversationList({ rows, error, onRetry, view, filtered, activeId, more, onMore, onOpen, onPatch, onDone, onClearFilters, onSearchAll, onNew, whose, onEveryones, picked, onPick, note }: Props) {
-  const drafts = useDrafts(), { by, callIt } = usePeople(), near = useRef<HTMLDivElement>(null), next = useRef(onMore), ready = more && !!onMore
+  const { by, callIt } = usePeople(), near = useRef<HTMLDivElement>(null), next = useRef(onMore), ready = more && !!onMore
   next.current = onMore
   useEffect(() => {
     if (!ready || !near.current) return
@@ -144,7 +144,7 @@ export function ConversationList({ rows, error, onRetry, view, filtered, activeI
     : <EmptyState icon={MessagesSquare} title={about.empty} description={<>{about.hint}{said}</>}>{(view === 'open' || view === 'all') && <Button variant="outline" size="sm" onClick={onNew}>New message</Button>}</EmptyState>
   return (
     <div className="space-y-px p-1.5">
-      {rows.map(c => <Row key={c.id} c={c} active={c.id === activeId} draft={draftText(drafts[c.contactId])} picked={picked.includes(c.id)} picking={!!picked.length} onPick={() => onPick(c.id)} onOpen={() => onOpen(c.id)} onPatch={patch => onPatch(c.id, patch)} onDone={() => onDone(c)} />)}
+      {rows.map(c => <Row key={c.id} c={c} active={c.id === activeId} picked={picked.includes(c.id)} picking={!!picked.length} onPick={() => onPick(c.id)} onOpen={() => onOpen(c.id)} onPatch={patch => onPatch(c.id, patch)} onDone={() => onDone(c)} />)}
       {more && <div aria-hidden className="relative"><div ref={near} className="pointer-events-none absolute bottom-0 h-[1000px] w-px" /><Grey /></div>}
     </div>
   )

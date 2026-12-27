@@ -27,7 +27,7 @@ let n = 0
 const people = (count: number) => Array.from({ length: count }, () => createContact({ firstName: `P${++n}`, email: `p${n}@client${n}.test`, type: 'cold' }))
 // A busy computer needs longer than the usual five seconds for this many requests.
 vi.setConfig({ testTimeout: 60_000 })
-const start = (who: { id: string }[], settings = {}) => { const c = createCampaign({ name: `C${n}`, steps: [step('one', 0, '<p>Hi {{firstName}}, see <a href="https://example.com/a">this</a></p>', 'Quick question'), step('two', 1)], settings: { timezone: ZONE, stopForCompany: false, ...settings } }); addPeople(c.id, { contactIds: who.map(p => p.id) }); return launchCampaign(c.id) }
+const start = async (who: { id: string }[], settings = {}) => { const c = createCampaign({ name: `C${n}`, steps: [step('one', 0, '<p>Hi {{firstName}}, see <a href="https://example.com/a">this</a></p>', 'Quick question'), step('two', 1)], settings: { timezone: ZONE, stopForCompany: false, ...settings } }); await addPeople(c.id, { contactIds: who.map(p => p.id) }); return launchCampaign(c.id) }
 const rowOf = (contactId: string, stepId: string) => db.select({ send: emailSends, m: messages }).from(emailSends).innerJoin(messages, eq(messages.id, emailSends.messageId)).where(eq(emailSends.contactId, contactId)).all().find(r => r.send.stepId === stepId)
 const boxOf = (contactId: string): FakeAccount => (listMailboxes().find(m => m.id === rowOf(contactId, 'one')!.send.mailboxId)!.email === ann.email ? ann : bob)
 const toHim = (email: string) => [ann, bob].flatMap(b => b.sent().filter(m => b.header(m.id, 'To') === email))
@@ -48,7 +48,7 @@ beforeEach(() => { ann.calm(); bob.calm(); restart() })
 
 it('sends, follows up in the same thread, and never over the head of someone who just answered', async () => {
   vi.setSystemTime(at(2027, 6, 7, 9))
-  const who = people(4), c = start(who)
+  const who = people(4), c = await start(who)
   await run(at(2027, 6, 7, 10))
   expect([ann.sent().length, bob.sent().length]).toEqual([2, 2])
   const [answers, stops, silent] = who, box = boxOf(silent.id), [first] = toHim(silent.email!)
@@ -78,7 +78,7 @@ it('sends, follows up in the same thread, and never over the head of someone who
 
 it('sends once when Gmail takes an email and the line goes dead, or the CRM closes', async () => {
   vi.setSystemTime(at(2027, 6, 14, 9))
-  const [p] = people(1), c = start([p])
+  const [p] = people(1), c = await start([p])
   // Gmail takes it, the answer is lost, and it cannot be looked up either.
   for (const box of [ann, bob]) { box.trouble(/POST \/upload/, 'act then drop'); box.trouble(/GET \/gmail\/(messages|profile)/, { status: 500 }, 1000) }
   await run(at(2027, 6, 14, 9, 30))
@@ -98,7 +98,7 @@ it('takes a mailbox that has to sign in again out of the round, and carries on o
   vi.setSystemTime(at(2027, 6, 21, 9))
   const who = people(3)
   ann.signOut()
-  const c = start(who)
+  const c = await start(who)
   await run(at(2027, 6, 21, 10))
   expect(who.map(p => toHim(p.email!).length)).toEqual([1, 1, 1])
   expect(new Set(who.map(p => boxOf(p.id)))).toEqual(new Set([bob]))
@@ -112,7 +112,7 @@ it('starts a thread of its own for a new email, whatever subject it has, and ans
   vi.setSystemTime(at(2027, 7, 5, 9));
   await fake.signIn(app, { account: listMailboxes().find(m => m.email === ann.email)!.id }, ann); await fake.signIn(app, { account: listMailboxes().find(m => m.email === bob.email)!.id }, bob)
   const [p] = people(1), send = (id: string, waitDays: number, subject: string) => ({ ...step(id, waitDays), variants: [{ id: `${id}-a`, subject, html: `<p>${id}</p>` }] })
-  const c = createCampaign({ name: 'Threads', steps: [send('one', 0, 'Quick question'), send('two', 1, 'Quick question'), send('three', 1, '')], settings: { timezone: ZONE } }); addPeople(c.id, { contactIds: [p.id] }); launchCampaign(c.id)
+  const c = createCampaign({ name: 'Threads', steps: [send('one', 0, 'Quick question'), send('two', 1, 'Quick question'), send('three', 1, '')], settings: { timezone: ZONE } }); await addPeople(c.id, { contactIds: [p.id] }); launchCampaign(c.id)
   for (let day = 5; day < 9; day++) { vi.setSystemTime(at(2027, 7, day, 8, 55)); await run(at(2027, 7, day, 9, 20)) }
   const [one, two, three] = toHim(p.email!), from = boxOf(p.id)
   expect([one, two, three].map(m => from.header(m.id, 'Subject'))).toEqual(['Quick question', 'Quick question', 'Re: Quick question'])

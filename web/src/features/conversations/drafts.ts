@@ -67,4 +67,3 @@ export function restoreDraft(contactId: string, draft: Draft) {
 }
 export const patchDraft = (contactId: string, patch: Partial<Draft>) => setDraft(contactId, { ...getDraft(contactId), ...patch })
 export const useDraft = (contactId: string) => useSyncExternalStore(subscribe, () => getDraft(contactId))
-export const useDrafts = () => useSyncExternalStore(subscribe, () => drafts)

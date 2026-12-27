@@ -37,31 +37,31 @@ afterEach(async () => { await settled(); vi.useRealTimers() })
 const settled = async () => { await workflowsSettled(); await eventsSettled() }
 const mail = (n: number, config: Record<string, unknown> = {}): WorkflowStep => ({ id: `mail_${n}`, type: 'send_email', config: { subject: `Subject ${n}`, html: `<p>Email ${n} for {{firstName}}</p>`, thread: 'new', ...config } })
 const pause = (amount: number, unit = 'days', n = 1): WorkflowStep => ({ id: `wait_${n}`, type: 'wait', config: { mode: 'duration', duration: { amount, unit } } })
-function on(steps: WorkflowStep[], people: { id: string }[], settings: SettingsPatch = {}) { const w = flow(steps, settings); if (people.length) expect(addPeople(w.id, { contactIds: people.map(p => p.id) }).added).toBe(people.length); return publish(w.id) }
+async function on(steps: WorkflowStep[], people: { id: string }[], settings: SettingsPatch = {}) { const w = flow(steps, settings); if (people.length) expect((await addPeople(w.id, { contactIds: people.map(p => p.id) })).added).toBe(people.length); return publish(w.id) }
 const got = (c: { email: string | null }) => world.sent.filter(s => s.to === c.email).map(s => s.body.slice(0, 7))
 
 it('writes nothing more to someone who had it all already, when two contacts turn out to be the same person', async () => {
   box('a', { gapMin: 1 })
-  const old = person(), w = on([mail(1), pause(1), mail(2)], [old]); await runDays(3, 10 * MIN)
+  const old = person(), w = await on([mail(1), pause(1), mail(2)], [old]); await runDays(3, 10 * MIN)
   expect(got(old)).toEqual(['Email 1', 'Email 2'])
   vi.setSystemTime(at(2027, 6, 14, 8, 30))
-  const again = person(); addPeople(w.id, { contactIds: [again.id] })
+  const again = person(); await addPeople(w.id, { contactIds: [again.id] })
   await goTo(at(2027, 6, 14, 9)); expect(leadOf(w.id, again.id).where).toBe('In line for Email 1')
   mergeContacts(old.id, again.id); await settled()
   await runDays(3, 10 * MIN)
   expect(world.sent.map(s => s.body.slice(0, 7))).toEqual(['Email 1', 'Email 2'])
   expect(leadOf(w.id, old.id)).toMatchObject({ status: 'done', emails: 2 })
   // The same the other way round, and someone who answered stays out.
-  const [answered, fresh] = [person(), person()], w2 = on([mail(1), pause(1), mail(2)], [answered]); vi.setSystemTime(at(2027, 6, 21, 8, 55)); await run(at(2027, 6, 21, 10), MIN)
+  const [answered, fresh] = [person(), person()], w2 = await on([mail(1), pause(1), mail(2)], [answered]); vi.setSystemTime(at(2027, 6, 21, 8, 55)); await run(at(2027, 6, 21, 10), MIN)
   await reply(world.sent.at(-1)!, 'Let us talk in autumn'); await runDays(1, 10 * MIN); world.sent = []
-  addPeople(w2.id, { contactIds: [fresh.id] }); vi.setSystemTime(at(2027, 6, 23, 8, 30)); await tick(); await goTo(at(2027, 6, 23, 9)); expect(leadOf(w2.id, fresh.id).where).toBe('In line for Email 1')
+  await addPeople(w2.id, { contactIds: [fresh.id] }); vi.setSystemTime(at(2027, 6, 23, 8, 30)); await tick(); await goTo(at(2027, 6, 23, 9)); expect(leadOf(w2.id, fresh.id).where).toBe('In line for Email 1')
   mergeContacts(fresh.id, answered.id); await runDays(3, 10 * MIN)
   expect([world.sent, leadOf(w2.id, fresh.id).status]).toEqual([[], 'replied'])
 })
 
 it('never writes to an address again that unsubscribed, also when the CRM closes that very moment or the contact is gone', async () => {
   box('a', { gapMin: 1 })
-  const [now, gone, late] = [person(), person(), person()], first = on([mail(1), pause(1), mail(2)], [now, gone, late]); await run(at(2027, 6, 7, 10), MIN)
+  const [now, gone, late] = [person(), person(), person()], first = await on([mail(1), pause(1), mail(2)], [now, gone, late]); await run(at(2027, 6, 7, 10), MIN)
   const sent = (c: { id: string }) => world.sent.find(s => s.contactId === c.id)!.id
   // Nothing that comes after this is done any more when the CRM closes right here.
   noteEvent(sent(now), { type: 'unsubscribe' })
@@ -73,7 +73,7 @@ it('never writes to an address again that unsubscribed, also when the CRM closes
   expect([blockedAs(gone.email!), blockedAs(late.email!)]).toEqual(['unsubscribed', null])
   // The same people come in again with the next file.
   const next = flow([mail(3)]), rows = [now, gone, late].map(c => ({ email: c.email!, firstName: 'Again' }))
-  expect(addPeople(next.id, { rows, source: 'next.csv' }).skipped).toEqual([{ reason: 'Asked not to get emails', count: 1 }, { reason: 'Unsubscribed before', count: 1 }])
+  expect((await addPeople(next.id, { rows, source: 'next.csv' })).skipped).toEqual([{ reason: 'Asked not to get emails', count: 1 }, { reason: 'Unsubscribed before', count: 1 }])
   expect(first.id).not.toBe(next.id)
 })
 
@@ -86,7 +86,7 @@ function onTag(steps: WorkflowStep[], settings: SettingsPatch = {}) {
 it('looks at the hours, the pause and the limit again when a slow email in front of it took its time', async () => {
   for (const what of ['the hours end', 'it is paused', 'the mailbox is full'] as const) {
     clean(); vi.setSystemTime(START); box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 3 })
-    const p = person(), list = on([mail(1)], [p], { sending: { windows: [{ days: ['mon'], start: '09:00', end: '17:00' }] } }); await goTo(at(2027, 6, 7, 16, 50))
+    const p = person(), list = await on([mail(1)], [p], { sending: { windows: [{ days: ['mon'], start: '09:00', end: '17:00' }] } }); await goTo(at(2027, 6, 7, 16, 50))
     // Three welcome emails are on their way, and there is only room for three at a time.
     let go = () => {}; const gone = new Promise<void>(r => { go = r }); world.slow = m => (m.subject === 'Welcome' ? gone : undefined)
     const { join } = onTag([mail(9, { subject: 'Welcome' })], { email: { mailboxes: ['a'] } }); for (let i = 0; i < 3; i++) join(person())
@@ -110,20 +110,20 @@ it('does not put its first email into a thread the owner had with them about som
   await sendMessage({ contactId: wrote.id, channel: 'email', subject: 'Re: Roofs', body: 'We do', mailboxId: 'b' }); world.sent = []
   // It starts when someone writes, and answers that. These two are put in by hand.
   const w = flow([mail(1, { thread: 'reply', subject: '' })], { sending: { includeBusy: true } }, [{ id: 't', type: 'customer_replied', config: { channel: 'email' } }]); publish(w.id)
-  addPeople(w.id, { contactIds: [invoiced.id, wrote.id] }); await goTo(NINE); await run(at(2027, 6, 7, 11), MIN)
+  await addPeople(w.id, { contactIds: [invoiced.id, wrote.id] }); await goTo(NINE); await run(at(2027, 6, 7, 11), MIN)
   expect(world.sent.map(s => [s.to, s.subject])).toEqual([[wrote.email, 'Re: Roofs']])
 })
 it('goes on after the clock of the computer was wrong for a while', async () => {
   box('a', { gapMin: 1 })
-  vi.setSystemTime(at(2028, 6, 6, 9)); const early = person(); on([mail(1)], [early], { sending: { windows: [{ days: ['mon', 'tue'], start: '08:00', end: '18:00' }] } }); await run(at(2028, 6, 6, 9, 5), MIN)
+  vi.setSystemTime(at(2028, 6, 6, 9)); const early = person(); await on([mail(1)], [early], { sending: { windows: [{ days: ['mon', 'tue'], start: '08:00', end: '18:00' }] } }); await run(at(2028, 6, 6, 9, 5), MIN)
   expect(got(early)).toEqual(['Email 1'])
   // Right again, a year earlier. That mailbox does not rest until then.
-  vi.setSystemTime(NINE); const p = person(); on([mail(1)], [p]); await run(at(2027, 6, 7, 10), MIN)
+  vi.setSystemTime(NINE); const p = person(); await on([mail(1)], [p]); await run(at(2027, 6, 7, 10), MIN)
   expect(got(p)).toEqual(['Email 1'])
 })
 it('goes on with everyone else while some wait for tomorrow, because two at their company got one today', async () => {
   for (const id of ['a', 'b', 'c']) box(id, { gapMin: 1, gapExtra: 0, dailyLimit: 100 })
-  const people = Array.from({ length: 90 }, (_, i) => person({ email: `someone${i}@firm${Math.floor(i / 3)}.example` })), w = on([mail(1)], people)
+  const people = Array.from({ length: 90 }, (_, i) => person({ email: `someone${i}@firm${Math.floor(i / 3)}.example` })), w = await on([mail(1)], people)
   await run(at(2027, 6, 7, 16), 30_000)
   expect(world.sent).toHaveLength(60)
   vi.setSystemTime(at(2027, 6, 8, 8, 55)); await run(at(2027, 6, 8, 12), MIN)
@@ -149,7 +149,7 @@ it('sends nothing from a mailbox that is switched off, also when the automation 
 })
 it('loses nobody because of a Cc that was mistyped, and says so before it is turned on', async () => {
   box('a', { gapMin: 1 })
-  const people = [person(), person()], w = on([mail(1, { cc: 'sam@acme.example' }), pause(1), mail(2)], people)
+  const people = [person(), person()], w = await on([mail(1, { cc: 'sam@acme.example' }), pause(1), mail(2)], people)
   // Changed later on, past the check.
   db.run(sql`update workflow_versions set graph = replace(graph, 'sam@acme.example', 'sam@, boss@acme.example') where workflow_id = ${w.id}`)
   await run(at(2027, 6, 7, 10), MIN)
@@ -159,7 +159,7 @@ it('loses nobody because of a Cc that was mistyped, and says so before it is tur
 it('waits for an attachment that is still on its way from another computer, instead of letting everything go at once later', async () => {
   box('a', { gapMin: 5, gapExtra: 0, dailyLimit: 5 })
   const file = saveFile({ name: 'Prices.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.4') }), there = filePath(file), away = `${there}.away`
-  const people = Array.from({ length: 12 }, () => person()); on([mail(1, { fileIds: [file.id] }), pause(1), mail(2, { thread: 'reply' })], people)
+  const people = Array.from({ length: 12 }, () => person()); await on([mail(1, { fileIds: [file.id] }), pause(1), mail(2, { thread: 'reply' })], people)
   fs.renameSync(there, away); db.insert(syncState).values({ key: 'link', value: {} }).run()
   await run(at(2027, 6, 7, 11), MIN); await deliverDue()
   expect(world.sent).toEqual([])

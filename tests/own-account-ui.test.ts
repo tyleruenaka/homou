@@ -78,6 +78,13 @@ describe('My profile of somebody alone', () => {
     await act(async () => { document.querySelectorAll<HTMLElement>('[role=checkbox]')[1].click() }); expect(pick).toHaveBeenCalledWith('c2')
     expect(text()).toContain('1 selected'); expect(document.querySelector('[aria-label="Mark as read"]')).toBeTruthy(); expect(text()).toContain('Assign')
   })
+  it('shows what you type in the row of that person, and draws no other row again for it', async () => {
+    const { EMPTY, setDraft } = await import('../web/src/features/conversations/drafts'), drawn: string[] = []
+    const row = (id: string, name: string) => ({ id, contactId: id, contact: { id, name, assignedId: null }, unread: 0, status: 'open', starred: false, lastChannel: 'sms', lastDirection: 'in', get lastPreview() { drawn.push(id); return 'Hello' }, lastMessageAt: 1 })
+    await show(createElement(ConversationList, { rows: [row('d1', 'Maya Chen'), row('d2', 'Daniel Okafor')], picked: [], view: 'open', whose: 'all', error: null, more: false } as never)); drawn.length = 0
+    await act(async () => setDraft('d2', { ...EMPTY, text: 'See you' })); expect([text().includes('Draft: See you'), drawn.includes('d1')]).toEqual([true, false])
+    await act(async () => setDraft('d2', EMPTY)); expect([text().includes('Draft:'), drawn]).toEqual([false, ['d2']])
+  })
   it('has the logo in Your business, and takes it away again', async () => {
     await show(createElement(BusinessSettings)); expect(text()).toContain('Add a logo')
     await act(async () => { queryClient.setQueryData(['settings', 'account'], (a: object) => ({ ...a, logo: 'data:image/png;base64,AAAA' })); await new Promise(r => setTimeout(r, 20)) })

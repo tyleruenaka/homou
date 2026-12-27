@@ -252,7 +252,7 @@ describe('answers to email campaigns in the inbox', { timeout: 60_000 }, () => {
     const { runAs } = await import('../server/lib/bus.ts'), { createContact } = await import('../server/services/contacts.ts'), { createWorkflow } = await import('../server/workflows/store.ts'), { checkWorkflow } = await import('../server/workflows/check.ts')
     const { addPeople } = await import('../server/workflows/people.ts'), { listMessages } = await import('../server/services/conversations.ts'), { receiveMessage, sendMessage } = await import('../server/services/messages.ts'), { db, workflowRuns, workflowVersions } = await import('../server/db/index.ts')
     const { graph, settings } = WORKFLOW_TEMPLATES.find(t => t.key === 'cold_email')!, w = createWorkflow({ name: 'Dentists', list: true, graph, settings }), [ana, ben] = ['ana', 'ben'].map(name => createContact({ firstName: name, email: `${name}@two.example` }))
-    addPeople(w.id, { contactIds: [ana.id, ben.id] })
+    await addPeople(w.id, { contactIds: [ana.id, ben.id] })
     // Nothing leaves the CRM with "[who you help]" still in it. Trying it out is fine.
     expect(checkWorkflow(w.id).problems.map(p => p.message)).toContain('Email 1 still says [something specific about them]')
     expect(checkWorkflow(w.id, true)).toMatchObject({ problems: [], people: 2 })

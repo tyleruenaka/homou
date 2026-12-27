@@ -23,8 +23,7 @@ export function logChanges(entry: Entry, was: Record<string, unknown>, now: Reco
   if (!Object.keys(fresh).length) return
   const { id } = logActivity({ ...entry, meta: { changes: fresh } }), line = db.select().from(activities).where(eq(activities.id, id)).get()!
   const on = entry.opportunityId ? eq(activities.opportunityId, entry.opportunityId) : entry.contactId ? eq(activities.contactId, entry.contactId) : eq(activities.companyId, entry.companyId!)
-  const type = entry.opportunityId || entry.contactId ? sql`+${activities.type} = ${entry.type}` : eq(activities.type, entry.type)
-  const before = db.select().from(activities).where(and(type, gt(activities.createdAt, Date.now() - QUICK), eq(activities.actor, line.actor), sql`${activities.memberId} is ${line.memberId}`, sql`${activities.id} <> ${id}`, on)).orderBy(desc(activities.createdAt)).limit(1).get()
+  const before = db.select().from(activities).where(and(sql`+${activities.type} = ${entry.type}`, gt(activities.createdAt, Date.now() - QUICK), eq(activities.actor, line.actor), sql`${activities.memberId} is ${line.memberId}`, sql`${activities.id} <> ${id}`, on)).orderBy(desc(activities.createdAt)).limit(1).get()
   if (!before || before.meta.agentId !== line.meta.agentId) return
   const all = { ...before.meta.changes as typeof fresh }
   for (const [k, c] of Object.entries(fresh)) all[k] = { from: all[k] ? all[k].from : c.from, to: c.to }

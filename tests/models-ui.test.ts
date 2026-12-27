@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AiRunView } from '../shared/ai.ts'
 import { COMPANIES, COMPANY, companyOf, fullName, isModelChoice, limitsOf, plainName, priceWords, ranOn, unfit, type AiProblem, type CompanyKey, type CompanyState, type Model, type ModelId, type ModelsView } from '../shared/models.ts'
 
@@ -49,6 +49,8 @@ describe('the words about a model', () => {
     expect(priceWords(model('openai/x', null), 'signin')).toBe('In your ChatGPT plan')
   })
   it('says what it cannot do before it is chosen', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24) })
+    onTestFinished(() => { vi.useRealTimers() })
     const words = MODELS.find(m => m.id === 'groq/some/words-only')!, grok = model('grok/grok-4.7', 'smart', { can: { ...ALL, pdf: false }, endsOn: '2027-01-14' })
     expect(unfit(words, 'tools')).toMatch(/only works for writing/)
     expect(unfit(words, 'words')).toBeNull()

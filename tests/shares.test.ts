@@ -51,7 +51,7 @@ const pause = (amount: number, unit = 'days', n = 1) => s(`wait_${n}`, { mode: '
 
 const boxesFor = (w: { id: string }) => db.all<{ box: string | null; n: number }>(sql`select mailbox_id box, count(*) n from workflow_people where workflow_id = ${w.id} group by 1 order by 2 desc`)
 const firsts = () => world.sent.filter(x => x.body.startsWith('Email 1')), by = (list: { mailbox: string }[]) => Object.fromEntries([...Map.groupBy(list, x => x.mailbox)].map(([id, x]) => [id, x.length]))
-const list = (steps: WorkflowStep[], n: number, shares: Record<string, number> | null, settings: Parameters<typeof flow>[1] = {}) => { const people = Array.from({ length: n }, () => person()), w = flow(steps, { ...settings, email: { mailboxes: ['a', 'b', 'c'], shares, ...settings.email } }); addPeople(w.id, { contactIds: people.map(p => p.id) }); return { people, w: publish(w.id) } }
+const list = async (steps: WorkflowStep[], n: number, shares: Record<string, number> | null, settings: Parameters<typeof flow>[1] = {}) => { const people = Array.from({ length: n }, () => person()), w = flow(steps, { ...settings, email: { mailboxes: ['a', 'b', 'c'], shares, ...settings.email } }); await addPeople(w.id, { contactIds: people.map(p => p.id) }); return { people, w: publish(w.id) } }
 
 it('gives 50/30/20 as 5, 3 and 2 in every ten, and any split exactly at every hundred', () => {
   for (const id of ['a', 'b', 'c']) box(id)
@@ -73,7 +73,7 @@ it('gives 50/30/20 as 5, 3 and 2 in every ten, and any split exactly at every hu
 })
 it('never moves people of a full or paused mailbox, and says how many wait for it', async () => {
   box('a', { gapMin: 1, dailyLimit: 5 }); box('b', { gapMin: 1 }); box('c', { gapMin: 1 })
-  const { w } = list([mail(1), pause(1), mail(2, { thread: 'reply' })], 60, { a: 50, b: 30, c: 20 })
+  const { w } = await list([mail(1), pause(1), mail(2, { thread: 'reply' })], 60, { a: 50, b: 30, c: 20 })
   await run(at(2027, 6, 7, 12), MIN)
   // The busiest one stops at its limit. The others go on with their own people, and nobody new goes to a because it is free or not.
   expect(by(firsts()).a).toBe(5); expect(by(firsts()).b).toBeGreaterThanOrEqual(18)
@@ -95,7 +95,7 @@ it('never moves people of a full or paused mailbox, and says how many wait for i
 it('counts only people who get an email: paths without one and drop-outs leave no hole', async () => {
   for (const id of ['a', 'b', 'c']) box(id, { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
   const half = s('split_1', {}, [b('writes', [mail(1)], { percent: 50 }), b('calls', [s('add_note_1', { body: 'x' })], { percent: 50 })])
-  const { w } = list([half], 200, { a: 50, b: 30, c: 20 }, { sending: { dailyLimit: 1000 } })
+  const { w } = await list([half], 200, { a: 50, b: 30, c: 20 }, { sending: { dailyLimit: 1000 } })
   await run(at(2027, 6, 7, 15), MIN)
   const n = world.sent.length, got = by(world.sent)
   expect(n).toBeGreaterThan(70)
@@ -103,14 +103,14 @@ it('counts only people who get an email: paths without one and drop-outs leave n
   expect(boxesFor(w)[0].box).toBeNull()
   // Dealt a mailbox and out before the first email: the next one takes that place.
   clean(); vi.setSystemTime(START); for (const id of ['a', 'b']) box(id, { gapMin: 1, gapExtra: 0 })
-  const x = list([mail(1)], 100, { a: 60, b: 40 }, { email: { mailboxes: ['a', 'b'] }, sending: { dailyLimit: 1000 } }), quit = x.people.filter((_, i) => i % 4 === 1)
+  const x = await list([mail(1)], 100, { a: 60, b: 40 }, { email: { mailboxes: ['a', 'b'] }, sending: { dailyLimit: 1000 } }), quit = x.people.filter((_, i) => i % 4 === 1)
   for (const p of quit) db.run(sql`insert into blocklist (id, value, reason, created_at) values (${p.id}, ${p.email}, 'manual', 1)`)
   db.update(mailboxes).set({ dailyLimit: 100 }).run(); await run(at(2027, 6, 7, 12), MIN)
   expect(by(world.sent)).toEqual({ a: 45, b: 30 })
 }, 120_000)
 it('lets a mailbox that is taken out finish its people, and deals the rest again from now', async () => {
   for (const id of ['a', 'b', 'c']) box(id, { gapMin: 1, gapExtra: 0, dailyLimit: 10 })
-  const { w, people } = list([mail(1), pause(1), mail(2, { thread: 'reply' })], 60, { a: 50, b: 50 }, { email: { mailboxes: ['a', 'b'] } })
+  const { w, people } = await list([mail(1), pause(1), mail(2, { thread: 'reply' })], 60, { a: 50, b: 50 }, { email: { mailboxes: ['a', 'b'] } })
   await run(at(2027, 6, 7, 12), MIN)
   expect(by(firsts())).toEqual({ a: 10, b: 10 })
   const wrote = world.sent.filter(x => x.mailbox === 'a').map(x => x.contactId)
@@ -126,7 +126,7 @@ it('lets a mailbox that is taken out finish its people, and deals the rest again
 })
 it('asks for shares that name exactly its mailboxes, and warns when one takes much longer', async () => {
   box('a', { dailyLimit: 2 }); box('b', { dailyLimit: 30 }); box('c')
-  const { w } = list([mail(1)], 100, { a: 50, b: 50 }, { email: { mailboxes: ['a', 'b'] } })
+  const { w } = await list([mail(1)], 100, { a: 50, b: 50 }, { email: { mailboxes: ['a', 'b'] } })
   expect(checkWorkflow(w.id).warnings.map(x => x.message)).toContainEqual(expect.stringMatching(/^a@send.example.com needs about 3\d days for its share, the other \d$/))
   for (const email of [{ shares: { a: 50, c: 50 } }, { shares: { a: 100 } }, { mailboxes: ['a'] }] as Partial<EmailSettings>[]) expect(() => saveWorkflow(w.id, { settings: { email } })).toThrow('Give every mailbox it sends from a share')
   saveWorkflow(w.id, { settings: { email: { mailboxes: ['a'], shares: null } } })

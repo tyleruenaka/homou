@@ -123,7 +123,7 @@ it('does not remind of an appointment that has begun meanwhile', async () => {
 it('keeps a list waiting for as long as it takes, nobody on hold', async () => {
   box('b')
   const people = [person(), person()], w = flow([mail(`<p>${PICK}</p>`)], { email: { mailboxes: ['b'] } })
-  addPeople(w.id, { contactIds: people.map(p => p.id) }); publish(w.id)
+  await addPeople(w.id, { contactIds: people.map(p => p.id) }); publish(w.id)
   there.page = false
   await run(START + 40 * MIN, MIN)
   expect(people.map(p => leadOf(w.id, p.id))).toMatchObject([{ where: 'Waiting for Cloudflare', pausedAt: null }, { where: 'Waiting for Cloudflare', pausedAt: null }])
@@ -161,10 +161,10 @@ it('says before it is turned on what its links are waiting for, also when nobody
   // With words to fall back on nothing is blank.
   expect(checkWorkflow(made([sms('{{booking.first-chat | Just reply to this}}')]).id).problems).toEqual([])
 })
-it('does not tell anybody to check how a tag is written when Cloudflare is what is missing', () => {
+it('does not tell anybody to check how a tag is written when Cloudflare is what is missing', async () => {
   box('b'); there.page = false
   const w = flow([mail(`<p>${PICK}</p>`)], { email: { mailboxes: ['b'], optOut: 'link', trackOpens: true } })
-  addPeople(w.id, { contactIds: [person().id] })
+  await addPeople(w.id, { contactIds: [person().id] })
   const real = checkWorkflow(w.id), practice = checkWorkflow(w.id, true)
   expect(real.problems).toEqual([{ stepId: 'send_email_1', need: 'booking_links', message: needText('booking_links') }])
   expect(real.warnings.filter(p => p.need).map(p => [p.need, p.message])).toEqual([
@@ -174,11 +174,11 @@ it('does not tell anybody to check how a tag is written when Cloudflare is what 
   db.delete(mailboxes).run()
   expect(checkWorkflow(w.id).problems.find(p => p.tab === 'mailboxes')).toEqual({ tab: 'mailboxes', need: 'email', link: '/workflows?tab=mailboxes', message: 'Connect a mailbox to send from' })
 })
-it('says how many never agreed to texts', () => {
+it('says how many never agreed to texts', async () => {
   setSetting('practice_mode', true)
   const w = made([sms('Hi')], []), about = () => checkWorkflow(w.id).warnings.filter(p => /agreed/.test(p.message)).map(p => p.message)
   expect(about()).toEqual([])
-  addPeople(w.id, { contactIds: [person({ phone: phoneOf() }).id, person({ phone: phoneOf() }).id, person({ phone: phoneOf(), sample: true }).id] })
+  await addPeople(w.id, { contactIds: [person({ phone: phoneOf() }).id, person({ phone: phoneOf() }).id, person({ phone: phoneOf(), sample: true }).id] })
   expect(about()).toEqual(['Once it is real, 2 people would get no texts, because they never agreed to any'])
   // Whoever you say yes to yourself is up to you.
   expect(checkWorkflow(made([{ ...sms('Hi'), config: { body: 'Hi', approve: true } }], []).id).warnings).toEqual([])

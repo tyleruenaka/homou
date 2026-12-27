@@ -66,7 +66,7 @@ it.each([1, 2, 3])('says the same everywhere, whatever happened (%i)', async see
   flows.push(visits)
   const people = Array.from({ length: 50 }, (_, i) => person({ phone: `+1415555${String(1000 + i)}` }).id), here = () => db.select({ id: contacts.id }).from(contacts).all().map(c => c.id).filter(id => people.includes(id))
   const gone = new Set<string>()
-  for (const w of flows) addPeople(w.id, { contactIds: people.filter(() => roll() < 0.6) })
+  for (const w of flows) await addPeople(w.id, { contactIds: people.filter(() => roll() < 0.6) })
   for (const w of flows) publish(w.id, { practice: w.id === played })
 
   // ---- Kept on the side: who answered which automation, worked out from the definitions at the moment it happens ----
@@ -109,7 +109,7 @@ it.each([1, 2, 3])('says the same everywhere, whatever happened (%i)', async see
     deletes: who => { if (roll() < 0.93) return; deleteContacts([who]); answers = answers.filter(a => a.who !== who) },
     leaves: who => { if (roll() < 0.8) return; const w = pick(flows), p = db.select().from(workflowPeople).where(and(eq(workflowPeople.workflowId, w.id), eq(workflowPeople.contactId, who))).get(); if (p) { removePeople(w.id, [p.id]); gone.add(`${w.id}/${who}`); answers = answers.filter(a => a.w !== w.id || a.who !== who) } },
     changes: who => { const w = pick(flows), p = db.select().from(workflowPeople).where(and(eq(workflowPeople.workflowId, w.id), eq(workflowPeople.contactId, who))).get(); if (p) updatePeople(w.id, { ids: [p.id], action: pick(['pause', 'resume', 'resume', 'stop'] as const) }) },
-    enters: who => { const w = pick(flows); if (gone.has(`${w.id}/${who}`)) return; if (roll() < 0.5) addPeople(w.id, { contactIds: [who] }); else enrollAs(getWorkflow(w.id), { contactId: who }, { type: 'manual' }) },
+    enters: async who => { const w = pick(flows); if (gone.has(`${w.id}/${who}`)) return; if (roll() < 0.5) await addPeople(w.id, { contactIds: [who] }); else enrollAs(getWorkflow(w.id), { contactId: who }, { type: 'manual' }) },
   }
   const known: { id: string; who: string; w: string | null | undefined; at: number }[] = [], did = new Map<string, number>()
   for (let i = 0; i < 130; i++) {

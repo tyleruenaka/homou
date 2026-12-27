@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0ccb5c9c-5e08-41da-842a-f7e91254ece6",
+  "id": "56fc246f-2f0c-407e-aba4-b99a6cfb434c",
   "prevId": "21ca7024-663e-4b4b-a595-f5d47c5e2cdc",
   "tables": {
     "activities": {
@@ -103,6 +103,15 @@
             "opportunity_id"
           ],
           "isUnique": false
+        },
+        "activities_company": {
+          "name": "activities_company",
+          "columns": [
+            "company_id",
+            "created_at"
+          ],
+          "isUnique": false,
+          "where": "\"activities\".\"company_id\" is not null"
         },
         "activities_member": {
           "name": "activities_member",
@@ -485,6 +494,15 @@
           "name": "ai_runs_contact",
           "columns": [
             "contact_id"
+          ],
+          "isUnique": false
+        },
+        "ai_runs_spent": {
+          "name": "ai_runs_spent",
+          "columns": [
+            "created_at",
+            "model",
+            "cost_usd"
           ],
           "isUnique": false
         }
@@ -4738,7 +4756,8 @@
         "opps_stage": {
           "name": "opps_stage",
           "columns": [
-            "stage_id"
+            "stage_id",
+            "position"
           ],
           "isUnique": false
         },

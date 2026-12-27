@@ -54,7 +54,7 @@ const mail = (n: number, config: Record<string, any> = {}) => s(`send_email_${n}
 const pause = (amount: number, unit = 'days', n = 1) => s(`wait_${n}`, { mode: 'duration', duration: { amount, unit } })
 
 const reply = (n: number, html = `<p>Email ${n}</p>`) => mail(n, { thread: 'reply', subject: 'never shown', html })
-const go = async (steps: WorkflowStep[], people: { id: string }[], settings: Parameters<typeof flow>[1] = {}) => { const w = flow(steps, settings); addPeople(w.id, { contactIds: people.map(p => p.id) }); publish(w.id); await run(at(2027, 6, 7, 11), MIN); await runDays(5, 10 * MIN); return w }
+const go = async (steps: WorkflowStep[], people: { id: string }[], settings: Parameters<typeof flow>[1] = {}) => { const w = flow(steps, settings); await addPeople(w.id, { contactIds: people.map(p => p.id) }); publish(w.id); await run(at(2027, 6, 7, 11), MIN); await runDays(5, 10 * MIN); return w }
 /** What someone got: the subject, and which of their emails began the thread. */
 const got = (c: { id: string }) => { const mine = world.sent.filter(x => x.contactId === c.id); return mine.map(x => [x.subject, x.threadId === null ? 'own' : mine.findIndex(y => `t-${y.id}` === x.threadId)]) }
 const lines = (w: { id: string }, c: { id: string }) => logsOf(leadOf(w.id, c.id).runId!).map(l => l.detail)
@@ -75,17 +75,17 @@ it('answers the last email they really got, on every path', async () => {
   expect(checkWorkflow(w.id).warnings).toContainEqual(expect.objectContaining({ stepId: 'send_email_2', message: expect.stringMatching(/^Email \d replies to the email before it\. People who come by "none" have had none, so they skip it$/), fix: { label: 'Start a new email', step: { id: 'send_email_2', config: { thread: 'new' } } } }))
 })
 it('passes over an email that was skipped, came back or is deleted since', async () => {
-  const c = person(), d = person(), w = flow([mail(1), pause(1), mail(2), pause(1, 'days', 2), reply(3)]); addPeople(w.id, { contactIds: [c.id, d.id] }); publish(w.id)
+  const c = person(), d = person(), w = flow([mail(1), pause(1), mail(2), pause(1, 'days', 2), reply(3)]); await addPeople(w.id, { contactIds: [c.id, d.id] }); publish(w.id)
   await run(at(2027, 6, 7, 10), MIN)
   saveWorkflow(w.id, { wordingsOff: ['send_email_2/a'] })
   await runDays(4, 10 * MIN)
   expect([got(c), got(d)]).toEqual(Array(2).fill([['Subject 1', 'own'], ['Re: Subject 1', 0]]))
   // Deleted while they are in it: the reply still answers what they got.
-  vi.setSystemTime(at(2027, 6, 14, 1)); const e = person(), x = flow([mail(1), pause(1), reply(2)]); addPeople(x.id, { contactIds: [e.id] }); publish(x.id); await run(Date.now() + 10 * 60 * MIN, 5 * MIN)
+  vi.setSystemTime(at(2027, 6, 14, 1)); const e = person(), x = flow([mail(1), pause(1), reply(2)]); await addPeople(x.id, { contactIds: [e.id] }); publish(x.id); await run(Date.now() + 10 * 60 * MIN, 5 * MIN)
   saveWorkflow(x.id, { graph: { triggers: [], steps: [mail(7), pause(1), reply(2)] } }); publish(x.id, { people: 'move' }); await runDays(3, 10 * MIN)
   expect(got(e)).toEqual([['Subject 1', 'own'], ['Re: Subject 1', 0]])
   // One that came back was never read. With only emails left that is the end for them.
-  vi.setSystemTime(at(2027, 6, 21, 1)); const f = person(), y = flow([mail(1), pause(2), s('add_note_1', { body: 'x' }), reply(2)]); addPeople(y.id, { contactIds: [f.id] }); publish(y.id); await run(Date.now() + 10 * 60 * MIN, 5 * MIN)
+  vi.setSystemTime(at(2027, 6, 21, 1)); const f = person(), y = flow([mail(1), pause(2), s('add_note_1', { body: 'x' }), reply(2)]); await addPeople(y.id, { contactIds: [f.id] }); publish(y.id); await run(Date.now() + 10 * 60 * MIN, 5 * MIN)
   noteEvent(world.sent.find(s => s.contactId === f.id)!.id, { type: 'bounce', hard: false }); await settled(); await runDays(4, 10 * MIN)
   expect(got(f)).toHaveLength(1); expect(leadOf(y.id, f.id).status).toBe('bounced')
 })
@@ -104,16 +104,16 @@ it('makes a reply that comes first a new email, and asks for its subject', async
 })
 it('never answers an email of the pass before', async () => {
   const c = person(), w = await go([s('if_else_1', {}, [b('first', [mail(1)], city('First')), b('none')]), pause(1), reply(2)], [person({ city: 'First' })], { allowReentry: true })
-  updateContact(c.id, { city: 'First' }); addPeople(w.id, { contactIds: [c.id] }); await runDays(6, 10 * MIN)
+  updateContact(c.id, { city: 'First' }); await addPeople(w.id, { contactIds: [c.id] }); await runDays(6, 10 * MIN)
   expect(got(c)).toHaveLength(2)
-  updateContact(c.id, { city: null }); addPeople(w.id, { contactIds: [c.id] }); await runDays(3, 10 * MIN)
+  updateContact(c.id, { city: null }); await addPeople(w.id, { contactIds: [c.id] }); await runDays(3, 10 * MIN)
   expect(got(c)).toHaveLength(2)
 })
-it('shows in the preview what it answers', () => {
+it('shows in the preview what it answers', async () => {
   const w = flow([mail(1, { subject: 'About {{companyName}}' }), pause(1), reply(2)]), ask = (n: number) => previewStep(w.id, { stepId: `send_email_${n}`, wordingId: 'a' })
   expect([ask(1), ask(2)].map(x => [x.subject, x.answers])).toEqual([['About Example Company', null], ['Re: About Example Company', 'About Example Company']])
   // What AI will write is not there yet, and that is not something to fill in.
-  const x = flow([s('ai_write_1', { prompt: 'x' }), mail(1, { html: '<p>{{steps.ai_write_1.text}} {{lead.note}}</p>' })]); addPeople(x.id, { contactIds: [person().id] })
+  const x = flow([s('ai_write_1', { prompt: 'x' }), mail(1, { html: '<p>{{steps.ai_write_1.text}} {{lead.note}}</p>' })]); await addPeople(x.id, { contactIds: [person().id] })
   expect(previewStep(x.id, { stepId: 'send_email_1', wordingId: 'a' })).toMatchObject({ text: expect.stringContaining('[AI text]'), missing: ['lead.note'] })
 })
 it('answers the email that started it, from the mailbox they wrote to', async () => {
@@ -157,14 +157,14 @@ it('does not go on with a gap where your own name belongs', () => {
     { stepId: 'send_email_1', at: 'business', need: 'your_name', message: 'Your name is not filled in, so "Email 1" would go out with a gap' },
   ])
 })
-it('looks a long list over in a few questions to the database, and not in some for every person', () => {
-  const asked = (n: number) => {
+it('looks a long list over in a few questions to the database, and not in some for every person', async () => {
+  const asked = async (n: number) => {
     const w = flow([mail(1, { html: '<p>Hi {{firstName}} at {{company.name}}</p>' })])
-    addPeople(w.id, { rows: Array.from({ length: n }, (_, i) => ({ firstName: 'Ann', email: `ann${i}@shop${w.id.slice(0, 6)}x${i}.example`, companyName: `Shop ${w.id.slice(0, 6)} ${i}` })) } as Parameters<typeof addPeople>[1])
+    await addPeople(w.id, { rows: Array.from({ length: n }, (_, i) => ({ firstName: 'Ann', email: `ann${i}@shop${w.id.slice(0, 6)}x${i}.example`, companyName: `Shop ${w.id.slice(0, 6)} ${i}` })) } as Parameters<typeof addPeople>[1])
     const count = vi.spyOn((db as unknown as { $client: { prepare: () => unknown } }).$client, 'prepare')
     try { expect(checkWorkflow(w.id).people).toBe(n); return count.mock.calls.length } finally { count.mockRestore() }
   }
-  const few = asked(20), many = asked(120)
+  const few = await asked(20), many = await asked(120)
   expect(many - few).toBeLessThan(10)
 })
 it('goes by the settings, also where an old email step still names a mailbox and what to count', async () => {

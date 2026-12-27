@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, max, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, max, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { ConditionGroup, Opportunity, OpportunityView, Pipeline, PipelineView, Stage } from '../../shared/types.ts'
 import { matches } from '../../shared/conditions.ts'
@@ -185,9 +185,8 @@ export function createOpportunity({ contactName, companyName, ...input }: Opport
 }
 
 /** Dropping a card between two others halves the gap each time. When the gap gets too small to split, the stage is renumbered. */
-function spreadOut(stageId: string, id: string, position: number) {
-  const gap = db.select({ n: sql<number | null>`min(abs(${opportunities.position} - ${position}))` }).from(opportunities).where(and(eq(opportunities.stageId, stageId), ne(opportunities.id, id))).get()?.n
-  if (gap == null || gap > 1e-6) return
+export function spreadOut(stageId: string) {
+  if (!db.get(sql`select 1 from (select position - lag(position) over (order by position) gap from opportunities where stage_id = ${stageId}) where gap <= 1e-6`)) return
   const rows = db.select({ id: opportunities.id }).from(opportunities).where(eq(opportunities.stageId, stageId)).orderBy(asc(opportunities.position), desc(opportunities.createdAt)).all()
   db.transaction(tx => rows.forEach((o, i) => { tx.update(opportunities).set({ position: i + 1 }).where(eq(opportunities.id, o.id)).run() }))
 }
@@ -257,7 +256,7 @@ export function updateOpportunity(id: string, { assignedId, ...input }: Opportun
   if (first && statusMoved && values.status === first.status) values.closedAt = first.closedAt
   if (Object.keys(values).length) db.update(opportunities).set(values).where(eq(opportunities.id, id)).run()
   if (assignedId !== undefined) assign({ what: 'opportunities', ids: [id], to: assignedId ? { kind: 'member', id: assignedId } : { kind: 'nobody' } })
-  if (input.position !== undefined) spreadOut(values.stageId ?? before.stageId, id, input.position)
+  if (input.position !== undefined && !many) spreadOut(values.stageId ?? before.stageId)
   const after = getOpportunity(id)
   const link = { contactId: after.contactId, opportunityId: id }
   const logged: string[] = []

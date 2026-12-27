@@ -16,6 +16,7 @@ import { addResult, listResults, nextWorkday, releaseResults, resultHeld, saveRe
 import { noteConsent } from '../server/services/consent.ts'
 import { createContact, getContact, updateContact } from '../server/services/contacts.ts'
 import { createTask, getTask, listTasks, updateTask } from '../server/services/tasks.ts'
+import { FIRST_ID } from '../shared/team.ts'
 import { newSitting, queueOf } from '../web/src/features/phone/session.ts'
 import { SID, startFakeTwilio, TOKEN } from './fake-twilio.ts'
 
@@ -89,6 +90,11 @@ describe('who is on the list', () => {
     // After the first one was called, the other one with that number is still not.
     said(ok, 'answered')
     expect(row(made7[6].id)!.out).toBe('With a number that was called today already')
+  })
+  it('has somebody once while you work alone, also with an old task that is nobody\'s', () => {
+    const c = person(), mine = toCall(c.id), old = toCall(c.id, la(9, 9))
+    db.update(tasks).set({ assignedId: FIRST_ID }).where(eq(tasks.id, mine.id)).run(); db.update(tasks).set({ assignedId: null }).where(eq(tasks.id, old.id)).run()
+    expect(listCalls().map(r => [r.taskId, r.contactId])).toEqual([[old.id, c.id]])
   })
   it('does not call a number for somebody else when its owner asked for no calls', async () => {
     await online()

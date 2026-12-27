@@ -26,7 +26,8 @@ const box = async () => (await w.note())!.box as string
 const another = async (than: string) => { await w.wait(async () => (await box()) !== than, `another machine than ${than}`); await inside() }
 /** There are several doors, and each looks again every fifteen seconds. */
 const inside = () => w.wait(async () => { for (let i = 0; i < 4; i++) if ((await olive('GET', '/api/me')).status !== 200) return false; return true }, 'the way in')
-const person = async (name: string) => { const p = await olive('POST', '/api/contacts', { firstName: name, email: `${name.toLowerCase()}@example.com`, phone: `+1415555${String(Math.floor(Math.random() * 9000) + 1000)}` }); expect(p.status, JSON.stringify(p.body)).toBe(200); return p.body.id as string }
+let lastDigits = 5000
+const person = async (name: string) => { const p = await olive('POST', '/api/contacts', { firstName: name, email: `${name.toLowerCase()}@example.com`, phone: `+1415555${++lastDigits}` }); expect(p.status, JSON.stringify(p.body)).toBe(200); return p.body.id as string }
 const text = (contactId: string, more: object = {}) => olive('POST', '/api/messages', { id: randomUUID(), contactId, channel: 'sms', body: 'Hello', ...more })
 const times = (id: string) => w.arrived.filter(a => a.id === id).length
 const door = () => [...w.vercel.projects.values()].find(p => p.env.HOMOU_DOOR)!.env

@@ -191,7 +191,7 @@ describe('the move, with real programs', () => {
   }, 180_000)
 
   it('is killed at every step, on both sides, and still ends in one place with nothing lost and nothing sent twice', async () => {
-    w = await makeWorld(path.join(dir, 'two'), { people: 200, texts: 45, from: 1_000, every: 900, big: 4_500_000 })
+    w = await makeWorld(path.join(dir, 'two'), { people: 200, texts: 45, from: 1_000, every: 3_000, big: 4_500_000 })
     // Long enough on the way that some are always cut off in the middle.
     w.hold = 250
     await w.start()
@@ -241,7 +241,7 @@ describe('the move, with real programs', () => {
     const after = plain(path.join(w.data, 'crm.db')), result = await counted(w, after)
     if (process.env.LOOK) console.log(killed, result, turns(w))
     expect(result).toMatchObject({ all: 45, twice: 0, lost: [] })
-    expect(turns(w)).toMatch(/^(home )?online( home)?$/)
+    expect(turns(w)).toMatch(/^(home )?online home$/)
     expect(after.pragma('quick_check', { simple: true })).toBe('ok')
     expect(after.pragma('foreign_key_check')).toEqual([])
     after.close()

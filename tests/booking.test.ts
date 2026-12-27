@@ -518,6 +518,7 @@ describe('from the page into the CRM', () => {
   describe('with Google', () => {
     const LIST = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly'
     beforeAll(async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW })
       google.grant = [...google.grant, LIST]
       google.addCalendar('team@group.calendar.google.com', 'Team')
       google.addCalendar('en.usa#holiday@group.v.calendar.google.com', 'Holidays', 'reader')

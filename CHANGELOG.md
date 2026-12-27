@@ -33,6 +33,7 @@
 **Automations and email**
 - Automations can be in folders. They stand at the top of the list: open one, drag an automation onto it, or use "Move to" in its menu.
 - An email that could not be delivered is called "Bounced" everywhere, opens and clicks are "tracked", and people who write back have "replied".
+- Everything else goes on while thousands of people are added to an automation, also when they are shared out to your team or start a few at a time.
 
 **Calendar and booking**
 - Change the color of each calendar right on the Calendar page: click its dot in the list under the month.

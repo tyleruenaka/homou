@@ -118,7 +118,7 @@ const KEEPS = /^\s*(select|with)\b/i, NOT = /\b(insert|update|delete|replace\s+i
 const copyOf = (rows: any[]) => rows.map(r => (Array.isArray(r) ? [...r] : r && typeof r === 'object' && !ArrayBuffer.isView(r) ? { ...r } : r))
 const forgetAll = () => { kept.clear(); held = 0 }
 function forget(sql: string) {
-  const [, table] = /^\s*(?:insert\s+into|update(?:\s+or\s+\w+)?)\s+(?:main\.)?["`]?(\w+)/i.exec(sql) ?? []
+  const [, table] = /^\s*(?:insert\s+into|update(?:\s+or\s+\w+)?|delete\s+from(?=\s+["`]?settings\b))\s+(?:main\.)?["`]?(\w+)/i.exec(sql) ?? []
   // A row that goes takes others along, and more may happen at once.
   if (!table) return forgetAll()
   // The triggers write there with every change, and message_facts is only another way to look at the messages.

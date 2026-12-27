@@ -393,6 +393,11 @@ describe('importing', () => {
     expect((await ask(KIM, 'POST', '/contacts/import', { rows: rows(1), to: { kind: 'member', id: SAM } })).status).toBe(403)
     expect((await ask(KIM, 'POST', '/contacts/import', { rows: rows(1), to: { kind: 'member', id: KIM } })).status).toBe(200)
   })
+  it('into an automation too, whoever else they see', async () => {
+    changeKim({ sees: 'all', rights: { import: true, give: false, bulk: true } })
+    const into = async (to: object) => (await ask(KIM, 'POST', `/workflows/${SHARED.workflow}/people`, { rows: rows(1), to })).status
+    expect([await into({ kind: 'member', id: SAM }), await into({ kind: 'nobody' }), await into({ kind: 'member', id: KIM })]).toEqual([403, 403, 200])
+  })
 })
 
 describe('two of the same person', () => {

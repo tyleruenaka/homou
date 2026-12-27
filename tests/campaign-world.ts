@@ -123,10 +123,10 @@ export const store = {
 }
 export const edit = store.updateCampaign
 
-export function make(steps: Step[], people: { id: string }[], settings: Old = {}, more: CampaignInput & { practice?: boolean } = {}) {
+export async function make(steps: Step[], people: { id: string }[], settings: Old = {}, more: CampaignInput & { practice?: boolean } = {}) {
   const { practice, ...rest } = more
   const c = store.createCampaign({ name: `Campaign ${++n}`, steps, settings: { timezone: ZONE, stopForCompany: false, ...settings }, ...rest })
-  const got = store.addPeople(c.id, { contactIds: people.map(p => p.id) })
+  const got = await store.addPeople(c.id, { contactIds: people.map(p => p.id) })
   if (got.added !== people.length) throw new Error(JSON.stringify(got.skipped))
   return store.launchCampaign(c.id, { practice: practice ?? false })
 }

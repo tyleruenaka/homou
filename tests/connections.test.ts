@@ -8,19 +8,22 @@ import { app } from '../server/app.ts'
 import { aiRuns, appointments, contacts, conversations, db, emailSends, forgotten, googleEvents, messages, notifications, settings } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { onChanged } from '../server/lib/bus.ts'
+import { saveHome } from '../server/host/work.ts'
 import { otherKey } from '../server/lib/keys.ts'
-import { setAccount } from '../server/lib/settings.ts'
+import { formatPhone } from '../server/lib/phone.ts'
+import { seal } from '../server/lib/seal.ts'
+import { getSetting, removeSetting, setAccount, setSecret, setSetting } from '../server/lib/settings.ts'
 import * as cloud from '../server/providers/cloud.ts'
 import { timing as cloudTiming, useFakeCloudflare } from '../server/providers/cloud-setup.ts'
 import { accountIds, inAccount, MAIN, patchState, pointAtFakeGoogle } from '../server/providers/google-auth.ts'
 import { checkGoogle, disconnectAccount } from '../server/providers/google-sync.ts'
-import { timing as twilioTiming, useFakeTwilio } from '../server/providers/twilio-api.ts'
+import { getState, timing as twilioTiming, useFakeTwilio } from '../server/providers/twilio-api.ts'
 import { syncNow as syncPhone } from '../server/providers/twilio-sync.ts'
 import { TRY } from '../server/services/booking.ts'
-import { moreChecks, pace } from '../server/services/connection-tests.ts'
+import { connectionCards, moreChecks, pace } from '../server/services/connection-tests.ts'
 import { createContact, updateContact } from '../server/services/contacts.ts'
 import { deleteContacts } from '../server/services/trash.ts'
-import { syncIdle } from '../server/sync/engine.ts'
+import { syncIdle, syncNow } from '../server/sync/engine.ts'
 import { link } from '../server/sync/state.ts'
 import { useFakeSupabase } from '../server/sync/supabase.ts'
 import { FakeCloudflare } from './cloud-fake.ts'
@@ -170,6 +173,12 @@ describe('Google', () => {
     expect((await card('google')).problem!.quiet).toBe(true)
     inAccount(MAIN, () => patchState({ endsAt: null }))
   })
+  it('keeps a new address that Google does not know yet out of the bar', async () => {
+    vi.stubEnv('CRM_HOST', 'vercel'); setSetting('team_address', 'https://crm.example.com')
+    const { problem } = connectionCards().find(c => c.key === 'google')!
+    vi.unstubAllEnvs(); removeSetting('team_address')
+    expect(problem).toMatchObject({ text: expect.stringMatching(/does not know the new address/), quiet: true })
+  })
   it('tells a lost sign-in from Google not answering for a while, and names only the lost one', async () => {
     const ann = google.add('ann@quiet.test')
     await google.signIn(app, {}, ann)
@@ -224,6 +233,14 @@ describe('Supabase', () => {
     await req('POST', '/supabase/sync')
     expect((await card('supabase')).problem).toBeNull()
   })
+  it('keeps out of the bar that Supabase is slow for a moment', async () => {
+    supabase.trouble = () => 503
+    for (let i = 0; i < 3; i++) await syncNow().catch(() => {})
+    expect((await card('supabase')).problem).toMatchObject({ text: expect.stringMatching(/does not answer properly/), quiet: true })
+    supabase.trouble = null
+    await req('POST', '/supabase/sync')
+    expect((await card('supabase')).problem).toBeNull()
+  })
   afterAll(async () => { await req('POST', '/supabase/disconnect') })
 })
 
@@ -254,6 +271,16 @@ describe('the public page', () => {
     cloudflare.tokens.set(token, { ...rights, workers: false })
     expect((await tryIt('cloud')).steps[0]).toMatchObject({ state: 'failed', text: expect.stringMatching(/missing the permission Workers Scripts \(Edit\)/), fix: { label: 'Make a new token', url: expect.stringContaining('dash.cloudflare.com') } })
     cloudflare.tokens.set(token, rights)
+  })
+  it('brings a refused token up in the bar, and keeps a page that does not answer out of it', async () => {
+    cloudflare.trouble = () => 500; await cloud.checkCloud()
+    expect((await card('cloud')).problem).toMatchObject({ text: expect.stringMatching(/has a problem right now/), quiet: true })
+    cloudflare.trouble = null
+    const [[token, rights]] = [...cloudflare.tokens].slice(-1), saved = getSetting<object>('cloud')
+    cloudflare.tokens.delete(token); setSecret('cloud', { ...saved, hash: 'an older one' }); await cloud.checkCloud()
+    expect((await card('cloud')).problem).toMatchObject({ text: expect.stringMatching(/does not accept the saved token/), quiet: false })
+    cloudflare.tokens.set(token, rights); setSecret('cloud', saved); await cloud.checkCloud()
+    expect((await card('cloud')).problem).toBeNull()
   })
   it('does not move the page to another account by accident', async () => {
     const other = cloudflare.addAccount('Somebody else'), said = await req('POST', '/cloud/connect', { token: cloudflare.addToken([other]) })
@@ -375,6 +402,14 @@ describe('the phone', () => {
     expect(await text()).toBeUndefined()
     await vi.waitFor(async () => expect((await card('phone')).test!.state).not.toBe('running'))
   })
+  it('brings a refused number up in the bar, before one that is not registered yet', async () => {
+    await req('POST', '/phone/use', { sid: twilio.addNumber('+14155550198').sid, takeOver: true })
+    const lines = getState()!.lines, say = (...states: string[]) => setSetting('phone_texting', Object.fromEntries(lines.map((l, i) => [l.sid, { state: states[i], message: '', link: null }])))
+    say('missing', 'missing')
+    expect((await card('phone')).problem).toMatchObject({ text: expect.stringMatching(/^Texts from/), quiet: true })
+    say('missing', 'refused')
+    expect((await card('phone')).problem).toMatchObject({ text: expect.stringContaining(`from ${formatPhone(lines[1].number)} do not`), quiet: false })
+  })
   it('has room for the free test registration', async () => {
     moreChecks.set('phone', () => [{ title: 'Test registration', run: async () => 'Twilio took it' }])
     expect((await tryIt('phone')).steps.at(-1)).toMatchObject({ title: 'Test registration', state: 'ok', text: 'Twilio took it' })
@@ -384,11 +419,12 @@ describe('the phone', () => {
 
 describe('GitHub', () => {
   const KEY = `github_pat_${'1'.repeat(22)}`, real = globalThis.fetch
-  let repos: string[] = ['acme/app'], files = 200, asked: string[] = []
+  let repos: string[] = ['acme/app'], files = 200, answers = 200, asked: string[] = []
   beforeAll(() => { vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const u = new URL(url), json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
     if (u.host !== 'api.github.com') return real(url, init)
     asked.push(`${init.method} ${u.pathname}`)
+    if (answers !== 200) return json({ message: 'No' }, answers)
     if (u.pathname === '/user') return json({ login: 'octo' })
     if (u.pathname === '/user/repos') return json(repos.map(full_name => ({ full_name, private: true, description: null, pushed_at: '2026-12-01T00:00:00Z' })))
     if (u.pathname === '/repos/acme/app/contents/') return files === 200 ? json([{ name: 'src', type: 'dir', size: 0 }, { name: '.env', type: 'file', size: 9 }, { name: 'README.md', type: 'file', size: 5 }]) : json({ message: 'Resource not accessible by personal access token' }, files)
@@ -409,10 +445,26 @@ describe('GitHub', () => {
     expect(asked.every(a => a.startsWith('GET '))).toBe(true)
     expect(asked.join()).not.toContain('.env')
   })
+  it('brings a lost sign-in up in the bar, and keeps GitHub not answering out of it', async () => {
+    const { body: { id } } = await req('POST', '/knowledge', { kind: 'repo', title: 'Our app', config: { repo: 'acme/app' } })
+    for (const [status, text, quiet] of [[401, /no longer accepts this sign-in/, false], [500, /had a problem/, true]] as const) {
+      answers = status; await req('POST', `/knowledge/${id}/sync`)
+      await vi.waitFor(async () => expect((await card('github')).problem).toMatchObject({ text: expect.stringMatching(text), quiet }), 20_000)
+    }
+    answers = 200; await req('DELETE', `/knowledge/${id}`)
+  })
   it('forgets the last test when it is disconnected', async () => {
     expect((await card('github')).test).not.toBeNull()
     await req('POST', '/knowledge/github/disconnect')
     expect((await card('github'))).toMatchObject({ state: 'off', test: null })
+  })
+})
+
+describe('Vercel', () => {
+  it('keeps out of the bar that it needs Supabase to host here', async () => {
+    saveHome({ vercel: { token: seal('example'), account: 'acme', name: 'Acme' } })
+    expect((await card('vercel')).problem).toMatchObject({ text: expect.stringMatching(/Connect Supabase to host here/), quiet: true })
+    saveHome({ vercel: null })
   })
 })
 

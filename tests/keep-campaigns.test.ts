@@ -293,6 +293,6 @@ describe('and then it goes on', async () => {
     publish('running', { people: 'move', finished: true })
     await w.runDays(20, 10 * w.MIN)
     expect(world.sent.slice(before).filter(s => !['blank'].includes(s.contactId)).map(s => [s.contactId, s.subject])).toEqual([])
-    expect(addPeople('running', { contactIds: ['left'] })).toMatchObject({ added: 0, skipped: [{ reason: 'They have been through it before', count: 1 }] })
+    expect(await addPeople('running', { contactIds: ['left'] })).toMatchObject({ added: 0, skipped: [{ reason: 'They have been through it before', count: 1 }] })
   })
 })

@@ -111,12 +111,19 @@ it('is the first row of a list too: opens, takes what is dropped on it, and gets
   await act(async () => { document.querySelector('li')!.dispatchEvent(drop) })
   expect(did).toEqual(['open', 'w1'])
 })
-it('shows a new folder of automations also when it was made while searching', async () => {
-  const steps = { triggers: [], steps: [] }, one = { id: 'w1', name: 'Welcome', description: null, folder: null, draft: steps, live: null, settings: {}, people: { total: 0, waiting: 0, going: 0 }, failedRuns: 0, memberId: null }
+const workflow = (id: string, name: string, folder: string | null = null) => ({ id, name, description: null, folder, draft: { triggers: [], steps: [] }, live: null, settings: {}, people: { total: 0, waiting: 0, going: 0 }, failedRuns: 0, memberId: null })
+async function showAutomations(address: string, all: object[]) {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => { if (init?.method === 'PUT') saved[path.split('/').at(-1)!] = JSON.parse(init.body as string).value; return new Response(JSON.stringify(path === '/api/workflows' ? [one] : path === '/api/prefs' ? saved : path === '/api/me' ? { id: 'first', role: 'owner', alone: true, rights: { automations: true }, team: [] } : [])) })
-  await act(async () => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(ConfirmProvider, null, createElement(MemoryRouter, { initialEntries: ['/workflows?q=nothing'] }, createElement(SidebarProvider, null, createElement(AutomationsPage))))))); await wait()
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => { if (init?.method === 'PUT') saved[path.split('/').at(-1)!] = JSON.parse(init.body as string).value; return new Response(JSON.stringify(path === '/api/workflows' ? all : path === '/api/prefs' ? saved : path === '/api/me' ? { id: 'first', role: 'owner', alone: true, rights: { automations: true }, team: [] } : [])) })
+  await act(async () => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(ConfirmProvider, null, createElement(MemoryRouter, { initialEntries: [address] }, createElement(SidebarProvider, null, createElement(AutomationsPage))))))); await wait()
+}
+it('shows a new folder of automations also when it was made while searching', async () => {
+  await showAutomations('/workflows?q=nothing', [workflow('w1', 'Welcome')])
   await click('New folder'); await write('Sales')
   expect([...box.querySelectorAll('ul > li')].map(l => l.textContent)).toEqual([expect.stringContaining('Sales'), expect.stringContaining('Welcome')])
+})
+it('shows only the automations of the open folder', async () => {
+  await showAutomations('/workflows?folder=Sales', [workflow('w1', 'Welcome'), workflow('w2', 'Offer', 'Sales')])
+  expect([...box.querySelectorAll('ul > li')].map(l => l.textContent)).toEqual([expect.stringContaining('Offer')])
 })

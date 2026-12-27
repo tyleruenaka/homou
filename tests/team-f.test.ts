@@ -116,7 +116,7 @@ describe('alone', () => {
 describe('whose it is', () => {
   it('writes down who made it, who turned it on and who added people', async () => {
     team()
-    const c = person({ assignedId: KIM }), w = as(KIM, () => { const w = make([note('x')]); publish(w.id); addPeople(w.id, { contactIds: [c.id] }); return w })
+    const c = person({ assignedId: KIM }), w = await as(KIM, async () => { const w = make([note('x')]); publish(w.id); await addPeople(w.id, { contactIds: [c.id] }); return w })
     expect([w.memberId, db.select().from(workflowVersions).where(eq(workflowVersions.workflowId, w.id)).get()!.memberId, db.select().from(workflowPeople).get()!.memberId]).toEqual([KIM, KIM, KIM])
     expect(as(LEE, () => createWorkflow({ name: 'Copy' })).memberId).toBe(LEE)
   })
@@ -412,7 +412,7 @@ describe('texts as a person of the team', () => {
 
 describe('emails as a person of the team', () => {
   const ASSIGNED: SettingsPatch = { email: { sendAs: { kind: 'assigned', otherwise: 'usual' } } }, SKIP: SettingsPatch = { email: { sendAs: { kind: 'assigned', otherwise: 'skip' } } }
-  const list = (settings: SettingsPatch, people: { id: string }[], steps = [mail()]) => { const w = createWorkflow({ name: 'List', list: true, graph: { triggers: [], steps }, settings: { ...settings, sending: { timezone: ZONE } } }); addPeople(w.id, { contactIds: people.map(p => p.id) }); return publish(w.id) }
+  const list = async (settings: SettingsPatch, people: { id: string }[], steps = [mail()]) => { const w = createWorkflow({ name: 'List', list: true, graph: { triggers: [], steps }, settings: { ...settings, sending: { timezone: ZONE } } }); await addPeople(w.id, { contactIds: people.map(p => p.id) }); return publish(w.id) }
   const from = (c: { id: string }) => world.sent.filter(m => m.contactId === c.id).map(m => m.mailbox)
   beforeEach(() => { setSetting('practice_mode', false); team(); box('main', { name: '' }); box('kims', { memberId: KIM, name: '' }); box('lees', { memberId: LEE, name: '' }); box('shared') })
 
@@ -426,40 +426,40 @@ describe('emails as a person of the team', () => {
   })
   it('do the same for a list, one after another, and nobody stands in line for ever', async () => {
     const all = [KIM, LEE, KIM, JO, null].map(assignedId => person({ assignedId }))
-    list(ASSIGNED, all); await run(START + 60 * MIN)
+    await list(ASSIGNED, all); await run(START + 60 * MIN)
     expect(all.map(from)).toEqual([['kims'], ['lees'], ['kims'], ['main'], ['main']])
   })
   it('skip whoever has nobody, when that was chosen, and then it is over for them', async () => {
-    const a = person({ assignedId: KIM }), b = person(), w = list(SKIP, [a, b]); await run(START + 60 * MIN)
+    const a = person({ assignedId: KIM }), b = person(), w = await list(SKIP, [a, b]); await run(START + 60 * MIN)
     expect([from(a), from(b)]).toEqual([['kims'], []])
     expect(leadOf(w.id, b.id)).toMatchObject({ status: 'done', where: 'Went through all of it', note: 'Nobody has them' })
   })
   it('stay with that mailbox for all emails, and follow the new person only before the first one', async () => {
     const a = person({ assignedId: KIM }), b = person({ assignedId: KIM }), pause = s('wait_1', { mode: 'duration', duration: { amount: 1, unit: 'days' } })
-    list(ASSIGNED, [a], [mail(1), pause, mail(2)]); await run(START + 20 * MIN)
+    await list(ASSIGNED, [a], [mail(1), pause, mail(2)]); await run(START + 20 * MIN)
     // B stands in line for Kim's mailbox, which is paused, when Lee gets them.
     db.update(mailboxes).set({ paused: true }).where(eq(mailboxes.id, 'kims')).run()
-    const w = list(ASSIGNED, [b]); await run(START + 40 * MIN); expect(from(b)).toEqual([])
+    const w = await list(ASSIGNED, [b]); await run(START + 40 * MIN); expect(from(b)).toEqual([])
     for (const c of [a, b]) assign({ what: 'contacts', ids: [c.id], to: { kind: 'member', id: LEE } })
     await settled(); await run(START + 80 * MIN); expect([from(b), leadOf(w.id, b.id).mailboxEmail]).toEqual([['lees'], 'lees@send.example.com'])
     db.update(mailboxes).set({ paused: false }).where(eq(mailboxes.id, 'kims')).run()
     await run(START + DAY + 60 * MIN, 10 * MIN); expect(from(a)).toEqual(['kims', 'kims'])
   })
   it('wait for that mailbox when it has trouble, and are served again afterwards (trap 34)', async () => {
-    const a = person({ assignedId: KIM }), w = list(ASSIGNED, [a])
+    const a = person({ assignedId: KIM }), w = await list(ASSIGNED, [a])
     world.fail = m => (db.select().from(messages).where(eq(messages.id, m.id)).get()?.mailboxId === 'kims' ? 'Too many emails were sent from this account' : null)
     await run(START + 30 * MIN); expect(from(a)).toEqual([])
     expect(leadOf(w.id, a.id).mailboxEmail).toBe('kims@send.example.com')
     world.fail = () => null; await run(START + 2 * DAY, 20 * MIN); expect(from(a)).toEqual(['kims'])
   })
   it('play it in practice from the right one', async () => {
-    const a = person({ assignedId: KIM }), b = person({ assignedId: LEE }), w = createWorkflow({ name: 'Try', list: true, graph: { triggers: [], steps: [mail()] }, settings: { ...ASSIGNED, sending: { timezone: ZONE } } }); addPeople(w.id, { contactIds: [a.id, b.id] }); publish(w.id, { practice: true })
+    const a = person({ assignedId: KIM }), b = person({ assignedId: LEE }), w = createWorkflow({ name: 'Try', list: true, graph: { triggers: [], steps: [mail()] }, settings: { ...ASSIGNED, sending: { timezone: ZONE } } }); await addPeople(w.id, { contactIds: [a.id, b.id] }); publish(w.id, { practice: true })
     for (let i = 0; i < 5; i++) await tick()
     expect([a, b].map(c => leadOf(w.id, c.id).mailboxEmail)).toEqual(['kims@send.example.com', 'lees@send.example.com'])
     expect(world.sent).toEqual([])
   })
   it('switch over for whoever still waits, and nobody is left behind', async () => {
-    const a = person({ assignedId: KIM }), b = person(), w = list({ email: { mailboxes: ['shared'] } }, [a, b]); db.update(mailboxes).set({ paused: true }).where(eq(mailboxes.id, 'shared')).run()
+    const a = person({ assignedId: KIM }), b = person(), w = await list({ email: { mailboxes: ['shared'] } }, [a, b]); db.update(mailboxes).set({ paused: true }).where(eq(mailboxes.id, 'shared')).run()
     await run(START + 10 * MIN); expect(world.sent).toEqual([])
     saveWorkflow(w.id, { settings: { email: { sendAs: { kind: 'assigned', otherwise: 'skip' } } } }); await run(START + 40 * MIN)
     expect([from(a), from(b), leadOf(w.id, b.id).status]).toEqual([['kims'], [], 'done'])
@@ -470,13 +470,13 @@ describe('emails as a person of the team', () => {
     expect(leadOf(w.id, a.id).where).toBe('Waits for Jo Brandt to say yes to Email 1')
     expect(listApprovals('pending')[0]).toMatchObject({ askedId: JO, args: { mailboxId: 'kims' } })
   })
-  it('say before it is turned on who has nobody to come from', () => {
-    const all = [KIM, JO, null].map(assignedId => person({ assignedId })), of = (settings: SettingsPatch) => { const w = createWorkflow({ name: 'C', list: true, graph: { triggers: [], steps: [mail()] }, settings: { ...settings, sending: { timezone: ZONE } } }); addPeople(w.id, { contactIds: all.map(p => p.id) }); return checkWorkflow(w.id) }
-    expect(of(ASSIGNED).warnings.map(p => p.message)).toContain('2 of 3 people are with nobody, or with somebody who has no mailbox. They hear from main@send.example.com')
-    expect(of(SKIP).warnings.map(p => p.message)).toContain('2 of 3 people are with nobody, or with somebody who has no mailbox. They get no email')
-    expect(of({ email: { sendAs: { kind: 'member', id: JO, otherwise: 'skip' } } }).problems.map(p => p.message)).toContain('Jo Brandt has no mailbox, so nobody would get this email')
+  it('say before it is turned on who has nobody to come from', async () => {
+    const all = [KIM, JO, null].map(assignedId => person({ assignedId })), of = async (settings: SettingsPatch) => { const w = createWorkflow({ name: 'C', list: true, graph: { triggers: [], steps: [mail()] }, settings: { ...settings, sending: { timezone: ZONE } } }); await addPeople(w.id, { contactIds: all.map(p => p.id) }); return checkWorkflow(w.id) }
+    expect((await of(ASSIGNED)).warnings.map(p => p.message)).toContain('2 of 3 people are with nobody, or with somebody who has no mailbox. They hear from main@send.example.com')
+    expect((await of(SKIP)).warnings.map(p => p.message)).toContain('2 of 3 people are with nobody, or with somebody who has no mailbox. They get no email')
+    expect((await of({ email: { sendAs: { kind: 'member', id: JO, otherwise: 'skip' } } })).problems.map(p => p.message)).toContain('Jo Brandt has no mailbox, so nobody would get this email')
     // The tag is blank for whoever has nobody, and for nobody else.
-    const tagged = createWorkflow({ name: 'T', list: true, graph: { triggers: [], steps: [mail(1, { html: '<p>{{assigned.first_name}}</p>' })] }, settings: { ...ASSIGNED, sending: { timezone: ZONE } } }); addPeople(tagged.id, { contactIds: all.map(p => p.id) })
+    const tagged = createWorkflow({ name: 'T', list: true, graph: { triggers: [], steps: [mail(1, { html: '<p>{{assigned.first_name}}</p>' })] }, settings: { ...ASSIGNED, sending: { timezone: ZONE } } }); await addPeople(tagged.id, { contactIds: all.map(p => p.id) })
     expect(checkWorkflow(tagged.id).warnings.map(p => p.message)).toContain('Assigned person: first name is blank for 1 person. They wait until it is filled in. In the email you can give it a word to use instead')
   })
   it('never take a mailbox or a name that is somebody else\'s, unless an admin says so', () => {
@@ -492,11 +492,37 @@ describe('emails as a person of the team', () => {
     // A new list starts with the mailboxes that are there for it, and never with a colleague's.
     expect(as(OWNER, () => createWorkflow({ name: 'O', list: true })).settings.email!.mailboxes!.toSorted()).toEqual(['main', 'shared'])
   })
-  it('add people from a file without a word about whom they do not see', () => {
+  it('add people from a file without a word about whom they do not see', async () => {
     change(KIM, { sees: 'own' })
     const hidden = person({ assignedId: LEE, email: 'hidden@example.org' }), w = as(KIM, () => make([mail()]))
-    expect(as(KIM, () => addPeople(w.id, { rows: [{ email: 'hidden@example.org', city: 'Denver' }, { email: 'fresh@example.org', name: 'Fresh One' }] }))).toMatchObject({ added: 1, skipped: [{ reason: 'Belongs to somebody else in your team', count: 1 }] })
+    expect(await as(KIM, () => addPeople(w.id, { rows: [{ email: 'hidden@example.org', city: 'Denver' }, { email: 'fresh@example.org', name: 'Fresh One' }] }))).toMatchObject({ added: 1, skipped: [{ reason: 'Belongs to somebody else in your team', count: 1 }] })
     expect([getContact(hidden.id).city, db.select({ a: contacts.assignedId }).from(contacts).where(eq(contacts.email, 'fresh@example.org')).get()!.a]).toEqual([null, KIM])
+  })
+  const file = (n: number, more: object = {}) => Array.from({ length: n }, (_, i) => ({ firstName: `Lead ${i}`, email: `lead${i}@file${i}.example`, ...more })), inIt = () => db.select({ id: workflowPeople.contactId }).from(workflowPeople).all().length
+  it('share out a long file as one, and everybody else gets a turn in between', async () => {
+    const w = make([mail()]), seen = new Set<number>()
+    let on = true; const others = () => { seen.add(inIt()); if (on) setImmediate(others) }; setImmediate(others)
+    const r = await as(OWNER, () => addPeople(w.id, { rows: [...file(4099), ...file(1)], to: share([KIM, 1], [LEE, 1], [JO, 1]) })); on = false
+    expect([...seen]).toEqual(expect.arrayContaining([0, 2000, 4000]))
+    expect([r.added, new Set(r.contactIds).size, r.skipped, r.spread, inIt()]).toEqual([4099, 4099, [{ reason: 'Already in it', count: 1 }], true, 4099])
+    expect(count(db.select({ a: contacts.assignedId }).from(contacts).all().map(c => c.a))).toEqual({ [KIM]: 1367, [LEE]: 1366, [JO]: 1366 })
+    expect(bell().map(n => [n.to, n.title]).sort()).toEqual([[JO, 'Olive Owner gave you 1,366 contacts'], [KIM, 'Olive Owner gave you 1,367 contacts'], [LEE, 'Olive Owner gave you 1,366 contacts']])
+  })
+  it('ask about addresses nobody could check before anybody of a long file is added', async () => {
+    const w = make([mail()]), known = person({ email: 'lead3@file3.example', emailStatus: 'unknown' }), rows = [...file(2100), ...file(1, { email: 'any@catch.example', emailStatus: 'catch_all' }), ...file(4)], add = (more: object = {}) => as(OWNER, () => addPeople(w.id, { rows, to: share([KIM, 1]), ...more }))
+    expect(await add()).toMatchObject({ added: 0, contactIds: [], ask: [{ status: 'catch_all', count: 1 }, { status: 'unknown', count: 1 }] })
+    expect([inIt(), db.select().from(contacts).all().map(c => c.id), bell()]).toEqual([0, [known.id], []])
+    expect(await add({ unsure: 'leave_out' })).toMatchObject({ added: 2099, skipped: [{ reason: 'Already in it', count: 3 }, { reason: 'Nobody could check their address', count: 2 }, { reason: 'Catch-all address', count: 1 }] })
+  })
+  it('go on when somebody leaves or the automation is deleted while a long file is added', async () => {
+    const a = make([note('x')]), left = as(OWNER, () => addPeople(a.id, { rows: file(2050), to: { kind: 'member', id: KIM }, unsure: 'add' }))
+    change(KIM, { status: 'left' })
+    expect([(await left).added, count(db.select({ a: contacts.assignedId }).from(contacts).all().map(c => c.a))]).toEqual([2050, { [KIM]: 2000, null: 50 }])
+    const b = make([note('x')]), gone = as(OWNER, () => addPeople(b.id, { rows: file(2050, { lastName: 'Two' }).map(p => ({ ...p, email: `b${p.email}` })), to: { kind: 'member', id: LEE }, unsure: 'add' }))
+    deleteWorkflow(b.id)
+    expect(await gone).toMatchObject({ added: 2000, skipped: [{ reason: 'The automation was deleted', count: 50 }] })
+    expect(bell().map(n => [n.to, n.title])).toEqual([[LEE, 'Olive Owner gave you 2,000 contacts']])
+    await expect(as(OWNER, () => addPeople(b.id, { rows: file(1) }))).rejects.toThrow()
   })
   it('count what each of them sent', async () => { const a = person({ assignedId: KIM }); await put(live([mail()], [], ASSIGNED), a); expect(db.select({ box: emailSends.mailboxId }).from(emailSends).all()).toEqual([{ box: 'kims' }]) })
 })

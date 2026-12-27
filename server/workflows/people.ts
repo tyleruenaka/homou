@@ -1,9 +1,10 @@
 import { and, desc, eq, inArray, isNotNull, ne, sql, type SQL } from 'drizzle-orm'
-import { DEFAULT_EMAIL, DEFAULT_SENDING, ONLY_INTERESTED, openTo, POSITIVE, sendsAs, SPREAD_ONLY, type Activity, type EmailStatus, type Interest, type PeopleImport, type PeopleInput, type PeopleList, type PeopleQuery, type PersonAction, type PersonStatus, type PersonView, type WorkflowPerson } from '../../shared/campaigns.ts'
+import { DEFAULT_EMAIL, DEFAULT_SENDING, ONLY_INTERESTED, openTo, POSITIVE, sendsAs, SPREAD_ONLY, type Activity, type EmailStatus, type Interest, type PeopleImport, type PeopleInput, type PeopleList, type PeopleQuery, type PersonAction, type PersonRow, type PersonStatus, type PersonView, type WorkflowPerson } from '../../shared/campaigns.ts'
 import type { Contact, ContactView, Sending, Workflow, WorkflowGraph, WorkflowRun, WorkflowSettings, WorkflowStep } from '../../shared/types.ts'
 import { eachStep, emailSteps, wordingLetter, wordingsOf } from '../../shared/workflows.ts'
 import { activities, companies, contacts, conversations, db, messages, seesAll, workflowLogs, workflowPeople, workflowRuns, workflows, trash, withDeleted } from '../db/index.ts'
 import { changed, currentActor, runAs } from '../lib/bus.ts'
+import { inParts } from '../lib/parts.ts'
 import { normalizeEmail, normalizePhone } from '../lib/phone.ts'
 import { getAccount } from '../lib/settings.ts'
 import { FREE_MAIL } from '../providers/mail-kind.ts'
@@ -13,7 +14,7 @@ import { askedBefore, clean, findContact, getContact, insertContact } from '../s
 import { getConversation } from '../services/conversations.ts'
 import { lookUp } from '../services/mail-domains.ts'
 import { listMailboxes } from '../services/mailboxes.ts'
-import { acting, can, noRight } from '../services/members.ts'
+import { acting, can, isHere, memberOf, noRight } from '../services/members.ts'
 import { blockedAs, BLOCKED, domainOf } from '../services/never-email.ts'
 import { protection } from '../services/protection.ts'
 import { bringBack } from '../services/trash.ts'
@@ -22,7 +23,7 @@ import { listSenders } from './boxes.ts'
 import { endRun, enrollAs, goingRuns, retry, revive, skipFailed } from './engine.ts'
 import { locate } from './graph.ts'
 import { DAY, HOUR, isOpen, MINUTE, opening, startOfDay } from './plan.ts'
-import { getRun, getVersion, getWorkflow, liveGraph, setPerson, setWorkflow, stepTitle, varsOf } from './runs.ts'
+import { findWorkflow, getRun, getVersion, getWorkflow, liveGraph, setPerson, setWorkflow, stepTitle, varsOf } from './runs.ts'
 import { PERSON_STATUS } from './status.ts'
 import { doer, makerOf, yesOf } from './team.ts'
 import { sayWhen, shift } from './time.ts'
@@ -132,19 +133,21 @@ function spreadOut(w: Workflow): WorkflowSettings {
   return { ...w.settings, sending: { ...DEFAULT_SENDING, timezone: getAccount().timezone, ...(windows && { windows }), ...(dailyLimit && { dailyLimit }), ...(newPerDay && { newPerDay }), ...SPREAD_ONLY }, email: { ...DEFAULT_EMAIL, ...email, ...boxes } }
 }
 
-/** Adds people by id or from a file, whether it is on, off or paused. Says who was left out and why. */
-export function addPeople(workflowId: string, input: PeopleInput): PeopleImport {
-  const w = getWorkflow(workflowId), ways = waysOf(liveGraph(w)), refuse = admission(w), why = new Map<string, number>(), skip = (reason: string) => { why.set(reason, (why.get(reason) ?? 0) + 1) }
+const PART = 2000
+type Adding = { limited: boolean; choose: (() => string | null) | null; batch: WorkflowPerson['batch']; skip: (reason: string, n?: number) => void; unsure: Map<string, EmailStatus>; added: Set<string>; made: string[]; back: number; spread: boolean }
+function addSome(workflowId: string, input: PeopleInput, all: Adding, lookOnly: boolean) {
+  const { limited, choose, batch, skip, unsure, added, made } = all, { by } = currentActor(), w = findWorkflow(workflowId)
+  if (!w) return skip('The automation was deleted', input.contactIds!.length + input.rows!.length)
+  const ways = waysOf(liveGraph(w)), refuse = admission(w)
   // Also those who were deleted. Added again they come back, but nobody gets anything a second time because of it.
   const here = new Map(withDeleted(() => db.all<{ contactId: string; id: string; open: number }>(sql`select p.contact_id contactId, p.id, (p.run_id is null and p.left_out is null) or coalesce(r.status in ('active', 'waiting'), 0) open from workflow_people p left join workflow_runs r on r.id = p.run_id where p.workflow_id = ${w.id}`)).map(p => [p.contactId, p]))
   const been = new Set(w.settings.allowReentry ? [] : withDeleted(() => db.select({ id: workflowRuns.contactId }).from(workflowRuns).where(and(eq(workflowRuns.workflowId, w.id), eq(workflowRuns.test, false))).all()).map(r => r.id))
 
-  const { by, eyes } = currentActor(), limited = !!eyes && eyes.sees !== 'all', me = acting(), choose = input.to && !limited ? chooser(input.to) : null, made: string[] = []
-  if (me && input.to && !(input.to.kind === 'member' && input.to.id === me.id) && !can(me, 'give')) throw noRight('give')
   // First only looked at, because the owner may have to be asked about some of them before anything is saved.
   type New = { vars: Record<string, string>; /** Writes down what is new about them, and returns who they are. */ save: () => string }
-  const add: New[] = [], news: (() => void)[] = [], unsure = new Map<EmailStatus, number>(), away = new Set(db.select({ id: trash.id }).from(trash).all().map(t => t.id)), back: string[] = []
+  const add: New[] = [], news: (() => void)[] = [], away = new Set(db.select({ id: trash.id }).from(trash).all().map(t => t.id)), back: string[] = []
   const look = (p: Known, vars: Record<string, string>, save: () => string) => {
+    if (added.has(p.id)) return skip('Already in it')
     const known = here.get(p.id)
     if (known?.open) {
       if (away.has(p.id)) back.push(p.id)
@@ -157,12 +160,12 @@ export function addPeople(workflowId: string, input: PeopleInput): PeopleImport 
     if (no) return skip(no.reason)
     const doubt = ways.email && p.email && p.emailStatus ? UNSURE[p.emailStatus] : undefined
     if (doubt && input.unsure === 'leave_out') return skip(doubt)
-    if (doubt) unsure.set(p.emailStatus!, (unsure.get(p.emailStatus!) ?? 0) + 1)
+    if (doubt) unsure.set(p.id || p.email!, p.emailStatus!)
     if (away.has(p.id)) back.push(p.id)
     if (p.id) here.set(p.id, { contactId: p.id, id: known?.id ?? '', open: 1 })
     add.push({ vars, save })
   }
-  if (input.contactIds) { const people = pickContacts([...new Set(input.contactIds)]); for (const p of people) look(p, {}, () => p.id); for (let n = new Set(input.contactIds).size - people.length; n > 0; n--) skip('Deleted since') }
+  if (input.contactIds?.length) { const people = pickContacts(input.contactIds), gone = input.contactIds.length - people.length; for (const p of people) look(p, {}, () => p.id); if (gone) skip('Deleted since', gone) }
   if (input.rows?.length) {
     const byEmail = new Map<string, string>(), byPhone = new Map<string, string>(), firms = withDeleted(() => db.select({ id: companies.id, name: companies.name }).from(companies).all()), names = new Map(firms.toSorted((a, b) => Number(away.has(b.id)) - Number(away.has(a.id))).map(x => [x.name.trim().toLowerCase(), x.id])), listed = new Set<string>(), taken = new Set<string>()
     const everybody = withDeleted(() => db.select({ id: contacts.id, email: contacts.email, more: contacts.additionalEmails, phone: contacts.phone, phones: contacts.additionalPhones }).from(contacts).all())
@@ -190,29 +193,48 @@ export function addPeople(workflowId: string, input: PeopleInput): PeopleImport 
       const key = good ?? number
       if (key && listed.has(key)) { skip('Already in it'); continue }
       const before = add.length
-      look({ id: '', email: good, phone: free, dnd: askedBefore([good, free]) ?? {}, type: 'cold', sample: false, companyId: (!notOurs && theirs) || null, emailStatus }, vars, () => { const id = insertContact({ ...values, ...(limited ? { assignedId: by } : choose && { assignedId: choose({ contactId: null, opportunityId: null }) ?? null }), companyId: companyId(), email: good, emailStatus, phone: free, type: 'cold', source: input.source ?? values.source ?? 'Automation' }, tags); made.push(id); return id })
+      look({ id: '', email: good, phone: free, dnd: askedBefore([good, free]) ?? {}, type: 'cold', sample: false, companyId: (!notOurs && theirs) || null, emailStatus }, vars, () => { const id = insertContact({ ...values, ...(limited ? { assignedId: by } : choose && { assignedId: choose() }), companyId: companyId(), email: good, emailStatus, phone: free, type: 'cold', source: input.source ?? values.source ?? 'Automation' }, tags); made.push(id); return id })
       if (add.length > before) for (const k of [good, number]) if (k) listed.add(k)
     }
   }
-  const skipped = () => [...why].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)
-  if (unsure.size && !input.unsure) return { added: 0, contactIds: [], skipped: skipped(), spread: !!w.settings.sending, ask: (['catch_all', 'unknown'] as const).flatMap(status => (unsure.has(status) ? [{ status, count: unsure.get(status)! }] : [])) }
+  all.spread = ways.email && !!w.settings.sending
+  if (lookOnly || (unsure.size && !input.unsure)) return
 
-  const { at, size, every } = input.start ?? {}, batch = size ? { id: crypto.randomUUID(), size, every: every ?? { amount: 1, unit: 'days' as const } } : null
-  const spread = ways.email && !w.settings.sending && (input.spread ?? add.length >= MANY), added: string[] = []
+  const spread = ways.email && !w.settings.sending && (input.spread ?? added.size + add.length >= MANY)
   // Automations stay quiet, as with any other import.
   runAs({ ...currentActor(), depth: 99 }, () => db.transaction(() => {
     if (back.length) bringBack(back)
     for (const write of news) write()
     for (const { vars, save } of add) {
-      const contactId = save(), start = { source: input.source ?? 'your contacts', startAt: at ?? null, batch, runId: null, leftOut: null, pausedAt: null, pausedReason: null, awayUntil: null }
+      const contactId = save(), start = { source: input.source ?? 'your contacts', startAt: input.start?.at ?? null, batch, runId: null, leftOut: null, pausedAt: null, pausedReason: null, awayUntil: null }
       db.insert(workflowPeople).values({ workflowId: w.id, contactId, vars, memberId: by, ...start }).onConflictDoUpdate({ target: [workflowPeople.workflowId, workflowPeople.contactId], set: { ...start, vars: sql`json_patch(${workflowPeople.vars}, ${JSON.stringify(vars)})` } }).run()
-      added.push(contactId)
+      added.add(contactId)
     }
-    if (added.length) db.update(workflows).set({ finishedAt: null, ...(spread && { settings: spreadOut(w) }) }).where(eq(workflows.id, w.id)).run()
+    if (add.length) db.update(workflows).set({ finishedAt: null, ...(spread && { settings: spreadOut(w) }) }).where(eq(workflows.id, w.id)).run()
   }))
-  if (choose) tellNew(made)
-  if (added.length) { changed('workflows', 'contacts', 'companies', 'mailboxes'); void checkDomains(w.id) }
-  return { added: added.length, back: back.length, contactIds: added, skipped: skipped(), spread: spread || (ways.email && !!w.settings.sending) }
+  all.back += back.length
+  all.spread ||= spread
+  if (add.length) changed('workflows', 'contacts', 'companies', 'mailboxes')
+}
+/** Adds people by id or from a file, whether it is on, off or paused. Says who was left out and why. */
+export async function addPeople(workflowId: string, input: PeopleInput): Promise<PeopleImport> {
+  getWorkflow(workflowId)
+  const { eyes } = currentActor(), limited = !!eyes && eyes.sees !== 'all', me = acting(), whose = input.to && !limited ? chooser(input.to) : null, { size, every } = input.start ?? {}, why = new Map<string, number>()
+  if (me && input.to && !(input.to.kind === 'member' && input.to.id === me.id) && !can(me, 'give')) throw noRight('give')
+  const all: Adding = {
+    limited, choose: whose && (() => { const id = whose({ contactId: null, opportunityId: null }); return id && isHere(memberOf(id) ?? { status: 'left' }) ? id : null }),
+    batch: size ? { id: crypto.randomUUID(), size, every: every ?? { amount: 1, unit: 'days' } } : null, skip: (reason, n = 1) => { why.set(reason, (why.get(reason) ?? 0) + n) }, unsure: new Map(), added: new Set(), made: [], back: 0, spread: false,
+  }
+  const people: { id?: string; row?: PersonRow }[] = [...[...new Set(input.contactIds)].map(id => ({ id })), ...(input.rows ?? []).map(row => ({ row }))]
+  const go = (unsure: PeopleInput['unsure'], lookOnly = false) => inParts(people, PART, part => addSome(workflowId, { ...input, unsure, contactIds: part.flatMap(p => p.id ?? []), rows: part.flatMap(p => (p.row ? [p.row] : [])) }, all, lookOnly))
+  const skipped = () => [...why].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)
+  const lookFirst = !input.unsure && people.length > PART
+  await go(input.unsure, lookFirst)
+  if (all.unsure.size && !input.unsure) return { added: 0, contactIds: [], skipped: skipped(), spread: all.spread, ask: (['catch_all', 'unknown'] as const).map(status => ({ status, count: [...all.unsure.values()].filter(s => s === status).length })).filter(a => a.count) }
+  if (lookFirst) { why.clear(); await go('add') }
+  if (whose) tellNew(all.made)
+  if (all.added.size) void checkDomains(workflowId)
+  return { added: all.added.size, back: all.back, contactIds: [...all.added], skipped: skipped(), spread: all.spread }
 }
 /** Looks up everyone's domain in the background, a few at a time, so that it is known before anyone is written to. Costs nothing. */
 export async function checkDomains(workflowId: string) {

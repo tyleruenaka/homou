@@ -50,7 +50,7 @@ const back = async (id: string) => { noteEvent(id, { type: 'bounce', at: Date.no
 describe('one mailbox', { timeout: 60_000 }, () => {
   it('leaves the minutes that were set between two emails, plus an extra that is different every time', async () => {
     box('a', { gapMin: 10, gapExtra: 0, dailyLimit: 200 }); box('b', { gapMin: 10, gapExtra: 20, dailyLimit: 200 })
-    make([step('one', 0)], people(80), { dailyLimit: 500 })
+    await make([step('one', 0)], people(80), { dailyLimit: 500 })
     await run(day(7, 17), MIN)
     const gaps = (id: string) => { const mine = world.sent.filter(s => s.mailbox === id); return mine.slice(1).map((s, i) => (s.at - mine[i].at) / MIN) }
     const even = gaps('a'), mixed = gaps('b')
@@ -62,7 +62,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
   })
   it('starts as low as was set, and grows only after days on which it sent', async () => {
     box('a', { gapMin: 1, gapExtra: 0, rampUp: true, rampStart: 2, rampStep: 4, dailyLimit: 9 })
-    make([step('one', 0)], people(60))
+    await make([step('one', 0)], people(60))
     const whole = async (d: number) => { await goTo(day(d, 8, 50)); await run(day(d, 10), MIN) }
     await whole(7); await whole(8)
     // Switched off for two days. It goes on where it was, not where the calendar is.
@@ -79,7 +79,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
   })
   it('pauses by itself when too many of its emails come back, says so once, and leaves the others alone', async () => {
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 200 }); box('b', { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
-    const c = make([step('one', 0)], people(400), { dailyLimit: 1000, pauseOnBounces: false })
+    const c = await make([step('one', 0)], people(400), { dailyLimit: 1000, pauseOnBounces: false })
     setProtection({ bounceAfter: 20, bounceLimit: 10 })
     await run(day(7, 9, 50), MIN)
     const mine = () => world.sent.filter(s => s.mailbox === 'a'), sent = mine().length
@@ -105,7 +105,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
   })
   it('does not pause as well when its only automation was just paused for the same emails', async () => {
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
-    const c = make([step('one', 0)], people(90))
+    const c = await make([step('one', 0)], people(90))
     await run(day(7, 10), MIN)
     for (const s of world.sent.slice(0, 5)) await back(s.id)
     expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: expect.stringMatching(/^Too many emails bounced/) })
@@ -118,7 +118,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
   })
   it('rests when Google says it sent too much, tells you once, and goes on by itself', async () => {
     box('a', { gapMin: 1, gapExtra: 0 })
-    const c = make([step('one', 0)], people(20))
+    const c = await make([step('one', 0)], people(20))
     let refuse = true, tries = 0
     world.fail = () => { if (refuse) tries++; return refuse ? 'Gmail says too many emails were sent for now. Try again later.' : null }
     await run(day(7, 9, 30), MIN)
@@ -150,7 +150,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
     expect(why()).toBeNull()
     updateMailbox('a', { paused: true }); expect(why()).toBe('is paused')
     updateMailbox('a', { paused: false }); world.offline.add('a'); expect(why()).toBe('is not connected any more'); world.offline.clear()
-    make([step('one', 0)], people(3)); await run(day(7, 9, 2), MIN)
+    await make([step('one', 0)], people(3)); await run(day(7, 9, 2), MIN)
     expect(canSendNow(getMailbox('a'))).toEqual({ ok: false, why: 'has sent all it may today', until: day(8) })
     updateMailbox('a', { dailyLimit: 30 })
     expect(canSendNow(getMailbox('a'))).toMatchObject({ why: 'waits a few minutes between two emails', until: expect.any(Number) })
@@ -158,7 +158,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
   })
   it('sends nothing when it is switched off while the answers are being read', async () => {
     box('a', { gapMin: 1, gapExtra: 0 })
-    make([step('one', 0), step('two', 1)], people(1))
+    await make([step('one', 0), step('two', 1)], people(1))
     await run(day(7, 9, 10), MIN)
     world.refresh = async () => { updateMailbox('a', { paused: true }) }
     await goTo(day(8, 8, 50)); await run(day(8, 9, 30), MIN)
@@ -169,7 +169,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
 describe('tags', { timeout: 60_000 }, () => {
   it('sends from every mailbox with the tag, also from one that gets it later, and not from one that lost it', async () => {
     for (const id of ['a', 'b', 'c']) box(id, { gapMin: 1, gapExtra: 0, tags: id === 'a' ? ['Cold'] : [] })
-    const c = make([step('one', 0)], people(60), { mailboxTags: ['Cold'] }, { mailboxIds: [] }), from = () => [...new Set(world.sent.map(s => s.mailbox))].sort()
+    const c = await make([step('one', 0)], people(60), { mailboxTags: ['Cold'] }, { mailboxIds: [] }), from = () => [...new Set(world.sent.map(s => s.mailbox))].sort()
     await run(day(7, 9, 20), MIN)
     expect(from()).toEqual(['a'])
     expect(listMailboxes().map(m => m.automations)).toEqual([1, 0, 0])
@@ -219,7 +219,7 @@ describe('many at once', () => {
 describe('for everything', { timeout: 60_000 }, () => {
   it('keeps to the bounce limit and to how many emails it takes', async () => {
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
-    const c = make([step('one', 0)], people(100), { dailyLimit: 200 })
+    const c = await make([step('one', 0)], people(100), { dailyLimit: 200 })
     await run(day(7, 10), MIN)
     const sent = world.sent.length
     expect(sent).toBeGreaterThan(45)
@@ -237,7 +237,7 @@ describe('for everything', { timeout: 60_000 }, () => {
   it('writes to no more people at one company a day than was set, over all automations', async () => {
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
     const team = Array.from({ length: 7 }, (_, i) => person({ email: `m${i}@bigfirm.example` })), free = Array.from({ length: 4 }, (_, i) => person({ email: `f${i}@gmail.com` }))
-    const one = make([step('one', 0), step('two', 1)], [...team.slice(0, 4), ...free]), two = make([step('one', 0)], team.slice(4))
+    const one = await make([step('one', 0), step('two', 1)], [...team.slice(0, 4), ...free]), two = await make([step('one', 0)], team.slice(4))
     const whole = async (d: number) => { await goTo(day(d, 8, 50)); await run(day(d, 11), MIN) }, firm = (d: number) => new Set(on(d).filter(s => s.to.endsWith('bigfirm.example')).map(s => s.to))
     await whole(7)
     expect(firm(7).size).toBe(2)
@@ -258,10 +258,10 @@ describe('for everything', { timeout: 60_000 }, () => {
     box('a', { gapMin: 1, gapExtra: 0 })
     const seen: [string, boolean][] = []
     world.fail = m => { seen.push([m.subject!, !!m.textOnly]); return null }
-    make([step('one', 0, '<p><b>Hi</b></p>', 'Before'), step('two', 1)], people(1), { textOnly: 'off' })
+    await make([step('one', 0, '<p><b>Hi</b></p>', 'Before'), step('two', 1)], people(1), { textOnly: 'off' })
     await run(day(7, 9, 5), MIN)
     setProtection({ firstPlain: true })
-    make([step('one', 0, '<p><b>Hi</b></p>', 'After'), step('two', 1)], people(1), { textOnly: 'off' })
+    await make([step('one', 0, '<p><b>Hi</b></p>', 'After'), step('two', 1)], people(1), { textOnly: 'off' })
     await run(day(7, 9, 20), MIN); await goTo(day(8, 8, 50)); await run(day(8, 9, 30), MIN)
     expect(seen).toEqual([['Before', false], ['After', true], ['Re: Before', false], ['Re: After', false]])
   })
@@ -286,7 +286,7 @@ describe('for everything', { timeout: 60_000 }, () => {
     expect(sendingToday()).toBe('')
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 3 }); box('b', { gapMin: 1, gapExtra: 0, rampUp: true, rampStart: 1, rampStep: 5, dailyLimit: 40 })
     expect(sendingToday()).toBe('Up to 4 emails today from 2 mailboxes, one at a time and minutes apart.')
-    const c = make([step('one', 0)], people(30))
+    const c = await make([step('one', 0)], people(30))
     await run(day(7, 9, 1), MIN)
     expect(on(7).filter(s => s.mailbox === 'b')).toHaveLength(1)
     expect(sendingToday()).toBe(`1 of 2 mailboxes is full for today. Up to ${4 - on(7).length} more ${on(7).length === 3 ? 'goes' : 'go'} out today, and up to 9 tomorrow from 9:00 AM.`)

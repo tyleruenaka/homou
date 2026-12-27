@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sqlite } from '../server/db/index.ts'
 import { eventsSettled, onChanged, onEvent, type CrmEvent } from '../server/lib/bus.ts'
-import { removeSetting } from '../server/lib/settings.ts'
+import { removeSetting, setAccount } from '../server/lib/settings.ts'
 import { SCRIPT, VOICE_FUNCTION } from '../server/providers/twilio-function.ts'
 import { joinMp3 } from '../server/lib/mp3.ts'
 import { dropOldGreetings } from '../server/providers/twilio-greetings.ts'
@@ -547,6 +547,15 @@ describe('the hours kept at Twilio', () => {
     fake.trouble.length = 0; await sendRingPlans(); await sendRingPlans(); expect([asked(), phones()]).toEqual(['p14155550121hsam333', []])
     night(false); await sendRingPlans(); expect([phones(), seen]).toEqual([[SAMS_PHONE], []])
     fake.break(HOURS, 'fail', 1_000); savePerson(SAM, { hours: daily('10:00') }); await sendRingPlans().catch(() => {}); expect([asked(), phones()]).toEqual(['none', []])
+  })
+  it('ring before and after a lunch break, in the time zone of the business without one of their own', async () => {
+    setAccount({ timezone: 'America/New_York' })
+    savePerson(SAM, { timezone: null, hours: { mon: [{ start: '09:00', end: '12:00' }, { start: '13:00', end: '17:00' }] } })
+    await plan([[SAM]]); await sendRingPlans()
+    const theirs = [...fake.services.values()].flatMap(s => s.variables).find((v: any) => v.key === 'HOURS_sam333').value
+    expect(theirs).toBe('America/New_York 09:00-12:00Mon 13:00-17:00Mon')
+    const ringsAt = (time: string) => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`2027-01-04T${time}:00-05:00`) }); return phones() }
+    expect(['10:00', '12:30', '14:00'].map(ringsAt)).toEqual([[SAMS_PHONE], [], [SAMS_PHONE]])
   })
   it('are sent again when nobody knows whether they got there', async () => {
     await plan([[SAM]]); await sendRingPlans(); const theirs = () => [...fake.services.values()].flatMap(s => s.variables).find((v: any) => v.key === 'HOURS_sam333').value

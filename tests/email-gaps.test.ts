@@ -33,7 +33,7 @@ const about = (steps: WorkflowStep[]) => checkWorkflow(flow(steps).id).warnings.
 it('says before it is turned on that emails without a wait in between reach the same person on one morning', async () => {
   box('a')
   const p = person(), steps = [mail(1), later(2), later(3)], w = flow(steps)
-  addPeople(w.id, { contactIds: [p.id] })
+  await addPeople(w.id, { contactIds: [p.id] })
   expect(about(steps)).toEqual([['send_email_2', 'Email 2 and Email 3 go out about an hour after the email before. Put a wait of a few days in front of each']])
   publish(w.id)
   await run(NINE + 3 * HOUR)

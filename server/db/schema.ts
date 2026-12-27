@@ -155,7 +155,7 @@ export const opportunities = sqliteTable('opportunities', {
   assignedId: text(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, t => [index('opps_stage').on(t.stageId), index('opps_contact').on(t.contactId), whose('opps_assigned', t.assignedId)])
+}, t => [index('opps_stage').on(t.stageId, t.position), index('opps_contact').on(t.contactId), whose('opps_assigned', t.assignedId)])
 
 /**
  * What was deleted and can still come back, for 30 days (services/trash.ts). Nothing else about it changes: while it has a row here,
@@ -422,7 +422,7 @@ export const activities = sqliteTable('activities', {
   meta: json<Record<string, unknown>>().notNull().default({}),
   memberId: text(),
   createdAt: createdAt(),
-}, t => [index('activities_contact').on(t.contactId, t.createdAt), index('activities_type').on(t.type, t.createdAt), index('activities_opportunity').on(t.opportunityId), whose('activities_member', t.memberId, t.createdAt)])
+}, t => [index('activities_contact').on(t.contactId, t.createdAt), index('activities_type').on(t.type, t.createdAt), index('activities_opportunity').on(t.opportunityId), index('activities_company').on(t.companyId, t.createdAt).where(sql`${t.companyId} is not null`), whose('activities_member', t.memberId, t.createdAt)])
 
 export const smartLists = sqliteTable('smart_lists', {
   id: id(),
@@ -614,7 +614,7 @@ export const aiRuns = sqliteTable('ai_runs', {
   memberId: text(),
   createdAt: createdAt(),
   finishedAt: integer(),
-}, t => [index('ai_runs_kind').on(t.kind, t.createdAt), index('ai_runs_agent').on(t.agentId, t.createdAt), index('ai_runs_contact').on(t.contactId)])
+}, t => [index('ai_runs_kind').on(t.kind, t.createdAt), index('ai_runs_agent').on(t.agentId, t.createdAt), index('ai_runs_contact').on(t.contactId), index('ai_runs_spent').on(t.createdAt, t.model, t.costUsd)])
 
 export const approvals = sqliteTable('approvals', {
   id: id(),
