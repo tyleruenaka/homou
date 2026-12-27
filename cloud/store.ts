@@ -56,12 +56,13 @@ export async function readJson<T>(request: Request, max: number): Promise<T | nu
 export const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** The logo of Homou in the browser tab, on every page here. The page itself is the owner's and says nothing of it. */
 export const ICON = `<link rel="icon" href="${TAB_ICON}">`
-/** A small page with a title, a line and maybe a button. `body` is html. */
-export const page = (title: string, body = '', status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title>${ICON}<style>
-:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;font:16px/1.5 system-ui,sans-serif;background:light-dark(#fff,#111);color:light-dark(#18181b,#f4f4f5)}
+export type Theme = 'light' | 'dark' | 'auto'
+export const SCHEME = { light: 'light', dark: 'dark', auto: 'light dark' }
+export const page = (title: string, body = '', status = 200, embed?: Theme) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title>${ICON}<style>
+:root{color-scheme:${SCHEME[embed ?? 'auto']}}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;font:16px/1.5 system-ui,sans-serif;background:light-dark(#fff,#111);color:light-dark(#18181b,#f4f4f5)}
 main{max-width:24rem;text-align:center}h1{margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:600;text-wrap:balance}p{margin:0;color:light-dark(#62626b,#a1a1aa);text-wrap:pretty}form{margin:24px 0 0}
 button{font:inherit;font-weight:500;padding:10px 20px;border:0;border-radius:8px;background:light-dark(#18181b,#f4f4f5);color:light-dark(#fff,#18181b);cursor:pointer}button:hover{opacity:.88}button:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
 </style></head><body><main><h1>${escape(title)}</h1>${body}</main></body></html>`, {
   status,
-  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" },
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'content-security-policy': `default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors ${embed ? '*' : "'none'"}` },
 })

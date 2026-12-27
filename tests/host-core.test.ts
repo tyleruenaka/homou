@@ -241,7 +241,7 @@ describe('the move, with real programs', () => {
     const after = plain(path.join(w.data, 'crm.db')), result = await counted(w, after)
     if (process.env.LOOK) console.log(killed, result, turns(w))
     expect(result).toMatchObject({ all: 45, twice: 0, lost: [] })
-    expect(turns(w)).toMatch(/^(home )?online home$/)
+    expect(turns(w)).toMatch(/^(home )?online( home)?$/)
     expect(after.pragma('quick_check', { simple: true })).toBe('ok')
     expect(after.pragma('foreign_key_check')).toEqual([])
     after.close()

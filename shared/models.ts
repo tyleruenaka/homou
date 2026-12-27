@@ -104,6 +104,7 @@ export type ModelsView = {
   uses: Record<ModelTier, ModelId | null>
   /** What you picked yourself. Null: it goes by itself. */
   chosen: { smart: ModelId | null; fast: ModelId | null }
+  listens: CompanyKey | null
 }
 export type ConnectInput = { mode: 'signin' } | { mode: 'key'; key: string } | { mode: 'local'; address?: string }
 /** `data` of an error that comes from calling a model (codes not_connected, ai_limit, ai_busy, offline, ai_timeout, ai_failed, ai_refused, model_gone, model_closed, too_big). With nothing connected at all it is the word 'claude', which stands for any AI. */

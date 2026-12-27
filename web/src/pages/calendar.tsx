@@ -22,7 +22,9 @@ import { useAppointment, useAppointmentActions, useAppointments, useBookingRules
 import { EventCard } from '@/features/calendar/event-card'
 import { clashOf, closedHours, isLive, openHours, peopleIn } from '@/features/calendar/hours'
 import { PEOPLE, Schedule, type Extra } from '@/features/calendar/schedule'
+import { withOnly } from '@/features/calendar/type-people'
 import { useMay } from '@/features/records/assign'
+import { useSave } from '@/features/settings/calendar-rows'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { useWide } from '@/hooks/use-wide'
@@ -32,7 +34,7 @@ import { useAccount, useCalendars, useConnections, useMe, usePref } from '@/lib/
 const VIEWS = [
   { id: 'timeGridDay', label: 'Day', key: 'd' }, { id: 'timeGridWeek', label: 'Week', key: 'w' }, { id: 'dayGridMonth', label: 'Month', key: 'm' }, { id: 'agenda', label: 'Agenda', key: 'a' },
 ]
-const CANCELLED = 'cancelled', MINUTE = 60_000
+const CANCELLED = 'cancelled', MINUTE = 60_000, NO_COLORS = {}
 /** Each Google calendar can be hidden on its own. The main one carries no id. */
 const googleKey = (id: string | null) => (!id || id === 'main/primary' ? 'google' : `google:${id}`)
 type Booking = { open: boolean; startAt?: number; endAt?: number; day?: number; appointmentId?: string; assignedId?: string }
@@ -63,7 +65,7 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
   const { data: calendars = [] } = useCalendars()
   const { data: connections } = useConnections()
   const { data: rules } = useBookingRules()
-  const [hidden, setHidden] = usePref<string[]>('calendar_hidden', [CANCELLED])
+  const [hidden, setHidden] = usePref<string[]>('calendar_hidden', [CANCELLED]), [colors, setColors] = usePref<Record<string, string>>('calendar_colors', NO_COLORS)
   const [range, setRange] = useState<{ from: number; to: number } | null>(null)
   const [booking, setBooking] = useState<Booking>({ open: false }), may = useMay()
   const { data: appointments, isError, refetch } = useAppointments(range ?? {}, !!range)
@@ -123,10 +125,10 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
     }
     // What belongs to nobody is always there.
     const whose = (a: AppointmentView) => !people.length || (!a.assignedId && !a.withIds.length) || peopleIn(a).some(id => people.includes(id))
-    for (const a of appointments ?? []) if (a.id === openId || (whose(a) && !hidden.includes(a.calendarId) && (isLive(a.status) || !hidden.includes(CANCELLED)))) add({ id: a.id, title: a.contactName ?? a.title, start: a.startAt, end: a.endAt, color: a.calendarColor, editable: isLive(a.status) }, byPerson && !a.assignedId ? [columns[0]] : a.assignedId ? peopleIn(a) : a.withIds, { appt: a, clash: clashOf(a, appointments, google, calendars)?.title })
-    for (const g of google ?? []) if (!hidden.includes(googleKey(g.calendarId)) && (!people.length || !g.memberId || people.includes(g.memberId))) add({ id: `g:${g.id}`, title: g.title, start: g.startAt, end: g.endAt, allDay: g.allDay, editable: false }, [g.memberId ?? (byPerson && !columns.includes(FIRST_ID) ? columns[0] : FIRST_ID)], { google: g })
+    for (const a of appointments ?? []) if (a.id === openId || (whose(a) && !hidden.includes(a.calendarId) && (isLive(a.status) || !hidden.includes(CANCELLED)))) add({ id: a.id, title: a.contactName ?? a.title, start: a.startAt, end: a.endAt, color: calendars.find(c => c.id === a.calendarId)?.color ?? a.calendarColor, editable: isLive(a.status) }, byPerson && !a.assignedId ? [columns[0]] : a.assignedId ? peopleIn(a) : a.withIds, { appt: a, clash: clashOf(a, appointments, google, calendars)?.title })
+    for (const g of google ?? []) if (!hidden.includes(googleKey(g.calendarId)) && (!people.length || !g.memberId || people.includes(g.memberId))) add({ id: `g:${g.id}`, title: g.title, start: g.startAt, end: g.endAt, allDay: g.allDay, color: colors[googleKey(g.calendarId)], editable: false }, [g.memberId ?? (byPerson && !columns.includes(FIRST_ID) ? columns[0] : FIRST_ID)], { google: g, own: !!colors[googleKey(g.calendarId)] })
     return list
-  }, [appointments, google, hidden, shown, range, account, rules, viewId, shownType, openId, calendars, people, columns])
+  }, [appointments, google, hidden, shown, range, account, rules, viewId, shownType, openId, calendars, people, columns, colors])
 
   const newBooking = (when: Omit<Booking, 'open'> = {}) => setBooking({ open: true, ...when })
   const bookHere = () => { const date = controller.getDate(); newBooking(viewId === 'timeGridDay' && date && date.getTime() > Date.now() ? { day: date.getTime() } : {}) }
@@ -179,7 +181,7 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
   const title = view ? rangeTitle(viewId, view.currentStart, new Date(view.currentEnd.getTime() - 1), isMobile) : 'Calendar'
   const showsToday = !!view && (view.type === PEOPLE ? isSameDay(view.currentStart, Date.now()) : view.currentStart <= new Date() && new Date() < view.currentEnd)
   const side = (
-    <SidePanel date={controller.getDate() ?? new Date()} onDate={d => controller.gotoDate(d)} people={team.length ? { value: ticked === 'everyone' ? ticked : people, onChange: setTicked } : undefined} hidden={hidden} onHidden={setHidden} withGoogle={!!connections?.google.calendar || !!google?.length} timezone={account!.timezone} />
+    <SidePanel date={controller.getDate() ?? new Date()} onDate={d => controller.gotoDate(d)} people={team.length ? { value: ticked === 'everyone' ? ticked : people, onChange: setTicked } : undefined} hidden={hidden} onHidden={setHidden} colors={colors} onColors={setColors} withGoogle={!!connections?.google.calendar || !!google?.length} timezone={account!.timezone} />
   )
   const navigate = (
     <div className="flex items-center gap-1 max-sm:gap-0">
@@ -243,17 +245,18 @@ const Hint = ({ label, shortcut, children }: { label: string; shortcut: string; 
 
 const zoneName = (timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'long' }).formatToParts().find(p => p.type === 'timeZoneName')!.value
 /** Jump to a date, and choose what the calendar shows. */
-function SidePanel({ date, onDate, people, hidden, onHidden, withGoogle, timezone }: { date: Date; onDate: (date: Date) => void; people?: { value: string[] | 'everyone'; onChange: (ids: string[] | 'everyone') => void }; hidden: string[]; onHidden: (hidden: string[]) => void; withGoogle: boolean; timezone: string }) {
+function SidePanel({ date, onDate, people, hidden, onHidden, colors, onColors, withGoogle, timezone }: { date: Date; onDate: (date: Date) => void; people?: { value: string[] | 'everyone'; onChange: (ids: string[] | 'everyone') => void }; hidden: string[]; onHidden: (hidden: string[]) => void; colors: Record<string, string>; onColors: (colors: Record<string, string>) => void; withGoogle: boolean; timezone: string }) {
   const { data: calendars = [] } = useCalendars()
-  const { data: googles = [] } = useGoogleCalendars(), setup = useMay()('setup')
+  const { data: googles = [] } = useGoogleCalendars(), may = useMay(), setup = may('setup'), { me } = usePeople(), save = useSave()
   const [month, setMonth] = useState(date)
   useEffect(() => setMonth(date), [date.getFullYear(), date.getMonth()])
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone
   const own = googles.filter(g => g.on), several = withGoogle && own.length > 1
   const named = (g?: { account: string }) => (g?.account ? `Google Calendar (${g.account})` : 'Google Calendar')
+  const tinted = (value: string) => ({ value, color: colors[value] ?? 'var(--muted-foreground)', recolor: true })
   const rows: MultiOption[] = [
-    ...calendars.map(c => ({ value: c.id, label: c.name, color: c.color, hint: c.active ? undefined : 'Off', group: several ? 'Appointment types' : undefined })),
-    ...(withGoogle ? (several ? own.map(g => ({ value: googleKey(g.id), label: g.name, color: 'var(--muted-foreground)', group: named(g) })) : [{ value: own[0] ? googleKey(own[0].id) : 'google', label: named(own[0]), color: 'var(--muted-foreground)' }]) : []),
+    ...calendars.map(c => ({ value: c.id, label: c.name, color: c.color, recolor: setup || (may('write') && !!me && withOnly(c, me.id)), hint: c.active ? undefined : 'Off', group: several ? 'Appointment types' : undefined })),
+    ...(withGoogle ? (several ? own.map(g => ({ ...tinted(googleKey(g.id)), label: g.name, group: named(g) })) : [{ ...tinted(own[0] ? googleKey(own[0].id) : 'google'), label: named(own[0]) }]) : []),
   ]
   const ids = rows.map(r => r.value)
   return (
@@ -261,7 +264,7 @@ function SidePanel({ date, onDate, people, hidden, onHidden, withGoogle, timezon
       <MonthPicker mode="single" required selected={date} onSelect={onDate} month={month} onMonthChange={setMonth} className="w-full p-0 [--cell-size:--spacing(7.5)]" classNames={{ week: 'mt-0.5 flex w-full', month: 'flex w-full flex-col gap-2' }} />
       <div className="flex flex-col gap-1">
         {people && <PeopleSelect aria-label="Whose calendar to show" value={people.value} onChange={people.onChange} className="mb-1 h-8" />}
-        <MultiSelect aria-label="Calendars to show" options={rows} value={ids.filter(id => !hidden.includes(id))} onChange={on => onHidden([...hidden.filter(h => !ids.includes(h)), ...ids.filter(id => !on.includes(id))])} all={ids.length > 1 ? { label: 'All calendars', value: ids } : undefined} placeholder="No calendars" className="h-8" />
+        <MultiSelect aria-label="Calendars to show" options={rows} value={ids.filter(id => !hidden.includes(id))} onChange={on => onHidden([...hidden.filter(h => !ids.includes(h)), ...ids.filter(id => !on.includes(id))])} all={ids.length > 1 ? { label: 'All calendars', value: ids } : undefined} onColor={(id, color) => { if (calendars.some(c => c.id === id)) void save.type(id, { color }); else onColors({ ...colors, [id]: color }) }} placeholder="No calendars" className="h-8" />
         <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-muted-foreground hover:bg-accent">
           <Checkbox checked={!hidden.includes(CANCELLED)} onCheckedChange={v => onHidden(v === true ? hidden.filter(h => h !== CANCELLED) : [...hidden, CANCELLED])} />Cancelled appointments
         </label>

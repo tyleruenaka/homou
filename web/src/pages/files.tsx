@@ -1,16 +1,15 @@
-import { ArrowUpDown, Download, Ellipsis, Eye, FileX, FolderClosed, FolderInput, FolderPlus, Folders, Grid2x2, List, MessagesSquare, PencilLine, Search, Trash2 } from 'lucide-react'
+import { ArrowUpDown, Download, Ellipsis, Eye, FileX, FolderClosed, FolderInput, Grid2x2, List, MessagesSquare, PencilLine, Search, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { toast } from 'sonner'
 import type { FileView } from '@shared/types'
 import { hasWords } from '@shared/words'
 import { FIRST_ID } from '@shared/team'
 import { ContactLink } from '@/components/app/contact'
+import { dragged, FolderItem, FolderRail } from '@/components/app/folder-rail'
 import { PersonName, usePeople } from '@/components/app/person'
 import { EmptyState, Page } from '@/components/app/page'
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropZone, FileThumb, UploadButton, UploadProgress } from '@/features/files/file-parts'
@@ -21,22 +20,19 @@ import { useMay, useMine } from '@/features/records/assign'
 import { useGone } from '@/hooks/use-gone'
 import { useMore } from '@/hooks/use-more'
 import { useSearchParams } from '@/hooks/use-search-params'
-import { showError } from '@/lib/api'
-import { dayLabel, fileSize, plural } from '@/lib/format'
+import { dayLabel, fileSize } from '@/lib/format'
 import { usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const SORTS = [{ value: 'newest', label: 'Newest first' }, { value: 'name', label: 'Name' }, { value: 'size', label: 'Largest first' }]
-const DRAG = 'application/x-crm-file'
 
 export default function FilesPage() {
   const may = useMay()
   const [params, setParams] = useSearchParams()
-  const set = (patch: Record<string, string | null>, replace = false) => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace })
+  const set = (patch: Record<string, string | null>, replace = false, flushSync = false) => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace, flushSync })
   const [view, setView] = usePref<'grid' | 'list'>('files_view', 'grid')
   const [sort, setSort] = usePref('files_sort', 'newest')
   const [search, setSearch] = useState(params.get('q') ?? '')
-  const [naming, setNaming] = useState(false)
   const { rows, error, refetch } = useFiles()
   const folders = useFolders()
   const folder = params.get('folder'), openId = params.get('open')
@@ -46,27 +42,7 @@ export default function FilesPage() {
   const gone = useGone(openId, rows)
   const shown = useMore(files?.length ?? 0, `${folder}|${needle}|${sort}|${view}`)
   const target = folder && folder !== FROM_MESSAGES ? { folder } : {}
-  const count = (name: string) => rows?.filter(f => folderOf(f) === name).length ?? 0
-
-  const renameFolder = (from: string, to: string) => {
-    const clean = to.trim()
-    if (!clean || clean === from) return
-    if ([FROM_MESSAGES, ...folders.names].some(n => n !== from && n.toLowerCase() === clean.toLowerCase())) return showError(new Error(`There is already a folder called ${clean}`))
-    folders.setSaved([...folders.saved.filter(n => n !== from), clean])
-    for (const f of rows ?? []) if (!f.messageId && f.folder === from) void patchFile(f.id, { folder: clean })
-    if (folder === from) set({ folder: clean }, true)
-  }
-  const removeFolder = (name: string) => {
-    const { saved, setSaved } = folders, inside = rows?.filter(f => !f.messageId && f.folder === name) ?? []
-    const move = (to: string) => { for (const f of inside) void patchFile(f.id, { folder: to }) }
-    setSaved(saved.filter(n => n !== name))
-    move(GENERAL)
-    if (folder === name) set({ folder: null }, true)
-    toast(`Removed the folder "${name}"`, { description: inside.length ? `${plural(inside.length, 'file')} moved to ${GENERAL}` : undefined, action: { label: 'Undo', onClick: () => { setSaved([...new Set([...saved, name])]); move(name) } } })
-  }
-  const folderItem = (name: string | null, label: string, icon: React.ReactNode, n: number) => (
-    <FolderItem key={label} name={name} label={label} icon={icon} count={n} active={folder === name} onOpen={() => set({ folder: name })} onRename={renameFolder} onRemove={removeFolder} />
-  )
+  const idsIn = (name: string) => rows?.filter(f => folderOf(f) === name).map(f => f.id) ?? []
   const item = (f: FileView) => (view === 'grid' ? <GridItem key={f.id} file={f} onOpen={() => set({ open: f.id })} /> : <ListItem key={f.id} file={f} onOpen={() => set({ open: f.id })} showFolder={!folder} />)
 
   return (
@@ -79,13 +55,10 @@ export default function FilesPage() {
       </>
     )}>
       <div className="flex h-full flex-col md:flex-row">
-        <nav aria-label="Folders" className="glass-pane flex shrink-0 items-center gap-1 overflow-x-auto border-b p-2 md:block md:w-52 md:space-y-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-3">
-          {folderItem(null, 'All files', <Folders />, rows?.length ?? 0)}
-          {folders.names.map(n => folderItem(n, n, <FolderClosed />, count(n)))}
-          {count(FROM_MESSAGES) > 0 && folderItem(FROM_MESSAGES, FROM_MESSAGES, <MessagesSquare />, count(FROM_MESSAGES))}
-          {naming ? <NameFolder onDone={name => { setNaming(false); if (!name) return; const made = folders.add(name); if (made) set({ folder: made }); else showError(new Error('Pick another name for this folder')) }} />
-            : <Button variant="ghost" size="sm" className="shrink-0 justify-start gap-2 px-2! text-[13px] font-normal text-muted-foreground md:w-full" onClick={() => setNaming(true)}><FolderPlus />New folder</Button>}
-        </nav>
+        <FolderRail className="glass-pane" folders={folders} open={folder} onOpen={(name, replace) => set({ folder: name }, replace, replace)} what="file" total={rows?.length ?? 0} inside={idsIn}
+          move={(id, to) => void patchFile(id, { folder: to })} onFiles={(files, to) => void uploadFiles(files, { folder: to })} fixed={!may('write')}>
+          {idsIn(FROM_MESSAGES).length > 0 && <FolderItem label={FROM_MESSAGES} icon={<MessagesSquare />} count={idsIn(FROM_MESSAGES).length} active={folder === FROM_MESSAGES} onOpen={() => set({ folder: FROM_MESSAGES })} />}
+        </FolderRail>
         <DropZone target={target} hint={`Drop to upload to ${target.folder ?? GENERAL}`} className="glass-work min-h-0 min-w-0 flex-1 overflow-clip">
           <div className="h-full overflow-y-auto p-4">
             <div className="mb-4 flex items-center gap-2">
@@ -111,34 +84,6 @@ export default function FilesPage() {
   )
 }
 
-function NameFolder({ initial = '', onDone }: { initial?: string; onDone: (name: string | null) => void }) {
-  const [name, setName] = useState(initial)
-  return <Input autoFocus aria-label="Folder name" placeholder="Folder name" value={name} onChange={e => setName(e.target.value)} onFocus={e => e.currentTarget.select()} onBlur={() => onDone(name.trim() || null)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setName(''); onDone(null) } }} className="h-8 w-40 shrink-0 md:w-full" />
-}
-function FolderItem({ name, label, icon, count, active, onOpen, onRename, onRemove }: { name: string | null; label: string; icon: React.ReactNode; count: number; active: boolean; onOpen: () => void; onRename: (from: string, to: string) => void; onRemove: (name: string) => void }) {
-  const [over, setOver] = useState(false)
-  const [renaming, setRenaming] = useState(false)
-  const rename = useRef(false)
-  const own = name !== null && name !== GENERAL && name !== FROM_MESSAGES
-  const accepts = name !== null && name !== FROM_MESSAGES
-  if (renaming) return <NameFolder initial={name!} onDone={next => { setRenaming(false); if (next) onRename(name!, next) }} />
-  return (
-    <div className={cn('group/folder relative shrink-0 rounded-md', active ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground', over && 'bg-brand-soft text-brand ring-2 ring-brand')}
-      onDragEnter={() => accepts && setOver(true)} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) }} onDragOver={e => { if (accepts) e.preventDefault() }}
-      onDrop={e => { if (!accepts) return; e.preventDefault(); e.stopPropagation(); setOver(false); const id = e.dataTransfer.getData(DRAG); if (id) void patchFile(id, { folder: name }); else if (e.dataTransfer.files.length) void uploadFiles(e.dataTransfer.files, { folder: name }) }}>
-      <button type="button" onClick={onOpen} aria-current={active ? 'page' : undefined} className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0">
-        {icon}<span className="truncate">{label}</span><span className={cn('ml-auto pl-1 text-xs text-muted-foreground tabular-nums', own && 'md:group-hover/folder:invisible pointer-coarse:invisible', own && active && 'max-md:invisible')}>{count || ''}</span>
-      </button>
-      {own && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`More for ${label}`} className={cn('absolute top-1 right-1 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100', active ? 'max-md:opacity-100' : 'max-md:hidden')}><Ellipsis /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={e => { if (rename.current) { e.preventDefault(); rename.current = false; setRenaming(true) } }}><DropdownMenuItem onSelect={() => { rename.current = true }}><PencilLine />Rename</DropdownMenuItem><DropdownMenuItem onSelect={() => onRemove(name)}><Trash2 />{count ? `Remove, move files to ${GENERAL}` : 'Remove'}</DropdownMenuItem></DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </div>
-  )
-}
-
 function FileMenu({ file, onOpen, onRename, className }: { file: FileView; onOpen: () => void; onRename: () => void; className?: string }) {
   const [moving, setMoving] = useState(false), mine = useMine()(file.memberId)
   // Runs once the menu is gone. Any sooner and the menu takes the focus back, which closes what was just opened.
@@ -160,7 +105,7 @@ function FileMenu({ file, onOpen, onRename, className }: { file: FileView; onOpe
     </span>
   )
 }
-const draggable = (f: FileView) => (f.messageId ? {} : { draggable: true, onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData(DRAG, f.id); e.dataTransfer.effectAllowed = 'move' } })
+const draggable = (f: FileView) => (f.messageId ? {} : dragged(f.id))
 type ItemProps = { file: FileView; onOpen: () => void }
 
 function GridItem({ file: f, onOpen }: ItemProps) {

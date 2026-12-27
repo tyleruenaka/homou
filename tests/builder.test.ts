@@ -165,7 +165,7 @@ describe('plain words', () => {
     expect(stepTitle(step('create_task', 'x', { type: 'call' }), g, n)).toBe('Call task')
   })
   it('has no loose ends: nothing deleted in quotes, no small print on a yes or no, no capitals in the middle', () => {
-    expect(triggerText({ ...newTrigger('automation_event'), config: { workflowId: 'gone', what: 'replied' } }, NO_NAMES)).toBe('Someone in a deleted automation answers')
+    expect(triggerText({ ...newTrigger('automation_event'), config: { workflowId: 'gone', what: 'replied' } }, NO_NAMES)).toBe('Someone in a deleted automation replies')
     const names: Names = { ...NO_NAMES, field: path => ({ 'contact.type': { path, label: 'Type', kind: 'select', group: '' }, 'contact.last_inbound_at': { path, label: 'Last heard from', kind: 'date', group: '' } } as never)[path] }
     expect(filterText({ match: 'all', conditions: [{ field: 'contact.type', op: 'is_empty' }, { field: 'contact.last_inbound_at', op: 'is_empty' }] }, names)).toBe('Type is empty and last heard from is empty')
     const ask = (n: number) => ({ ...newStep({ triggers: [], steps: [] }, 'if_else'), name: 'Did they open an email?', branches: Array.from({ length: n }, (_, i) => ({ id: `${i}`, name: `${i}`, steps: [] })) })

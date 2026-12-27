@@ -4,6 +4,7 @@ import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sqlite } from '../server/db/index.ts'
 import { onTopics } from '../server/lib/bus.ts'
 import { memberOf } from '../server/services/members.ts'
 import { FIRST_ID, type MemberView } from '../shared/team.ts'
@@ -66,25 +67,32 @@ describe('the sheet of a teammate', async () => {
     await show(createElement(Sheet, { id: FIRST_ID }), ADA)
     expect(document.querySelectorAll('input')).toHaveLength(0); expect(text()).toContain('olive@example.com')
   })
-  it('gives them a free number, never one of a teammate, and asks before it takes theirs away', async () => {
+  it('gives them a number, says whose one is now, and asks before it takes it from anybody', async () => {
     const line = (sid: string, number: string, memberId?: string) => ({ sid, number, label: null, sms: true, voice: true, gone: false, isDefault: sid === 'a', memberId, texting: { state: 'registered' }, usedBy: [] })
     fake['/phone/status'] = { spoken: {}, lines: [line('a', '+14155550100'), line('b', '+14155550101'), line('c', '+14155550102', SAM)] }; fake['/phone/lines'] = { spoken: {}, lines: [line('a', '+14155550100'), line('b', '+14155550101', KIM), line('c', '+14155550102', SAM)] }
     await show(createElement(Sheet, { id: KIM })); await wait(60)
-    expect(named('Number').textContent).toMatch(/^Uses/)
-    await click(named('Number'))
-    expect([...document.querySelectorAll('[role=option]')].map(o => o.textContent)).toEqual(['(415) 555-0100The default for everybody', '(415) 555-0101'])
-    await click(named(/0101/))
-    expect(sent).toEqual([{ method: 'PATCH', url: '/phone/lines/b', body: { memberId: KIM } }]); expect(named('Number').title).toBe('(415) 555-0101')
+    expect(named('Assigned number').textContent).toMatch(/^Pick/); expect(text()).toContain('Until Kim has one, calls and texts go out from a number that is everybody\'s')
+    await click(named('Assigned number'))
+    expect([...document.querySelectorAll('[role=option]')].map(o => o.textContent)).toEqual(['(415) 555-0100The default for everybody', '(415) 555-0101', '(415) 555-0102Sam\'s now'])
+    await click(named(/0102/))
+    expect(sent).toEqual([]); expect(document.querySelector('[role=alertdialog]')!.textContent).toContain("Sam's calls and texts go out from another number then")
+    await click(named('Cancel')); if (!named(/0101/)) await click(named('Assigned number')); await click(named(/0101/))
+    expect(sent).toEqual([{ method: 'PATCH', url: '/phone/lines/b', body: { memberId: KIM } }]); expect(named('Assigned number').title).toBe('(415) 555-0101')
     await click(named(/^\(415\) 555-0101$/))
     expect(sent).toHaveLength(1); expect(document.querySelector('[role=alertdialog]')!.textContent).toContain("Kim's calls and texts go out from another number then")
     await click(named("Make it everybody's"))
     expect(sent.at(-1)).toEqual({ method: 'PATCH', url: '/phone/lines/b', body: { memberId: null } })
   })
+  it('says where to get a number while there is none', async () => {
+    fake['/phone/status'] = { spoken: {}, lines: [] }
+    await show(createElement(Sheet, { id: KIM })); await wait(60)
+    expect(text()).toContain('There is no phone number yet. Get one'); expect(named('Get one').getAttribute('href')).toBe('/settings/phone')
+  })
   it('says that the greeting of a number does not go along, also when it was nobody in particular who had it', async () => {
     const line = (sid: string, number: string, more = {}) => ({ sid, number, label: null, sms: true, voice: true, gone: false, isDefault: false, greeting: null, texting: { state: 'registered' }, usedBy: [], ...more })
     fake['/phone/status'] = fake['/phone/lines'] = { spoken: { '+14155550103': { fileId: 'f', seconds: 3 } }, lines: [line('a', '+14155550100'), line('b', '+14155550101', { greeting: 'Hi, this is Robin.' }), line('c', '+14155550103'), line('d', '+14155550104', { memberId: KIM, greeting: 'Hi, this is Kim.' })] }
     await show(createElement(Sheet, { id: KIM })); await wait(60)
-    const pick = async (number: RegExp) => { const option = () => [...document.querySelectorAll('[role=option]')].find(o => number.test(o.textContent!)); if (!option()) await click(named('Number')); await click(option()!) }
+    const pick = async (number: RegExp) => { const option = () => [...document.querySelectorAll('[role=option]')].find(o => number.test(o.textContent!)); if (!option()) await click(named('Assigned number')); await click(option()!) }
     const asks = async (number: RegExp) => { sent = []; await pick(number); const said = document.querySelector('[role=alertdialog]')?.textContent; if (said) await click(named('Cancel')); return [said, sent.length] }
     const stays = expect.stringContaining('Its own greeting does not go along')
     expect([await asks(/0101/), await asks(/0103/), await asks(/0104/)]).toEqual([[stays, 0], [stays, 0], [stays, 0]])
@@ -119,9 +127,18 @@ describe('the words of GoHighLevel', () => {
     expect((await search('internal notification'))[0]).toBe('Notify'); expect((await search('remove assigned user'))[0]).toBe('Assign'); expect((await search('add contact followers'))[0]).toBe('Followers')
   })
 })
+it('shares out a long list of leads as one, so each of them hears of it once', async () => {
+  const { addPeople } = await import('../web/src/features/workflows/people-data')
+  await show(createElement('p'), ADA)
+  const w = await (await ask(ADA, 'POST', '/workflows', { name: 'Outreach' })).json(), rows = Array.from({ length: 2002 }, (_, i) => ({ name: `Lead ${i}`, email: `lead${i}@example.com` }))
+  const add = (from: number, more: object) => addPeople(w.id, { rows: rows.slice(from, from + 1001), unsure: 'add', ...more }, { onAsk: async () => null }), news = () => sqlite.prepare("select member_id, title from notifications where kind = 'given' order by title").all()
+  sent = []; await add(0, {}); expect([sent.length, news()]).toEqual([2, []])
+  await add(1001, { to: { kind: 'shared', people: [{ id: KIM, share: 1 }, { id: SAM, share: 1 }], skipAway: false } })
+  expect(news()).toEqual([{ member_id: SAM, title: 'Ada Admin gave you 500 contacts' }, { member_id: KIM, title: 'Ada Admin gave you 501 contacts' }])
+})
 it('has a heading for every group of fields', async () => {
   const { GROUP_NAMES } = await import('../web/src/components/app/filter-builder'), fields = await import('../shared/fields.ts')
-  const sources = { customFields: [], tags: [], pipelines: [], calendars: [{ id: 'demo', name: 'Demo', slug: 'demo', active: true, booking: { on: true } }], team: [{ id: KIM, name: 'Kim Lee' }] } as unknown as Parameters<typeof fields.contactFields>[0], all = Object.values(fields).flatMap(v => (Array.isArray(v) ? v : typeof v === 'function' && /Fields$/.test(v.name) ? (v as (s: unknown) => unknown)(sources) : [])) as { path?: string }[]
+  const sources = { customFields: [], tags: [], pipelines: [], calendars: [{ id: 'demo', name: 'Demo', slug: 'demo', active: true, booking: { on: true } }], team: [{ id: KIM, name: 'Kim Lee' }, { id: SAM, name: 'Sam Rivera' }] } as unknown as Parameters<typeof fields.contactFields>[0], all = Object.values(fields).flatMap(v => (Array.isArray(v) ? v : typeof v === 'function' && /Fields$/.test(v.name) ? (v as (s: unknown) => unknown)(sources) : [])) as { path?: string }[]
   const groups = [...new Set(all.map(f => f?.path?.split('.')[0]).filter(g => g != null))]
   expect(groups).toContain('assigned'); expect(groups.filter(g => !GROUP_NAMES[g])).toEqual([])
 })
@@ -193,8 +210,8 @@ it('says that somebody is away before what else is missing', async () => {
   await show(createElement(TeamSettings)); await wait(60)
   const row = [...document.querySelectorAll('li')].find(l => l.textContent!.includes('Ada Admin'))!.textContent
   expect(row).toMatch(/Away until/); expect(row).not.toContain('No mailbox')
-  // Everything about yourself stands under My profile.
-  const own = document.querySelector('li')!; expect(own.textContent).toContain('Olive OwnerYouOwner'); expect(own.querySelector('a')!.getAttribute('href')).toBe('/settings/profile')
+  const own = document.querySelector('li')!; expect(own.textContent).toContain('Olive OwnerYouOwner')
+  await click(own.querySelector('button')!); expect(document.querySelector('[role=dialog]')!.textContent).toContain('Assigned number'); expect(named('My profile').getAttribute('href')).toBe('/settings/profile')
 })
 it('has the menu and a way out on a page somebody has no right for', async () => {
   const { guarded } = await import('../web/src/features/team/door'), { SidebarProvider } = await import('../web/src/components/ui/sidebar')

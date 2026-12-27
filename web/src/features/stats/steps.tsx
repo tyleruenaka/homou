@@ -23,11 +23,11 @@ const outcome = <R extends { meetings: number; won: number; wonCents: number }>(
 export function Texts({ rows, workflow, currency }: { rows: Lines<'texts'>[]; workflow: WorkflowSummary; currency: string }) {
   const detail = useDetail(workflow)
   return (
-    <StepTable title="Texts" explain="Every text this automation sent, step by step. An answer counts for the last text someone got before it." first="Text"
+    <StepTable title="Texts" explain="Every text this automation sent, step by step. A reply counts for the last text someone got before it." first="Text"
       columns={[
         { label: 'Sent', explain: 'Texts that went out.', cell: r => <Count n={r.sent} /> }, { label: 'People', explain: 'Different people who got it.', cell: r => <Count n={r.people} /> },
         { label: 'Delivered', explain: 'Texts the phone company says have arrived, out of the ones sent. Some never say.', cell: r => <Both n={r.delivered} of={r.sent} /> }, { label: 'Failed', explain: 'Texts that could not be sent or delivered.', cell: r => <Count n={r.failed} className="text-destructive" /> },
-        { label: 'Answered', explain: 'People who texted back within 30 days while this was the last text they had been sent, by anyone.', cell: r => <Both n={r.answered} of={r.people} /> }, { label: 'Said stop', explain: 'People whose answer to it was STOP. They get no more texts.', cell: r => <Count n={r.stopped} /> }, ...outcome<Lines<'texts'>>('this text', currency),
+        { label: 'Replied', explain: 'People who texted back within 30 days while this was the last text they had been sent, by anyone.', cell: r => <Both n={r.answered} of={r.people} /> }, { label: 'Said stop', explain: 'People whose reply to it was STOP. They get no more texts.', cell: r => <Count n={r.stopped} /> }, ...outcome<Lines<'texts'>>('this text', currency),
       ]}
       rows={rows.map(r => ({ key: r.stepId, row: r, name: <StepName workflow={workflow} {...r} detail={detail(r.stepId)} /> }))} />
   )

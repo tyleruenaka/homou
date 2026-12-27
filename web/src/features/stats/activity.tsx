@@ -9,18 +9,18 @@ import { cn } from '@/lib/utils'
 import { getActivity } from './data'
 
 type Kind = Happened['type']
-export const KINDS: { value: Kind | ''; label: string }[] = [{ value: '', label: 'Everything' }, { value: 'reply', label: 'Answers' }, { value: 'open', label: 'Opens' }, { value: 'click', label: 'Clicks' }, { value: 'sent', label: 'Sent' }, { value: 'bounce', label: 'Bounces' }, { value: 'unsubscribe', label: 'Unsubscribed' }]
+export const KINDS: { value: Kind | ''; label: string }[] = [{ value: '', label: 'Everything' }, { value: 'reply', label: 'Replies' }, { value: 'open', label: 'Opens' }, { value: 'click', label: 'Clicks' }, { value: 'sent', label: 'Sent' }, { value: 'bounce', label: 'Bounces' }, { value: 'unsubscribe', label: 'Unsubscribed' }]
 const ICON: Record<Kind, LucideIcon> = { sent: Send, open: Eye, click: MousePointerClick, reply: Reply, auto_reply: AlarmClock, bounce: TriangleAlert, unsubscribe: UserRoundX, note: Info }
-const NOTHING: Partial<Record<Kind | '', string>> = { '': 'Nothing has happened yet. Every email, open and answer shows up here.', reply: 'No answers in here yet.', open: 'No opens counted.', click: 'No clicks counted.', bounce: 'No bounces. Your list is clean.', unsubscribe: 'Nobody unsubscribed.' }
+const NOTHING: Partial<Record<Kind | '', string>> = { '': 'Nothing has happened yet. Every email, open and reply shows up here.', reply: 'No replies in here yet.', open: 'No opens tracked.', click: 'No clicks tracked.', bounce: 'No bounces. Your list is clean.', unsubscribe: 'Nobody unsubscribed.' }
 const PAGE = 50
 /** "Dana" is left out when the whole list is about one person. */
 function Words({ a, solo }: { a: Happened; solo: boolean }) {
   const email = a.step ?? 'an email', who = solo ? null : <span className="font-medium text-foreground">{a.name}</span>, start = (text: string) => (solo ? text[0].toUpperCase() + text.slice(1) : ` ${text}`)
   if (a.type === 'note') return <>{a.detail}</>
-  if (a.type === 'auto_reply') return <>{solo ? 'Automatic answer, such as out of office' : <>Automatic answer from {who}</>}</>
+  if (a.type === 'auto_reply') return <>{solo ? 'Automatic reply, such as out of office' : <>Automatic reply from {who}</>}</>
   if (a.type === 'open') return <>{who}{start(a.machine ? `had ${email} opened by their mail system, not counted` : `opened ${email}`)}</>
   if (a.type === 'click') return <>{who}{start(a.machine ? `had the links in ${email} checked by a scanner, not counted` : `clicked a link in ${email}`)}</>
-  return <>{who}{start({ sent: `got ${email}${a.variant ? `, wording ${a.variant}` : ''}`, reply: `answered ${email}`, bounce: `could not be reached with ${email}`, unsubscribe: 'does not want more emails' }[a.type])}</>
+  return <>{who}{start({ sent: `got ${email}${a.variant ? `, wording ${a.variant}` : ''}`, reply: `replied to ${email}`, bounce: `could not be reached with ${email}`, unsubscribe: 'does not want more emails' }[a.type])}</>
 }
 /** What happened, newest first. */
 export function Activity({ workflowId, type = '', personId, onOpen }: { workflowId: string; type?: Kind | ''; personId?: string; onOpen?: (a: Happened) => void }) {

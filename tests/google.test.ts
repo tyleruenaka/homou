@@ -456,10 +456,10 @@ describe('bounces', () => {
     const m = await sendMessage({ contactId: c.id, channel: 'email', subject: 'Bounce me', body: 'x' })
     bounce(c.email!, m.rfcMessageId!, m.threadId!, 'Action: failed\nStatus: 5.1.1')
     await check()
-    expect(mailOf(c.id)).toMatchObject([{ id: m.id, status: 'failed', error: 'This email came back. That email address does not exist.' }])
+    expect(mailOf(c.id)).toMatchObject([{ id: m.id, status: 'failed', error: 'This email bounced. That email address does not exist.' }])
     expect(findByAddress({ email: 'mailer-daemon@googlemail.com' })).toBeNull()
     expect(events.map(e => e.type)).toContain('message.failed')
-    expect(db.select().from(notifications).all().at(-1)!.title).toBe(`Your email to ${c.name} came back`)
+    expect(db.select().from(notifications).all().at(-1)!.title).toBe(`Your email to ${c.name} bounced`)
     const before = fake.sent().length
     expect((await retryMessage(m.id)).status).toBe('sent')
     expect(fake.sent().length).toBe(before + 1)
@@ -473,7 +473,7 @@ describe('bounces', () => {
     bounce('copy@x.test', m.rfcMessageId!, m.threadId!, 'Action: failed\nStatus: 5.1.1')
     await check()
     expect(mailOf(c.id)[0].status).toBe('sent')
-    expect(db.select().from(notifications).all().at(-1)!.title).toBe('Your email to copy@x.test came back')
+    expect(db.select().from(notifications).all().at(-1)!.title).toBe('Your email to copy@x.test bounced')
   })
 })
 

@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { FIRST_ID } from '../shared/team.ts'
 import { PhoneProvider } from '../web/src/features/phone/phone-provider'
-import { howOf } from '../web/src/features/settings/who-rings'
+import { apart, howOf, withPhone } from '../web/src/features/settings/who-rings'
 import { queryClient } from '../web/src/lib/queries'
 
 /** What a teammate sees and hears when somebody calls. */
@@ -74,4 +74,12 @@ it('leaves the ringing to the line itself for somebody who works alone, and take
 it('calls a plan by the name it was chosen under', () => {
   const of = (ring: (string[] | 'everyone')[] | null, memberId: string | null = null, toVoicemail = false) => howOf({ ring, memberId, toVoicemail }, memberId ?? FIRST_ID)
   expect([of(null), of(['everyone']), of([['kim', 'lee']]), of([['kim'], ['lee']]), of([['kim'], 'everyone'], 'kim'), of([['kim'], ['lee'], ['jo']], 'kim'), of([['kim']], null, true)]).toEqual(['one', 'together', 'together', 'turns', 'then', 'turns', 'voicemail'])
+  expect([of([[FIRST_ID], ['+14155550144']]), of([[FIRST_ID, '+14155550144']]), of(['everyone', ['+14155550144']]), of([['kim'], 'everyone', ['+14155550144']], 'kim'), of([['+14155550144']])]).toEqual(['one', 'one', 'together', 'then', 'phone'])
+})
+it('takes the other phone out of a plan and puts it back in the same place', () => {
+  const PHONE = '+14155550144', plans = [[['kim'], [PHONE]], [['kim', PHONE], ['lee']], ['everyone', [PHONE]], [[PHONE]]] as (string[] | 'everyone')[][]
+  expect(plans.map(p => apart(p).when)).toEqual(['after', 'with', 'after', 'only'])
+  for (const p of plans) { const { people, phone, when } = apart(p); expect(withPhone(people ?? [['kim']], phone!, when)).toEqual(p) }
+  expect(withPhone(['everyone'], PHONE, 'with')).toEqual(['everyone', [PHONE]])
+  expect(withPhone([['a'], ['b'], ['c'], ['d'], ['e']], PHONE, 'after')).toHaveLength(5)
 })

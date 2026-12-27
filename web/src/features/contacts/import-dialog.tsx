@@ -2,9 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowRight, CircleCheck, FileSpreadsheet, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { Give, MemberLite } from '@shared/team'
+import { byFolder } from '@shared/fields'
+import type { MemberLite } from '@shared/team'
 import type { CustomField, FileRow } from '@shared/types'
-import { PeopleShare, PersonPicker, sharesAddUp, usePeople } from '@/components/app/person'
+import { PersonPicker, useAssignees } from '@/components/app/person'
 import { TagBadge, TagPicker } from '@/components/app/tags'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,8 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { api, showError } from '@/lib/api'
 import { plural } from '@/lib/format'
-import { useMay } from '@/features/records/assign'
-import { useFields, useMe, useTags } from '@/lib/queries'
+import { useGoesTo, useMay } from '@/features/records/assign'
+import { useFields, useTags } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { ASSIGNED, contactTargets, decodeCsv, guessTargets, isDayFirst, readCsv, toRow, type Sheet } from './csv'
 
@@ -32,12 +33,11 @@ export function ImportDialog({ open, onOpenChange, fileId }: { open: boolean; on
 }
 function Import({ fileId, onClose }: { fileId: string | null; onClose: () => void }) {
   const { data: fields = [] } = useFields()
-  const { team, me } = usePeople(), full = useMe(), may = useMay(), give = team.length > 0 && may('give')
+  const { team } = useAssignees(), goes = useGoesTo(), may = useMay(), give = may('give'), alone = team.length === 1
   const targets = useMemo(() => contactTargets(fields, give), [fields, give])
-  // Somebody who does not see everything imports for themselves.
-  const asks = give && full?.sees === 'all', [to, setTo] = useState<Give>({ kind: 'member', id: '' }), [meant, setMeant] = useState<Record<string, string | null>>({})
+  const [meant, setMeant] = useState<Record<string, string | null>>({})
   // Only admins get the addresses. For everybody else a name has to be written out.
-  const { data: people } = useQuery({ queryKey: ['team'], queryFn: () => api.get<Teammate[]>('/team'), enabled: give })
+  const { data: people } = useQuery({ queryKey: ['team'], queryFn: () => api.get<Teammate[]>('/team'), enabled: give && !alone })
   const whose = useMemo(() => { const found = new Map<string, string>(); for (const p of (people ?? team) as Teammate[]) if (p.status !== 'left' && p.status !== 'leaving') for (const word of [p.name, p.email]) if (word) found.set(word.trim().toLowerCase(), p.id); return found }, [people, team])
   const [file, setFile] = useState<Loaded | null>(null)
   const [tags, setTags] = useState<string[]>([])
@@ -86,7 +86,7 @@ function Import({ fileId, onClose }: { fileId: string | null; onClose: () => voi
       const all = made.length ? contactTargets([...fields, ...made], give) : targets
       const lost: Lost = new Map(), dayFirst = final.map((_, i) => isDayFirst(sheet.rows, i))
       const lose = (t: { label: string }, value: string) => { const l = lost.get(t.label) ?? { count: 0, examples: new Set() }; lost.set(t.label, l); l.count++; if (l.examples.size < 3) l.examples.add(value.slice(0, 40)) }
-      const result = await api.post<Result>('/contacts/import', { rows: sheet.rows.map(r => { const { [ASSIGNED]: name, ...row } = toRow(r, final, all, dayFirst, lose), key = String(name ?? '').trim().toLowerCase(), assignedId = whose.get(key) ?? meant[key]; return assignedId ? { ...row, assignedId } : row }), tags, updateExisting: update, source: 'Import', ...(asks && (to.kind !== 'member' || to.id) && { to }) })
+      const result = await api.post<Result>('/contacts/import', { rows: sheet.rows.map(r => { const { [ASSIGNED]: name, ...row } = toRow(r, final, all, dayFirst, lose), key = String(name ?? '').trim().toLowerCase(), assignedId = whose.get(key) ?? meant[key]; return assignedId ? { ...row, assignedId } : row }), tags, updateExisting: update, source: 'Import', to: goes.give })
       return { ...result, lost, lines: sheet.lines }
     },
   })
@@ -95,7 +95,7 @@ function Import({ fileId, onClose }: { fileId: string | null; onClose: () => voi
   if (!file) return <Drop onFile={load} />
   const n = file.sheet.rows.length, named = file.map.indexOf(ASSIGNED)
   // Names nobody here has, each with a choice.
-  const unknown = named < 0 ? [] : [...new Map(file.sheet.rows.map(r => r[named]?.trim()).filter(v => v && !whose.has(v.toLowerCase())).map(v => [v.toLowerCase(), v])).values()], shared = to.kind === 'shared'
+  const unknown = named < 0 ? [] : [...new Map(file.sheet.rows.map(r => r[named]?.trim()).filter(v => v && !whose.has(v.toLowerCase())).map(v => [v.toLowerCase(), v])).values()]
   const ready = file.map.some(id => id && ['name', 'firstName', 'lastName', 'email', 'phone'].includes(id))
   return (
     <>
@@ -104,17 +104,11 @@ function Import({ fileId, onClose }: { fileId: string | null; onClose: () => voi
       <div className="space-y-3">
         {unknown.length > 0 && (
           <div className="space-y-1.5">
-            <p>{unknown.length === 1 ? 'Nobody in your team is called this' : 'Nobody in your team is called one of these'}. Whom do you mean?</p>
+            <p>{unknown.length === 1 ? 'Nobody here is called this' : 'Nobody here is called one of these'}. Whom do you mean?</p>
             <ul className="max-h-40 space-y-1 overflow-y-auto">{unknown.slice(0, 50).map(v => <li key={v} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-muted-foreground">{v}</span><PersonPicker value={meant[v.toLowerCase()] ?? undefined} nobody={false} placeholder="Like the others" onChange={id => setMeant(m => ({ ...m, [v.toLowerCase()]: id }))} className="w-48" aria-label={`Who is ${v}`} /></li>)}</ul>
           </div>
         )}
-        {asks && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2"><span className="shrink-0">{named < 0 ? 'They go to' : 'Everybody else goes to'}</span>{shared ? <span className="flex min-w-0 flex-1 items-center gap-1">several<Button variant="link" size="sm" className="h-auto p-0 px-1 text-[13px]" onClick={() => setTo({ kind: 'member', id: me.id })}>Only one person</Button></span>
-              : <PersonPicker value={to.kind === 'nobody' ? null : to.kind === 'member' ? to.id || me.id : undefined} onChange={id => setTo(id ? { kind: 'member', id } : { kind: 'nobody' })} onShare={() => setTo({ kind: 'shared', people: [], skipAway: false })} className="w-52" aria-label="They go to" />}</div>
-            {shared && <PeopleShare value={to.people} onChange={people => setTo({ ...to, people })} total={named < 0 ? n : undefined} />}
-          </div>
-        )}
+        {goes.field(named < 0 ? 'Assign them to' : 'Assign everybody else to', named < 0 ? n : undefined)}
         <label className="flex items-start gap-2"><Checkbox checked={update} onCheckedChange={v => setUpdate(v === true)} className="mt-0.5" /><span>Update people who are already here<span className="block text-[13px] text-muted-foreground">Matched by email or phone. Blank cells never erase anything.</span></span></label>
         <ImportTags value={tags} onChange={setTags} />
         <p className="text-[13px] text-muted-foreground">Importing does not start any automations, so nobody gets a text or email.</p>
@@ -122,7 +116,7 @@ function Import({ fileId, onClose }: { fileId: string | null; onClose: () => voi
       <DialogFooter className="items-center">
         {!ready && <p className="mr-auto text-[13px] text-destructive">Match a name, email or phone column first.</p>}
         <Button variant="outline" disabled={run.isPending} onClick={() => setFile(null)}>Choose another file</Button>
-        <Button disabled={!ready || run.isPending || (shared && (!to.people.length || !sharesAddUp(to.people)))} onClick={() => run.mutate(file)}>{run.isPending && <Spinner />}Import {plural(n, 'person', 'people')}</Button>
+        <Button disabled={!ready || run.isPending || !goes.ready} onClick={() => run.mutate(file)}>{run.isPending && <Spinner />}Import {plural(n, 'person', 'people')}</Button>
       </DialogFooter>
     </>
   )
@@ -159,7 +153,7 @@ function Match({ file, targets, fresh, onChange }: { file: Loaded; targets: Retu
                 <SelectContent>
                   <SelectItem value={SKIP}>Leave out</SelectItem>{fresh && !custom.some(t => t.label.toLowerCase() === h.toLowerCase()) && <SelectItem value={NEW}>New field "{h}"</SelectItem>}<SelectSeparator />
                   <SelectGroup>{standard.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>
-                  {!!custom.length && <SelectGroup><SelectLabel>Your fields</SelectLabel>{custom.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>}
+                  {byFolder(custom).map(([folder, list]) => <SelectGroup key={folder}><SelectLabel>{folder || 'Your fields'}</SelectLabel>{list.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>)}
                 </SelectContent>
               </Select>
             </li>

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { FIRST_ID } from '@shared/team'
 import { DELETED_DAYS, type DeletedItem, type DeletedList } from '@shared/views'
 import { useConfirm } from '@/components/app/confirm'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { PersonAvatar, useAssignees, usePeople } from '@/components/app/person'
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -75,7 +75,7 @@ export function Deleted() {
 }
 
 function Row({ row: r, picked, busy, onPick, onBack, onErase }: { row: DeletedItem; picked: boolean; busy: boolean; onPick: (on: boolean) => void; onBack: () => void; /** Only for admins. */ onErase?: () => void }) {
-  const [kind, Icon] = KINDS[r.kind], { team, by: whose, callIt } = usePeople(), who = callIt(r.memberId ?? FIRST_ID)
+  const [kind, Icon] = KINDS[r.kind], { team, callIt } = usePeople(), { by: whose } = useAssignees(), who = callIt(r.memberId ?? FIRST_ID)
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
       <Checkbox checked={picked} onCheckedChange={on => onPick(on === true)} aria-label={`Select ${r.name}`} />

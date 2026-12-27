@@ -62,10 +62,10 @@ export default function FindLeadsPage() {
 function Start({ onAdd, onOwn }: { onAdd: (site: LeadSite) => void; onOwn: () => void }) {
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="space-y-6 p-4 md:p-6">
-        <div className="max-w-2xl space-y-1.5"><h2 className="text-lg font-medium tracking-tight">Where do you look for leads?</h2><p className="text-sm text-pretty text-muted-foreground">{macApp ? 'Pick your platform and work in it right here, with your own account there.' : 'Pick your platform, with your own account there. In the Homou app it opens right here, in a browser next to the CRM.'} Lists you export can go straight into an automation.</p></div>
+      <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center gap-6 p-4 md:p-6">
+        <div className="mx-auto max-w-xl space-y-1.5 text-center"><h2 className="text-lg font-medium tracking-tight text-balance">Where do you look for leads?</h2><p className="text-sm text-pretty text-muted-foreground">{macApp ? 'Pick your platform and work in it right here, with your own account there.' : 'Pick your platform, with your own account there. In the Homou app it opens right here, in a browser next to the CRM.'} Lists you export can go straight into an automation.</p></div>
         <KnownSites sites={[]} onAdd={onAdd} />
-        <Button variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground" onClick={onOwn}>Use another one</Button>
+        <Button variant="ghost" size="sm" className="self-center text-muted-foreground" onClick={onOwn}>Use another one</Button>
       </div>
     </div>
   )

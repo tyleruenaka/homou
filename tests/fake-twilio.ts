@@ -144,6 +144,7 @@ export async function startFakeTwilio(port = 0) {
       if (rest.endsWith('/Status')) return { json: { status: 'completed' } }
       if (rest === '/Environments') return { json: { sid: id('ZE'), domain_name: `${service.name}-1234.twil.io` } }
       if (rest.endsWith('/Deployments')) { service.deployed = true; return { json: { sid: id('ZD') } } }
+      if (method === 'POST' && rest.includes('/Variables') && Buffer.byteLength(JSON.stringify(Object.fromEntries([...service.variables.filter((v: Json) => !rest.endsWith(v.sid)).map((v: Json) => [v.key, v.value]), [body.Key ?? '', body.Value]]))) > 3_072) return no(20001, 'No room for that')
       if (rest.endsWith('/Variables')) { if (method === 'GET') return { json: { variables: service.variables } }; service.variables.push({ sid: id('ZV'), key: body.Key, value: body.Value }); return { json: {} } }
       const variable = service.variables.find((v: Json) => rest.endsWith(v.sid))
       if (variable && method === 'DELETE') { service.variables.splice(service.variables.indexOf(variable), 1); return { status: 204 } }

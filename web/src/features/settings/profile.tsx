@@ -8,10 +8,12 @@ import { FIRST_ID, MAILED, type NoticeKind, type Notices } from '@shared/team'
 import { DateTimePicker } from '@/components/app/date-time'
 import { FieldInput } from '@/components/app/field-input'
 import { MultiSelect } from '@/components/app/multi-select'
-import { PersonAvatar } from '@/components/app/person'
+import { Face } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { BLOCKED, onComputer, showAlert, useAllowed } from '@/features/command/alerts'
+import { macApp } from '@/features/leads/app'
 import { signOut } from '@/features/team/frame'
 import { HoursField, OtherDay } from '@/features/team/hours'
 import { CodeSetup, PasswordForm } from '@/features/team/password'
@@ -27,10 +29,9 @@ import { MyNumbers } from './phone-numbers'
 import { signsIn } from './sections'
 
 type Patch = Partial<Pick<MeNow, 'name' | 'title' | 'phone' | 'email' | 'timezone' | 'signature' | 'hours' | 'daysOff' | 'awayUntil' | 'notices' | 'photoId'>>
-/** Shows it first and saves it. A new email asks for the password when it was typed a while ago. */
 const save = (patch: Patch) => {
   queryClient.setQueryData(ME.queryKey, old => old && { ...old, ...patch })
-  return api.patch<MeNow>('/me', patch).then(now => { queryClient.setQueryData(ME.queryKey, now) }, (err: ApiError) => { if (err.code === 'cancelled') void queryClient.invalidateQueries({ queryKey: ['me'] }); else putBack('me')(err) })
+  return api.patch<MeNow>('/me', patch).then(now => { queryClient.setQueryData(ME.queryKey, now); return true }, (err: ApiError) => { if (err.code === 'cancelled') void queryClient.invalidateQueries({ queryKey: ['me'] }); else putBack('me')(err); return false })
 }
 
 export function ProfileSettings() {
@@ -44,11 +45,11 @@ export function ProfileSettings() {
       <Group id="connections" title="My email and calendar" description={me.alone ? 'Your own account at Google.' : 'Your own account at Google. Nobody else can connect, open or disconnect it.'}><MyMailboxes /></Group>
       <MyCalendars />
       {signsIn(me) && <>
-        <Group id="calls" title="Calls"><MyNumbers /></Group>
+        {!me.alone && <Group id="calls" title="Calls"><MyNumbers /></Group>}
         <Times me={me} />
-        <Hearing me={me} />
-        <SigningIn me={me} />
       </>}
+      <Hearing me={me} />
+      {signsIn(me) && <SigningIn me={me} />}
     </div>
   )
 }
@@ -62,7 +63,7 @@ function Details({ me }: { me: MeNow }) {
   return (
     <Group title="Profile" description={me.alone ? 'Your name shows up in messages and on calendar invites.' : 'How your teammates see you, and what stands under your messages.'}>
       <div ref={box} className="space-y-4">
-        {!me.alone && <Picture me={me} />}
+        <Picture me={me} />
         <div className="cols-72 gap-4">
           <Field id="ownerName" label="Name">{id => <FieldInput id={id} kind="text" value={me.name} onChange={v => { if (text(v)) void save({ name: v.trim() }) }} />}</Field>
           {signsIn(me) && <Field label="Title">{id => <FieldInput id={id} kind="text" value={me.title} placeholder="Sales" onChange={v => void save({ title: text(v) })} />}</Field>}
@@ -86,17 +87,16 @@ async function shrink(file: File): Promise<File> {
 function Picture({ me }: { me: MeNow }) {
   const input = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false)
   const change = async (file: File | null) => {
-    const before = me.photoId
     setBusy(true)
     try {
-      await save({ photoId: file && (await uploadFile<{ id: string }>(await shrink(file), { folder: 'Profile pictures' })).id })
-      if (before) await api.del(`/files/${before}`).catch(() => { /* it was deleted under Files already */ })
+      const photoId = file && (await uploadFile<{ id: string }>(await shrink(file), { folder: 'Profile pictures' })).id
+      if (!await save({ photoId }) && photoId) await api.del(`/files/${photoId}`).catch(() => { })
     } catch (err) { showError(err) }
     setBusy(false)
   }
   return (
     <div className="flex items-center gap-4">
-      <PersonAvatar id={me.id} className="size-14" />
+      <Face person={me} className="size-14" />
       <input ref={input} type="file" accept="image/*" hidden aria-label="Picture" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void change(file) }} />
       <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? <Spinner /> : <Camera />}{me.photoId ? 'Change picture' : 'Add a picture'}</Button>
       {me.photoId && <Button variant="ghost" size="icon-sm" aria-label="Remove the picture" className="-ml-2 text-muted-foreground" disabled={busy} onClick={() => void change(null)}><Trash2 /></Button>}
@@ -124,21 +124,28 @@ function Times({ me }: { me: MeNow }) {
 
 const NEWS: { value: NoticeKind; label: string }[] = [
   { value: 'given', label: 'Things given to me' }, { value: 'mention', label: 'Mentions' }, { value: 'meeting', label: 'Meetings' }, { value: 'summary', label: 'Daily summary' },
-  { value: 'message', label: 'Messages' }, { value: 'task', label: 'Tasks due' }, { value: 'question', label: 'Questions' }, { value: 'trouble', label: 'Something stopped working' },
+  { value: 'message', label: 'Messages and calls' }, { value: 'task', label: 'Tasks due' }, { value: 'question', label: 'Questions' }, { value: 'trouble', label: 'Something stopped working' },
 ]
-type Way = 'crm' | 'email' | 'text'
-const wants = (notices: Notices, kind: NoticeKind, way: Way) => notices[kind]?.[way] ?? (way === 'crm' || (way === 'email' && MAILED.includes(kind)))
+const ALONE = NEWS.filter(n => !['given', 'mention', 'summary'].includes(n.value))
+type Way = 'crm' | 'email' | 'text' | 'computer'
+const wants = (notices: Notices, kind: NoticeKind, way: Way) => way === 'computer' ? onComputer(notices, kind) : notices[kind]?.[way] ?? (way === 'crm' || (way === 'email' && MAILED.includes(kind)))
 /** One list, because nearly everybody only wants to choose what comes by email. */
 function Hearing({ me }: { me: MeNow }) {
   const changed = NEWS.some(n => !wants(me.notices, n.value, 'crm') || wants(me.notices, n.value, 'text')), [more, setMore] = useState(changed)
-  const field = (way: Way, label: string, hint?: string) => (
-    <Field label={label} hint={hint}>{id => <MultiSelect id={id} options={NEWS} value={NEWS.filter(n => wants(me.notices, n.value, way)).map(n => n.value)} placeholder="Nothing" onChange={list => void save({ notices: Object.fromEntries(NEWS.map(n => [n.value, { ...me.notices[n.value], [way]: list.includes(n.value) }])) })} />}</Field>
+  const { allowed, ask } = useAllowed(), [tried, setTried] = useState(false), news = me.alone ? ALONE : NEWS
+  const field = (way: Way, label: string, hint?: ReactNode) => (
+    <Field label={label} hint={hint}>{id => <MultiSelect id={id} options={news} value={news.filter(n => wants(me.notices, n.value, way)).map(n => n.value)} placeholder="Nothing" onChange={list => void save({ notices: { ...me.notices, ...Object.fromEntries(news.map(n => [n.value, { ...me.notices[n.value], [way]: list.includes(n.value) }])) } })} />}</Field>
   )
+  const tryIt = () => { if (showAlert('This is how it looks', { body: 'A click brings you to what it is about.' })) setTried(true); else toast.error('This browser cannot show alerts') }
   return (
     <Group id="notices" title="Notices" description="Everything also stands under the bell.">
       <div className="cols-72 gap-4">
-        {field('email', 'Email me about')}
-        {more ? <>{me.phone && field('text', 'Text me about', `To ${phoneText(me.phone)}. Twilio charges for each text.`)}{field('crm', 'Under the bell')}</> : <div className="self-end"><Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setMore(true)}>More options</Button></div>}
+        {allowed === 'granted' ? field('computer', 'Show on my computer', <>While you are in another window{macApp ? ', also when this one is closed' : '. The CRM has to stay open in a tab'}. {tried && `Nothing came? Allow ${macApp ? 'Homou' : 'your browser'} in the notification settings of your computer. `}<button type="button" className="text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline" onClick={tryIt}>Show one now</button></>)
+          : <Field label="Show on my computer" hint={allowed === 'default' ? 'Messages, calls and reminders, while you are in another window.' : undefined}>{() => (allowed === 'default' ? <Button variant="outline" size="sm" onClick={ask}>Turn on</Button> : <p className="text-[13px] text-pretty text-muted-foreground">{allowed === 'denied' ? BLOCKED : 'This browser cannot show alerts.'}</p>)}</Field>}
+        {!me.alone && <>
+          {field('email', 'Email me about')}
+          {more ? <>{me.phone && field('text', 'Text me about', `To ${phoneText(me.phone)}. Twilio charges for each text.`)}{field('crm', 'Under the bell')}</> : <div className="self-end"><Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setMore(true)}>More options</Button></div>}
+        </>}
       </div>
     </Group>
   )

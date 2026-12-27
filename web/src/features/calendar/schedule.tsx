@@ -17,18 +17,14 @@ import { STATUS } from './status'
 
 /** A day with one column for each of several teammates. The calendar thinks they are days next to each other, and every column after the first shows the same day again. */
 export const PEOPLE = 'people'
-/**
- * `clash`: what it overlaps with, when someone booked it over something they could not see. `faces`: whose it is, once the calendar shows several people. `of`: the id of what it
- * is, when it stands in the columns of two people and needs one of its own in each. `column`: whose column that is.
- */
-export type Extra = { appt?: AppointmentView; google?: GoogleEventView; clash?: string; faces?: string[]; of?: string; column?: string }
+export type Extra = { appt?: AppointmentView; google?: GoogleEventView; clash?: string; faces?: string[]; of?: string; column?: string; own?: boolean }
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const TINT = 'bg-[color-mix(in_oklab,var(--fc-event-color)_16%,var(--background))] dark:bg-[color-mix(in_oklab,var(--fc-event-color)_28%,var(--background))] text-[color-mix(in_oklab,var(--fc-event-color)_45%,var(--foreground))]'
 
 /** How an event reads at a glance: Google and past ones step back, unconfirmed is outlined, cancelled is crossed out. */
 const tone = ({ event, isPast }: Pick<EventDisplayInfo, 'event' | 'isPast'>) => {
-  const { appt, google } = event.extendedProps as Extra
-  if (google) return cn('border border-border bg-muted text-muted-foreground', isPast && 'opacity-70')
+  const { appt, google, own } = event.extendedProps as Extra
+  if (google) return cn('border', own ? [TINT, 'border-transparent'] : 'border-border bg-muted text-muted-foreground', isPast && 'opacity-70')
   if (appt && !isLive(appt.status)) return 'border border-dashed bg-background text-muted-foreground line-through'
   return cn(TINT, 'border border-transparent', appt?.status === 'unconfirmed' && 'border-dashed border-(--fc-event-color)', (isPast || appt?.status === 'no_show') && 'opacity-85')
 }
@@ -105,14 +101,14 @@ const views: CalendarOptions['views'] = {
     dayCellTopClass: 'min-h-1',
     dayCellBottomClass: 'min-h-3',
     eventContent: ({ event, isShort, isNarrow, isMirror, view }) => {
-      const { appt, faces } = event.extendedProps as Extra
+      const { appt, faces, own } = event.extendedProps as Extra
       if (event.allDay || !event.start) return true
       // The warning goes in front, because what it clashes with covers the other end.
       // A week column has no room for both times, and the height already shows how long it is.
       const time = event.end && (isMirror || view.type === 'timeGridDay') ? timeRange(event.start.getTime(), event.end.getTime()) : format(event.start, 'h:mm a')
       return (
         <div className={cn('flex min-w-0 flex-1 gap-1.5 p-1 text-xs/4', isNarrow && 'gap-1 p-0.5 text-[11px]/3.5')}>
-          {appt && <span className="w-0.5 shrink-0 rounded-full bg-(--fc-event-color)" />}
+          {(appt || own) && <span className="w-0.5 shrink-0 rounded-full bg-(--fc-event-color)" />}
           <div className={cn('min-w-0 flex-1 overflow-hidden', isShort && 'flex items-baseline gap-1.5')}>
             <div className={cn('flex min-w-0 items-center gap-1 font-medium', !!(event.extendedProps as Extra).clash && 'flex-row-reverse justify-end')}><span className="truncate">{event.title}</span><StatusMark appt={appt} clash={(event.extendedProps as Extra).clash} /></div>
             {(!(isShort || isNarrow) || isMirror || view.type === 'timeGridDay' || view.type === PEOPLE) && <div className={cn('opacity-90', !isMirror && 'truncate')}>{time}</div>}
@@ -126,12 +122,12 @@ const views: CalendarOptions['views'] = {
   dayGrid: {
     highlightClass: 'bg-brand/10',
     eventContent: ({ event, isNarrow }) => {
-      const { appt, faces } = event.extendedProps as Extra
+      const { appt, faces, own } = event.extendedProps as Extra
       if (event.allDay || !event.start) return true
       const quiet = !appt || !isLive(appt.status)
       return (
         <span className={cn('flex min-w-0 items-center gap-1.5', quiet && 'text-muted-foreground', appt && !isLive(appt.status) && 'line-through')}>
-          {!isNarrow && <span className="size-1.5 shrink-0 rounded-full" style={{ background: appt ? event.color : 'var(--muted-foreground)' }} />}
+          {!isNarrow && <span className="size-1.5 shrink-0 rounded-full" style={{ background: appt || own ? event.color : 'var(--muted-foreground)' }} />}
           {!isNarrow && <span className="shrink-0 text-muted-foreground tabular-nums">{format(event.start, event.start.getMinutes() ? 'h:mma' : 'ha').toLowerCase()}</span>}
           <Faces ids={faces} />
           <span className="truncate">{event.title}</span>
@@ -147,11 +143,11 @@ const views: CalendarOptions['views'] = {
     listDayHeaderContent: ({ date, isToday }) => (isToday ? `Today, ${format(date, 'MMM d')}` : format(date, 'EEE, MMM d')),
     listItemEventClass: 'cursor-pointer px-2 py-1.5',
     eventContent: ({ event }) => {
-      const { appt, google, faces } = event.extendedProps as Extra
+      const { appt, google, faces, own } = event.extendedProps as Extra
       return (
         <span className={cn('flex min-w-0 flex-1 items-center gap-3 text-sm', (google || !isLive(appt!.status)) && 'text-muted-foreground')}>
           <span className="w-36 shrink-0 text-muted-foreground tabular-nums">{event.allDay ? 'All day' : timeRange(event.start!.getTime(), event.end!.getTime())}</span>
-          <span className="size-2 shrink-0 rounded-full" style={{ background: appt ? event.color : 'var(--muted-foreground)' }} />
+          <span className="size-2 shrink-0 rounded-full" style={{ background: appt || own ? event.color : 'var(--muted-foreground)' }} />
           <Faces ids={faces} />
           <span className={cn('truncate', appt && 'font-medium', appt && !isLive(appt.status) && 'line-through')}>{event.title}</span>
           <span className="hidden truncate text-muted-foreground sm:block">{google ? 'Google Calendar' : appt!.contactName && appt!.calendarName}</span>

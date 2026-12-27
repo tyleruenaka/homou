@@ -89,7 +89,7 @@ export function hints(v: Pick<Wording, 'subject' | 'html'>, first: boolean): Hin
   const text = strip(v.html), words = wordCount(v.html), out: Hint[] = []
   const left = leftToFill(v), spam = spamWords(`${v.subject} ${text}`), links = new Set(v.html.match(/href="https?:[^"]+"/g) ?? []).size
   if (left.length) out.push({ id: 'left', warn: true, text: `Still to fill in: ${left.join(', ')}` })
-  if (words > 150) out.push({ id: 'long', text: `${words} words. ${first ? 'First emails' : 'Follow-ups'} under ${first ? 120 : 80} words get more answers` })
+  if (words > 150) out.push({ id: 'long', text: `${words} words. ${first ? 'First emails' : 'Follow-ups'} under ${first ? 120 : 80} words get more replies` })
   if (firstOf(v.subject).length > 60) out.push({ id: 'subject', text: 'Long subject. Phones show about 40 letters' })
   if (spam.length) out.push({ id: 'spam', text: `Spam filters dislike ${spam.slice(0, 4).map(w => `"${w}"`).join(', ')}` })
   if (first && links > 1) out.push({ id: 'links', text: `${links} links. One or none lands in the inbox more often` })

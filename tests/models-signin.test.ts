@@ -24,11 +24,11 @@ const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
 const idToken = (claims: object) => { const body = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ iss: 'https://auth.openai.com', aud: 'oaiapp_1', exp: Date.now() / 1000 + 600, email: 'name@example.com', sub: 'u1', ...claims })}`; return `${body}.${sign('RSA-SHA256', Buffer.from(body), privateKey).toString('base64url')}` }
 
 /** Stands in for the part of OpenAI that signs people in. */
-let asked: { path: string; form: URLSearchParams }[] = [], answer: (form: URLSearchParams) => { status?: number; body: object } = () => ({ body: {} }), n = 0
+let asked: { path: string; form: URLSearchParams }[] = [], answer: (form: URLSearchParams) => { status?: number; body: object; location?: string } = () => ({ body: {} }), n = 0
 const auth = http.createServer((q, s) => { let body = ''; q.on('data', d => { body += d }).on('end', () => {
   if (q.url === '/jwks') return s.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' }] }))
   const form = new URLSearchParams(body); asked.push({ path: q.url!, form })
-  const a = q.url!.endsWith('/revoke') ? { body: {} } : answer(form); s.writeHead(a.status ?? 200, { 'content-type': 'application/json' }).end(JSON.stringify(a.body))
+  const a = q.url!.endsWith('/revoke') ? { body: {} } : answer(form); s.writeHead(a.status ?? 200, { 'content-type': 'application/json', ...(a.location && { location: a.location }) }).end(JSON.stringify(a.body))
 }) })
 const tokens = (nonce: string | null, more: object = {}) => { const access = `plan_${++n}`; fakes.plan = access; return { access_token: access, refresh_token: `refresh_${n}`, id_token: idToken({ nonce }), expires_in: 3600, scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', ...more } }
 /** Clicks "Continue with ChatGPT" and says yes there. */
@@ -105,6 +105,14 @@ describe('with a ChatGPT plan', () => {
     const { page } = await signIn(how as Parameters<typeof signIn>[0])
     expect(page).toContain(says)
     expect([isConnected('openai'), getSetting('ai_plan_openai')]).toEqual([false, null])
+  })
+  it('does not hand the sign-in to another address', async () => {
+    await signIn(); const before = getSetting<{ until: number }>('ai_plan_openai')!
+    setSecret('ai_plan_openai', { ...before, until: 0 }); asked = []
+    answer = () => ({ status: 307, body: tokens(null), location: '/elsewhere' })
+    await expect(askText({ kind: 'other', prompt: 'hi' })).rejects.toThrow()
+    expect(new Set(asked.map(a => a.path))).toEqual(new Set(['/api/accounts/oauth/token']))
+    expect(getSetting('ai_plan_openai')).toEqual({ ...before, until: 0 })
   })
   it('ends it at OpenAI too, and a key takes its place', async () => {
     await signIn(); const { refresh } = getSetting<{ refresh: string }>('ai_plan_openai')!

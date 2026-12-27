@@ -26,7 +26,7 @@ export type SupabaseStatus = {
   waiting: number
   offline: boolean
   /** fix: open `url`, paste a new token, choose which data stays, update the CRM on this computer (`command` is for the terminal) or on the other one, or nothing to do but wait. */
-  problem: { message: string; fix: 'open' | 'token' | 'choose' | 'update' | 'other' | null; url?: string; command?: string } | null
+  problem: { message: string; fix: 'open' | 'token' | 'choose' | 'update' | 'other' | null; url?: string; command?: string; quiet?: true } | null
   /** Records Supabase would not take. */
   refused: { table: string; name: string; error: string }[]
   files: { waiting: number; tooBig: { name: string; size: number }[] }

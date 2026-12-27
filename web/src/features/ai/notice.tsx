@@ -31,10 +31,10 @@ export function AiNotice({ problem: { code: given, message, data }, use = 'use A
       <p className="flex min-w-40 flex-1 items-start gap-2 text-pretty text-muted-foreground"><Sparkles className="mt-0.5 size-3.5 shrink-0" />{none ? why ?? `${NEEDS.ai.action} to ${use}.` : code === 'ai_paused' ? (mine ? 'AI is paused.' : 'AI is paused for the whole team. An owner can turn it back on.') : message}</p>
       <UseInstead code={code} data={data} onSwitch={onSwitch} onRetry={onRetry} />
       {!mine && ['ai_paused', 'not_connected', 'ai_limit'].includes(code) ? data === 'agent' && <Button size="xs" variant="outline" asChild><Link to="/agents">See your agents</Link></Button>
-        : code === 'ai_paused' ? <Button size="xs" variant="outline" disabled={resume.isPending} onClick={() => resume.mutate()}>{resume.isPending && <Spinner />}Turn back on</Button>
-        : none ? <Button size="xs" variant="outline" onClick={() => go('ai')}>{NEEDS.ai.action}</Button>
+        : code === 'ai_paused' ? <Button type="button" size="xs" variant="outline" disabled={resume.isPending} onClick={() => resume.mutate()}>{resume.isPending && <Spinner />}Turn back on</Button>
+        : none ? <Button type="button" size="xs" variant="outline" onClick={() => go('ai')}>{NEEDS.ai.action}</Button>
         : code === 'not_connected' || code === 'ai_limit' ? <Button size="xs" variant="outline" asChild><Link to={company ? `/settings/connections#${company}` : data === 'agent' ? '/agents' : '/settings/ai'}>{data === 'agent' ? 'See your agents' : 'Open settings'}</Link></Button>
-        : onRetry && !/^model_(gone|closed)$/.test(code) && <Button size="xs" variant="outline" onClick={onRetry}>Try again</Button>}
+        : onRetry && !/^model_(gone|closed)$/.test(code) && <Button type="button" size="xs" variant="outline" onClick={onRetry}>Try again</Button>}
     </div>
   )
 }

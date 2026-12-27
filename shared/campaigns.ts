@@ -1,5 +1,5 @@
 import type { blocklist, emailEvents, emailSends, mailboxes, workflowPeople } from '../server/db/schema.ts'
-import type { SendAs } from './team.ts'
+import type { Give, SendAs } from './team.ts'
 import type { DayKey, EmailSettings, Sending } from './types.ts'
 import type { Duration, Problem } from './workflows.ts'
 
@@ -85,6 +85,7 @@ export type PeopleInput = {
   spread?: boolean
   /** What to do with addresses that are catch-all or that nobody could check. Left out, nobody is added when there are any, and `ask` says how many. */
   unsure?: 'add' | 'leave_out'
+  to?: Give
 }
 export type PeopleImport = { added: number; /** Were deleted and are here again, whether added or in it already. */ back?: number; contactIds: string[]; /** Why others were left out, most common first. */ skipped: { reason: string; count: number }[]; spread: boolean; /** Nobody was added yet: ask about these first and send it again with `unsure`. */ ask?: { status: 'catch_all' | 'unknown'; count: number }[] }
 

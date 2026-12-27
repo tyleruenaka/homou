@@ -5,6 +5,7 @@ import { db, settings } from '../db/index.ts'
 import { notify } from '../services/activity.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { changed, currentActor } from './bus.ts'
+import { TEAM_PREFS } from './rights.ts'
 import { seal, unseal } from './seal.ts'
 
 /** Read all the time, so it is only put together once. */
@@ -16,21 +17,23 @@ export function getSetting<T>(name: string): T | null {
   // Without the .key file it was locked with, nobody can read it, and it has to be connected again.
   try { return JSON.parse(unseal(row.value as string)) as T } catch { return null }
 }
-/** Choices for the whole team. Everything else is saved for each person. */
-const SHARED_PREFS = ['file_folders', 'setup_dismissed']
+export const FOLDER_PREFS = ['file_folders', 'automation_folders', 'contact_folders', 'company_folders', 'opportunity_folders']
 /** The first person keeps the names from before there was a team. */
 export function prefKey(name: string) {
   const { by } = currentActor()
-  return `pref_${name}${by && by !== FIRST_ID && !SHARED_PREFS.includes(name) ? `:${by}` : ''}`
+  return `pref_${name}${by && by !== FIRST_ID && !TEAM_PREFS.has(name) ? `:${by}` : ''}`
 }
 export const getPref = <T>(name: string) => getSetting<T>(prefKey(name))
-export const setPref = (name: string, value: unknown) => setSetting(prefKey(name), value)
+export function setPref(name: string, value: unknown) {
+  setSetting(prefKey(name), value)
+  if (TEAM_PREFS.has(name)) changed('prefs')
+}
 /** Every per-screen choice of this person at once, by its short name. Somebody who only looks at it as them gets none: what AI wrote about their day is in there too. */
 export function allPrefs() {
   const out: Record<string, unknown> = {}, guest = currentActor().eyes?.guest
   for (const row of db.select().from(settings).where(like(settings.key, 'pref_%')).all()) {
     const name = row.key.slice(5).split(':')[0]
-    if (row.key === prefKey(name) && (!guest || SHARED_PREFS.includes(name))) out[name] = row.value
+    if (row.key === prefKey(name) && (!guest || TEAM_PREFS.has(name))) out[name] = !FOLDER_PREFS.includes(name) ? row.value : Array.isArray(row.value) ? row.value.filter(n => n && typeof n === 'string') : []
   }
   return out
 }

@@ -7,13 +7,13 @@ import { AppError, notConnected } from '../lib/errors.ts'
 import { twilioPair } from '../lib/keys.ts'
 import { formatPhone } from '../lib/phone.ts'
 import { getSetting, removeSetting, setSetting } from '../lib/settings.ts'
-import { TwilioError, account, can, changeLine, changeState, defaultLine, getState, readyLines, readyState, request, saveState, twilio, type Json, type Line, type PhoneState } from './twilio-api.ts'
+import { TwilioError, account, can, changeLine, changeState, defaultLine, getState, readyLines, readyState, request, saveState, sentTo, twilio, type Json, type Line, type PhoneState } from './twilio-api.ts'
 import { numbersIn } from './twilio-a2p.ts'
-import { MESSAGE_FUNCTION, SCRIPT, VOICE_FUNCTION, ownSettings } from './twilio-function.ts'
+import { MESSAGE_FUNCTION, SCRIPT, VOICE_FUNCTION, hoursSettings, ownSettings } from './twilio-function.ts'
 import { hostFiles, remove, removeService, replaceFunctions, setVariables } from './twilio-hosting.ts'
 import { monthlyPrice } from './twilio-numbers.ts'
 import { alone as noTeam, can as mayDo, firstPerson, team } from '../services/members.ts'
-import { forgetNumber, holderOf, personOf, ringPlan, setWhose, usedBy as usesOf, whoseNumber } from '../services/phone-numbers.ts'
+import { forgetNumber, holderOf, personOf, keptHours, ringPlan, ringsOthers, setWhose, usedBy as usesOf, whoseNumber } from '../services/phone-numbers.ts'
 import { textingOf as textingNow } from '../services/registration.ts'
 import { dropWriter, forgetWriting, writerFor } from './twilio-transcripts.ts'
 
@@ -126,31 +126,35 @@ const ringIn = (url?: string) => new URLSearchParams(url?.split('?')[1]).get('ri
 export const numberUrl = (s: PhoneState, sid: string) => `${account(s)}/IncomingPhoneNumbers/${sid}.json`
 /** What the script has to know about recording a number, when that is not what the old switch says. */
 const recordingOf = (l: Line) => ({ record: l.record || oldRecord() ? l.record : undefined, notice: isRecorded(l) ? l.notice : undefined })
-/** Not always there: what a number has of its own, and a spoken greeting for all. */
-const SOMETIMES = new RegExp(`^(${ownSettings('')}|GREETING_URL$)`)
+const SOMETIMES = new RegExp(`^(${ownSettings('')}|${hoursSettings('')}|GREETING_URL$)`)
 /** All that Twilio's script has to know. Numbers that differ from the rest get a variable of their own. */
 function variables(s: PhoneState, o = getOptions()): Record<string, string> {
   const spoken = greetings(), own = s.lines.map(l => [ownSettings(l.number), JSON.stringify({ greeting: ownWritten(l), voicemail: l.toVoicemail, play: spokenFor(l.number, spoken)?.url, ...recordingOf(l) })]).filter(([, v]) => v !== '{}')
-  return { ...(spoken[FOR_ALL] && { GREETING_URL: spoken[FOR_ALL].url }), CRM_NUMBER: defaultLine(s)?.number ?? s.lines[0]?.number ?? '', CRM_IDENTITY: s.identity!, GREETING: o.voicemailGreeting, RING_SECONDS: String(o.ringSeconds), RECORD_CALLS: String(oldRecord()), ...Object.fromEntries(own) }
+  const all: Record<string, string> = { ...(spoken[FOR_ALL] && { GREETING_URL: spoken[FOR_ALL].url }), CRM_NUMBER: defaultLine(s)?.number ?? s.lines[0]?.number ?? '', CRM_IDENTITY: s.identity!, GREETING: o.voicemailGreeting, RING_SECONDS: String(o.ringSeconds), RECORD_CALLS: String(oldRecord()), ...Object.fromEntries(own) }
+  const named = new Set(s.lines.flatMap(l => [...(l.ring ?? '').matchAll(/p\d+h([a-z0-9]+)/g)].map(m => hoursSettings(m[1]))))
+  let hours = Object.fromEntries(Object.entries(sentTo(s)).filter(([k]) => named.has(k)))
+  for (const [short, line] of Object.entries(keptHours())) { const more = { ...hours, [hoursSettings(short)]: line }; if (hasRoom({ ...all, ...more })) hours = more }
+  return { ...all, ...Object.fromEntries(Object.entries(hours).sort()) }
 }
 async function saveVariables(s: PhoneState, o?: Options) {
   const all = variables(s, o)
+  changeState(now => { now.sent = JSON.stringify(Object.fromEntries(Object.entries(sentTo(now)).filter(([k, v]) => all[k] === v))) })
   await setVariables(s, s.serviceSid!, s.environmentSid!, all, SOMETIMES)
   changeState(now => { now.sent = JSON.stringify(all) })
 }
-/** Callers would hear the greeting of somebody whose number it was. */
-const isStale = (s: PhoneState) => !!s.sent && s.sent !== JSON.stringify(variables(s))
+const isStale = (s: PhoneState) => (s.sent ? s.sent !== JSON.stringify(variables(s)) : Object.keys(keptHours()).length > 0)
 /** Twilio keeps 450 bytes for each, and about 3 KB for all of them together. */
+const hasRoom = (all: Record<string, string>) => Buffer.byteLength(JSON.stringify(all)) <= 2_600
 function assertRoom(all: Record<string, string>, number?: string) {
   if (number && Buffer.byteLength(all[ownSettings(number)] ?? '') > 450) throw new AppError('That is too long for Twilio, all that callers hear on this number together. Make it a bit shorter.')
-  if (Buffer.byteLength(JSON.stringify(all)) > 2_600) throw new AppError('Twilio has no room for that many different greetings. Make some shorter, or use the one for all numbers.')
+  if (!hasRoom(all)) throw new AppError('Twilio has no room for that many different greetings. Make some shorter, or use the one for all numbers.')
 }
 /** After a greeting was recorded or taken away, or a number got another person. */
 export const greetingsChanged = async () => { const s = await ensureVoice(); assertRoom(variables(s)); await saveVariables(s) }
 
 const SCRIPTS = [['/voice', VOICE_FUNCTION], ['/message', MESSAGE_FUNCTION]].map(([path, data]) => ({ kind: 'Functions' as const, path, visibility: 'protected' as const, mime: 'application/javascript', data }))
 /** Something is switched on that only the newest script knows. */
-const needsNew = () => Object.keys(greetings()).length > 0 || firstPerson().ringPhone || getState()!.lines.some(l => Object.values(recordingOf(l)).some(v => v !== undefined))
+const needsNew = () => Object.keys(greetings()).length > 0 || firstPerson().ringPhone || ringsOthers() || getState()!.lines.some(l => Object.values(recordingOf(l)).some(v => v !== undefined))
 /** What answers calls at Twilio. Made with the first number, brought up to date when an older CRM made it, and made again when somebody deleted it. `newest`: whoever asks cannot do with an older one. */
 async function ensureVoice(newest = needsNew()): Promise<PhoneState> {
   let s = getState()!
@@ -166,8 +170,8 @@ async function ensureVoice(newest = needsNew()): Promise<PhoneState> {
   }
   await removeVoice(s)
   s = changeState(now => { now.identity ??= `crm_${randomBytes(6).toString('hex')}` })
-  const { environmentSid, domain } = await hostFiles(s, 'crm-voice', SCRIPTS, variables(s), serviceSid => { changeState(now => { now.serviceSid = serviceSid }) })
-  s = changeState(now => { Object.assign(now, { environmentSid, domain, script: SCRIPT, sent: JSON.stringify(variables(now)) }) })
+  const all = variables(s), { environmentSid, domain } = await hostFiles(s, 'crm-voice', SCRIPTS, all, serviceSid => { changeState(now => { now.serviceSid = serviceSid }) })
+  s = changeState(now => { Object.assign(now, { environmentSid, domain, script: SCRIPT, sent: JSON.stringify(all) }) })
   const { sid: appSid } = await twilio(s, 'POST', `${account(s)}/Applications.json`, { FriendlyName: 'Homou on my computer', VoiceUrl: voiceUrl(s), VoiceMethod: 'POST' })
   s = changeState(now => { now.appSid = appSid })
   // Numbers that pointed at the old one.
@@ -190,6 +194,7 @@ async function removeVoice(s: PhoneState) {
 /** Answers with Twilio's own clock, because the times of texts and calls are compared with it. */
 async function pointHere(s: PhoneState, { sid, number, original }: Pick<Line, 'sid' | 'number' | 'original'>): Promise<number> {
   const ring = ringPlan(number).address ?? undefined, url = voiceUrl(s) + (ring ? `?ring=${ring}` : ''), otherwise = messageUrl(s)
+  changeLine(sid, { safe: false })
   await twilio(s, 'POST', numberUrl(s, sid), {
     VoiceUrl: url, VoiceMethod: 'POST', ...(otherwise && { VoiceFallbackUrl: otherwise, VoiceFallbackMethod: 'POST' }),
     // Either of these would win over the address above.
@@ -317,11 +322,19 @@ const saveCalls = (sid: string, patch: Omit<LinePatch, 'label'>) => alone(async 
 
 /** Whose a number is, who rings and what callers hear. Taken back when Twilio does not take it, so the screen never shows somebody whose phone stays silent. */
 async function saveWhose(line: Line, { memberId, ring }: LinePatch) {
-  const told = JSON.stringify(variables(getState()!)), was = setWhose(line.number, { memberId, ring })
+  const told = JSON.stringify(variables(getState()!)), was = setWhose(line.number, { memberId, ring }), now = holderOf(line.number), one = noTeam()
+  if (one) moveGreetings(line, was.memberId ?? undefined, now)
   try {
-    if (isLate(line)) await pointHere(await ensureVoice(), line)
     if (JSON.stringify(variables(getState()!)) !== told) await saveVariables(await ensureVoice())
-  } catch (err) { setWhose(line.number, was); throw err }
+    if (isLate(line)) await pointHere(await ensureVoice(), line)
+  } catch (err) { setWhose(line.number, was); if (one) moveGreetings(line, now, was.memberId ?? undefined); throw err }
+  if (isStale(getState()!)) await saveVariables(getState()!).catch(err => console.error('[phone settings]', message(err)))
+}
+function moveGreetings({ sid, number }: Line, from: string | undefined, to: string | undefined) {
+  if (from === to) return
+  if (lineOf(sid).greetingOf === from) changeLine(sid, { greetingOf: to })
+  const all = greetings()
+  if (all[number]?.of === from && all[number]) setSetting('phone_greetings', { ...all, [number]: { ...all[number], of: to } })
 }
 /** Rings somebody else than Twilio knows, or does not have the second address yet. */
 const isLate = (l: Line) => !!l.readyAt && !l.goneAt && !l.elsewhere && ((ringPlan(l.number).address ?? undefined) !== l.ring || (!l.safe && getState()!.script === SCRIPT))
@@ -332,10 +345,11 @@ export async function sendRingPlans() {
   const s = readyState()
   if (!s || busy || !(readyLines(s).some(isLate) || isStale(s) || (s.script !== SCRIPT && (needsNew() || (!noTeam() && others()))))) return
   await alone(async () => {
-    const now = await ensureVoice()
+    const now = await ensureVoice(), save = async () => { if (isStale(getState()!)) await saveVariables(getState()!) }
+    await save().catch(() => {})
     // One that fails does not hold up the others, and is tried again.
     for (const l of readyLines(now).filter(isLate)) await pointHere(now, l).catch(err => console.error('[who rings]', message(err)))
-    if (isStale(getState()!)) await saveVariables(getState()!)
+    await save()
   })
 }
 

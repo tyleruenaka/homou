@@ -2,10 +2,10 @@ import { and, eq, sql } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Give, Who } from '../shared/team.ts'
 import type { SettingsPatch, WorkflowBranch, WorkflowStep, WorkflowTrigger } from '../shared/types.ts'
-import { fieldsOf, findProblems, newStep, peopleIn, STEPS, stepDef, TRIGGERS, waitForTeammate } from '../shared/workflows.ts'
+import { fieldsOf, findProblems, newStep, peopleIn, STEPS, stepDef, teamSteps, teamTriggers, triggerDef, TRIGGERS, waitForTeammate } from '../shared/workflows.ts'
 import { TEAM_TEMPLATES } from '../shared/workflow-templates.ts'
 import { approve, listApprovals } from '../server/ai/approvals.ts'
-import { activities, approvals, contactFollowers, contacts, db, emailSends, mailboxes, members, messages, notifications, numbers, opportunities, smartLists, tasks, turns, workflowPeople, workflowRuns, workflowVersions } from '../server/db/index.ts'
+import { activities, approvals, contactFollowers, contacts, db, emailSends, mailboxes, members, messages, notes, notifications, numbers, opportunities, smartLists, tasks, turns, workflowPeople, workflowRuns, workflowVersions } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { eventsSettled, onEvent, runAs } from '../server/lib/bus.ts'
 import { setAccount, setSetting } from '../server/lib/settings.ts'
@@ -91,15 +91,25 @@ const count = (list: (string | null)[]) => Object.fromEntries([...new Set(list)]
 describe('alone', () => {
   it('has the steps, triggers and settings it always had, and says "you"', async () => {
     expect([STEPS.some(x => x.type === 'assign'), STEPS.some(x => x.type === 'followers'), TRIGGERS.some(x => x.type === 'assigned_changed')]).toEqual([false, false, false])
-    for (const type of ['send_sms', 'notify_me', 'create_task', 'goal', 'split']) expect(fieldsOf(stepDef(type)!, false)).toBe(stepDef(type)!.config)
+    for (const type of ['send_sms', 'notify_me', 'goal', 'split']) expect(fieldsOf(stepDef(type)!, false)).toBe(stepDef(type)!.config)
+    expect([teamSteps(false), teamTriggers(false)].map(l => l.map(d => d.type))).toEqual([['assign'], ['assigned_changed']])
+    expect([fieldsOf(stepDef('create_task')!, false).at(-1)!.key, fieldsOf(triggerDef('assigned_changed')!, false).map(f => f.key)]).toEqual(['for', ['to']])
+    expect(newStep({ triggers: [], steps: [] }, 'assign', false).config).toEqual({ ...ON, to: { kind: 'member', id: OWNER } })
     expect(newStep({ triggers: [], steps: [] }, 'notify_me').config).toEqual({})
     expect(newStep({ triggers: [], steps: [] }, 'notify_me', true).config).toEqual({ to: { kind: 'assigned' }, mail: true })
     expect(newStep({ triggers: [], steps: [] }, 'assign', true).config).toEqual({ ...ON, to: { kind: 'shared', people: 'everyone', skipAway: true } })
     const c = person(), w = live([s('notify_me_1', { title: 'Look' }), s('create_task_1', { title: 'Call them', type: 'todo' })])
     expect(await put(w, c)).toEqual(['Notified you: Look', 'Added the task "Call them"'])
-    expect(bell()).toEqual([{ to: null, title: 'Look', kind: null, mail: null }])
+    expect(bell()).toEqual([{ to: null, title: 'Look', kind: 'message', mail: null }])
     expect(db.select({ a: tasks.assignedId, m: tasks.memberId }).from(tasks).all()).toEqual([{ a: null, m: null }])
     expect([getWorkflow(w.id).memberId, getWorkflow(w.id).editedId, db.select({ m: workflowPeople.memberId }).from(workflowPeople).get()!.m]).toEqual([null, null, null])
+  })
+  it('gives somebody to you, and whatever listens hears of it, without news in the bell', async () => {
+    const me = { kind: 'members', ids: [OWNER] }, c = person(), w = live([s('assign_1', { ...ON, to: { kind: 'member', id: OWNER } }), s('create_task_1', { title: 'Call them', for: me }), s('create_task_2', { title: 'Look' }), s('assign_2', { ...ON, to: { kind: 'member', id: OWNER } })])
+    live([s('add_note_1', { body: 'heard' })], [on('assigned_changed', { to: 'somebody' })])
+    expect(await put(w, c)).toEqual(['Gave them to you', 'Added the task "Call them" for you', 'Added the task "Look"', expect.stringMatching(/is with you already/)])
+    expect([whose(c), db.select({ t: tasks.title, a: tasks.assignedId }).from(tasks).all()]).toEqual([OWNER, [{ t: 'Call them', a: OWNER }, { t: 'Look', a: OWNER }]])
+    expect(db.select({ b: notes.body }).from(notes).all()).toEqual([{ b: 'heard' }]); expect(bell()).toEqual([])
   })
 })
 

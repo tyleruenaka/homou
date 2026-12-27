@@ -7,11 +7,9 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SendFrom, useCanPick } from '@/features/phone/numbers'
-import { useFields, useMailboxes, useMe } from '@/lib/queries'
+import { useFields, useMailboxes, useMe, useTeam } from '@/lib/queries'
 import { useBuilder } from './context'
 import { scopesFor, useWorkflow } from './data'
-
-/** Whom a step is for, who gets somebody, and in whose name something goes out. Only drawn with a team. */
 
 type Option = { value: string; label: string }
 export function Options({ id, value, options, onChange, placeholder = 'Choose', 'aria-label': label }: { id?: string; value: string | undefined; options: Option[]; onChange: (value: string) => void; placeholder?: string; 'aria-label'?: string }) {
@@ -32,31 +30,31 @@ function useTeammateFields(stepId: string | undefined): Option[] {
 /** `one`: a single person. Left out, that is the assigned one. Several from before there was a team are whoever made the automation. */
 /** `none`: it can also be nobody at all. */
 export function WhoInput({ id, value, onChange, one, none, stepId }: { id?: string; value: Who | undefined; onChange: (who: Who | undefined) => void; one?: boolean; none?: boolean; stepId?: string }) {
-  const { graph, workflowId } = useBuilder(), scopes = scopesFor(graph, { stepId }), fields = useTeammateFields(stepId), { data: workflow } = useWorkflow(workflowId), now: Who = value ?? (one ? { kind: 'assigned' } : { kind: 'members', ids: [workflow?.memberId ?? FIRST_ID] })
+  const { graph, workflowId } = useBuilder(), scopes = scopesFor(graph, { stepId }), fields = useTeammateFields(stepId), { data: workflow } = useWorkflow(workflowId), alone = !useTeam().length, now: Who = value ?? (one ? { kind: 'assigned' } : { kind: 'members', ids: [workflow?.memberId ?? FIRST_ID] })
   const options: Option[] = [
-    ...(none ? [{ value: 'none', label: 'Nobody' }] : []), { value: 'assigned', label: 'The assigned person' }, { value: 'members', label: one ? 'A teammate' : 'Certain teammates' },
-    ...(scopes.includes('opportunity') ? [{ value: 'deal', label: 'The person of the opportunity' }] : []), ...(scopes.includes('appointment') ? [{ value: 'host', label: 'The person of the meeting' }] : []),
+    ...(none ? [{ value: 'none', label: 'Nobody' }] : []), { value: 'assigned', label: 'The assigned person' }, { value: 'members', label: alone ? 'You' : one ? 'A teammate' : 'Certain teammates' },
+    ...(scopes.includes('opportunity') ? [{ value: 'deal', label: 'The person of the opportunity' }] : []), ...(scopes.includes('appointment') && !alone ? [{ value: 'host', label: 'The person of the meeting' }] : []),
     ...fields, ...(one ? [] : [{ value: 'followers', label: 'Followers' }, { value: 'admins', label: 'Admins' }]),
   ]
-  const pick = (v: string) => onChange(v === 'none' ? undefined : v.startsWith(FIELD) ? { kind: 'field', path: v.slice(FIELD.length) } : v === 'members' ? { kind: 'members', ids: [] } : { kind: v as 'assigned' })
+  const pick = (v: string) => onChange(v === 'none' ? undefined : v.startsWith(FIELD) ? { kind: 'field', path: v.slice(FIELD.length) } : v === 'members' ? { kind: 'members', ids: alone ? [FIRST_ID] : [] } : { kind: v as 'assigned' })
   if (none && !value) return <Options id={id} value="none" options={options} onChange={pick} />
   return (
     <div className="space-y-2">
       <Options id={id} value={now.kind === 'field' ? FIELD + now.path : now.kind === 'everyone' ? 'members' : now.kind} options={options} onChange={pick} />
-      {one && now.kind === 'members' && <PersonPicker value={now.ids[0]} nobody={false} onChange={who => who && onChange({ kind: 'members', ids: [who] })} />}
+      {one && !alone && now.kind === 'members' && <PersonPicker value={now.ids[0]} nobody={false} onChange={who => who && onChange({ kind: 'members', ids: [who] })} />}
       {!one && (now.kind === 'members' || now.kind === 'everyone') && <PeopleSelect value={now.kind === 'members' ? now.ids : 'everyone'} onChange={ids => onChange(ids === 'everyone' ? { kind: 'everyone' } : { kind: 'members', ids })} />}
     </div>
   )
 }
 
 export function GiveInput({ id, value: v, onChange, stepId }: { id?: string; value: Give | undefined; onChange: (to: Give) => void; stepId?: string }) {
-  const { graph } = useBuilder(), fields = useTeammateFields(stepId), calls = graph.triggers.some(t => t.type === 'call_ended')
-  const options: Option[] = [{ value: 'shared', label: 'Several, shared out' }, { value: 'member', label: 'A teammate' }, ...(calls ? [{ value: `${FIELD}call.answered_by`, label: 'Whoever took the call' }] : []), ...fields, { value: 'nobody', label: 'Nobody' }]
-  const pick = (kind: string) => onChange(kind.startsWith(FIELD) ? { kind: 'field', path: kind.slice(FIELD.length) } : kind === 'shared' ? { kind, people: 'everyone', skipAway: true } : kind === 'member' ? { kind, id: '' } : { kind: 'nobody' })
+  const { graph } = useBuilder(), fields = useTeammateFields(stepId), alone = !useTeam().length, calls = !alone && graph.triggers.some(t => t.type === 'call_ended')
+  const options: Option[] = [...(alone ? [] : [{ value: 'shared', label: 'Several, shared out' }]), { value: 'member', label: alone ? 'You' : 'A teammate' }, ...(calls ? [{ value: `${FIELD}call.answered_by`, label: 'Whoever took the call' }] : []), ...fields, { value: 'nobody', label: 'Nobody' }]
+  const pick = (kind: string) => onChange(kind.startsWith(FIELD) ? { kind: 'field', path: kind.slice(FIELD.length) } : kind === 'shared' ? { kind, people: 'everyone', skipAway: true } : kind === 'member' ? { kind, id: alone ? FIRST_ID : '' } : { kind: 'nobody' })
   return (
     <div className="space-y-2">
       <Options id={id} value={v?.kind === 'field' ? FIELD + v.path : v?.kind} options={options} onChange={pick} />
-      {v?.kind === 'member' && <PersonPicker value={v.id || undefined} nobody={false} onChange={who => who && onChange({ kind: 'member', id: who })} />}
+      {v?.kind === 'member' && !alone && <PersonPicker value={v.id || undefined} nobody={false} onChange={who => who && onChange({ kind: 'member', id: who })} />}
       {v?.kind === 'shared' && <><PeopleShare value={v.people} onChange={people => onChange({ ...v, people })} />{v.people === 'everyone' && <p className="text-[13px] text-pretty text-muted-foreground">They take turns. Whoever joins later is in it by themselves.</p>}</>}
     </div>
   )

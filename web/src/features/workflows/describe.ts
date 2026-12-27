@@ -15,7 +15,7 @@ export type Names = {
 export const NO_NAMES: Names = { of: () => undefined, field: () => undefined }
 /** What became of an email of this automation, as a condition: "emails.<step id>.opened". */
 const EMAILS = /^emails\.(.+)\.(opened|clicked|answered|sent)$/
-const DID: Record<string, [yes: string, no: string]> = { opened: ['opened', 'open'], clicked: ['clicked a link in', 'click a link in'], answered: ['answered', 'answer'], sent: ['got', 'get'] }
+const DID: Record<string, [yes: string, no: string]> = { opened: ['opened', 'open'], clicked: ['clicked a link in', 'click a link in'], answered: ['replied to', 'reply to'], sent: ['got', 'get'] }
 /** The same names, plus the emails of this one automation. */
 export function withEmails(names: Names, graph: WorkflowGraph): Names {
   const emails = new Map(emailSteps(graph).map(e => [e.step.id, e.name]))
@@ -123,7 +123,7 @@ export function triggerText(t: WorkflowTrigger, names: Names): string {
     case 'date_reminder': { const n = Number(c.offsetDays) || 0, field = c.field ? names.field(c.field)?.label ?? 'a deleted field' : 'a date you choose'; return `${n ? `${plural(Math.abs(n), 'day')} ${n < 0 ? 'before' : 'after'} ${field}` : `On the day of ${field}`}, at ${clockText(c.time)}` }
     case 'note_added': return 'A note is added to a contact'
     case 'task_completed': return `A task ${c.whose?.length ? `of ${people(c.whose)} ` : ''}for a contact is done${c.by?.length ? ` by ${people(c.by)}` : ''}`
-    case 'assigned_changed': return c.to === 'nobody' ? 'A contact has nobody any more' : c.to === 'somebody' ? `A contact is given to ${people(c.people) || 'a teammate'}` : 'A contact is given to somebody else'
+    case 'assigned_changed': return c.to === 'nobody' ? 'A contact has nobody any more' : c.to === 'somebody' ? `A contact is given to ${people(c.people) || 'somebody'}` : 'A contact is given to somebody, or to nobody'
     case 'teammate_answered': { const words = String(c.contains ?? '').split(',').map(w => w.trim()).filter(Boolean), who = people(c.people); return `${upper(who || 'a teammate')} ${channel ? (who === 'you' ? channel : `${channel}s`) : who === 'you' ? 'answer' : 'answers'} a contact${words.length ? ` and ${who === 'you' ? 'say' : 'says'} ${either(words.map(w => `"${w}"`))}` : ''}` }
     case 'file_added': return 'A file is added to a contact'
     case 'customer_replied': { const words = String(c.contains ?? '').split(',').map(w => w.trim()).filter(Boolean); return `Someone ${channel ? `${channel}s` : 'texts or emails'} you${words.length ? ` and says ${either(words.map(w => `"${w}"`))}` : ''}` }
@@ -147,7 +147,7 @@ export function triggerText(t: WorkflowTrigger, names: Names): string {
     case 'schedule': return `${scheduleText(c.schedule)}${any(c.smartListId) ? '' : `, for everyone in ${names.of('smart_list', c.smartListId) ?? 'a deleted list'}`}`
     case 'manual': return 'You add someone by hand'
     case 'automation_event': {
-      const what = { started: 'gets the first email', opened: 'opens an email', clicked: `clicks a link${c.contains ? ` with "${c.contains}"` : ''}`, replied: 'answers', interested: 'is interested', not_interested: 'is not interested', bounced: 'cannot be reached', unsubscribed: 'unsubscribes', finished: 'got every email and did not answer' }[c.what as string] ?? 'does something'
+      const what = { started: 'gets the first email', opened: 'opens an email', clicked: `clicks a link${c.contains ? ` with "${c.contains}"` : ''}`, replied: 'replies', interested: 'is interested', not_interested: 'is not interested', bounced: 'cannot be reached', unsubscribed: 'unsubscribes', finished: 'got every email and did not reply' }[c.what as string] ?? 'does something'
       return `Someone in ${any(c.workflowId) ? (['opened', 'clicked'].includes(c.what) && !c.lists ? 'any automation without a list' : 'any automation') : (name => (name ? `"${name}"` : 'a deleted automation'))(names.of('workflow', c.workflowId))} ${what}`
     }
     default: return triggerDef(t.type)?.label ?? t.type

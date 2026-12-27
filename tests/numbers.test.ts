@@ -215,7 +215,7 @@ describe('what AI says', () => {
     const tool = TOOLS.find(t => t.name === 'workflow_stats')!
     for (const args of [{ workflowId: w.id, range: '7d' }, { range: '7d' }]) {
       const said = String(await tool.run(args as never, {} as never))
-      expect(said).toContain('5 answered')
+      expect(said).toContain('5 replied')
       for (const [, share] of said.matchAll(/([\d.]+)%/g)) expect(Number(share)).toBeLessThanOrEqual(100)
     }
   })

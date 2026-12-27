@@ -7,7 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { appointmentFields, assignedFields, companyFields, contactFields, hostFields, opportunityFields, type FieldSources } from '../shared/fields.ts'
 import { RIGHTS, type Me, type MemberLite, type Sees, type Shares } from '../shared/team.ts'
 import { FieldInput } from '../web/src/components/app/field-input'
-import { PeopleSelect, PeopleShare, PersonAvatar, PersonFilter, PersonName, PersonPicker, sharesAddUp } from '../web/src/components/app/person'
+import { FilterBuilder } from '../web/src/components/app/filter-builder'
+import { NoteList } from '../web/src/features/tasks/note-list'
+import { PeopleSelect, PeopleShare, PersonAvatar, PersonFilter, PersonName, PersonPicker, sharesAddUp, usePeople } from '../web/src/components/app/person'
 import { ME, queryClient, useWhose } from '../web/src/lib/queries'
 
 let root: Root | undefined
@@ -34,15 +36,45 @@ const names = () => [...document.querySelectorAll('[role=option]')].map(o => o.t
 const click = (el: Element) => act(async () => { (el as HTMLElement).click() })
 const button = (text: string) => [...document.querySelectorAll('button')].find(b => b.textContent!.includes(text))!
 
-it('draws nothing at all while you work alone', async () => {
+it('has only you to choose while you work alone, and nothing that needs somebody else', async () => {
   here([SAM])
-  const nothing = vi.fn()
-  await show(createElement('main', null, createElement(PersonAvatar, { id: 'kim' }), createElement(PersonAvatar, { id: null }), createElement(PersonName, { id: null, empty: 'Unassigned' }), createElement(PersonPicker, { value: null, onChange: nothing }), createElement(PeopleSelect, { value: [], onChange: nothing }), createElement(PeopleShare, { value: 'everyone', onChange: nothing }), createElement(PersonFilter, { value: 'both', onChange: nothing })))
+  const chose = vi.fn(), Others = () => createElement('i', null, usePeople().team.length)
+  await show(createElement('main', null, createElement(PeopleSelect, { value: [], onChange: chose }), createElement(PeopleShare, { value: 'everyone', onChange: chose })))
   expect(document.querySelector('main')!.innerHTML).toBe('')
-  const Screen = () => { const { value, who } = useWhose('contacts', 'both'); return createElement('i', null, `${value} ${who}`) }
-  await act(async () => root!.unmount()); await show(createElement(Screen))
-  // Nothing goes along to the server either.
-  expect(document.querySelector('i')!.textContent).toBe('all undefined')
+  await act(async () => root!.unmount())
+  await show(createElement('main', null, createElement(Others), createElement(PersonAvatar, { id: null, alone: true }), createElement(PersonName, { id: null, empty: 'Unassigned' }), createElement(PersonName, { id: 'owner' }), createElement(PersonPicker, { value: null, onChange: chose, 'aria-label': 'Teammate' })))
+  expect(document.querySelector('i')!.textContent).toBe('0'); expect(document.querySelector('[role=img]')!.getAttribute('title')).toBe('Unassigned'); expect(document.querySelector('main')!.textContent).toBe('0UnassignedSRYouNobody')
+  await click(field('Teammate')); expect(names()).toEqual(['SRYou'])
+  await click(document.querySelector('[role=option]')!); expect(chose).toHaveBeenCalledWith('owner')
+})
+it('takes something off with the keyboard: Enter on "Nobody" is not Enter on a name', async () => {
+  here([SAM])
+  const chose = vi.fn(); await show(createElement(PersonPicker, { value: 'owner', onChange: chose, 'aria-label': 'Teammate' }))
+  await click(field('Teammate'))
+  const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); await act(async () => { button('Nobody').dispatchEvent(key) })
+  expect([key.defaultPrevented, chose.mock.calls]).toEqual([false, []])
+  await click(button('Nobody')); expect(chose).toHaveBeenCalledWith(null)
+})
+it('offers "Me" once in a filter while you work alone, and no way to name a teammate in a note', async () => {
+  const fields = (team: MemberLite[]) => contactFields({ customFields: [], tags: [], pipelines: [], team }), value = (v: string[]) => ({ match: 'all' as const, conditions: [{ field: 'contact.assigned_id', op: 'includes_any' as const, value: v }] })
+  const options = async (team: MemberLite[], v: string[] = []) => { here(team); await show(createElement(FilterBuilder, { value: value(v), fields: fields(team), onChange: () => {} })); await click(field('Assigned to')); const all = names(); await act(async () => root!.unmount()); document.body.innerHTML = ''; return all }
+  expect(await options([SAM])).toEqual(['Me']); expect(await options([SAM], ['owner'])).toEqual(['Me', 'Sam Rivera']); expect(await options([SAM, KIM])).toEqual(['Me', 'Sam Rivera', 'Kim Lee'])
+  const note = async (team: MemberLite[]) => {
+    here(team); queryClient.setQueryData(['notes', { contactId: 'c1' }], []); await show(createElement(NoteList, { contactId: 'c1' }))
+    const box = document.querySelector('textarea')!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'Hi'); box.dispatchEvent(new Event('input', { bubbles: true })) })
+    const has = [!!button('Add note'), !!document.querySelector('[aria-label="Name a teammate"]')]; await act(async () => root!.unmount()); document.body.innerHTML = ''; return has
+  }
+  expect([await note([SAM]), await note([SAM, KIM])]).toEqual([[true, false], [true, true]])
+})
+it('shows everything while you work alone until you choose, also when a team had chosen something else', async () => {
+  here([SAM]); queryClient.setQueryData(['prefs'], { whose_tasks: 'me' })
+  const Screen = () => { const { value, who, setValue } = useWhose('tasks', 'me'); return createElement('div', null, createElement('i', null, `${value} ${who}`), createElement(PersonFilter, { value, onChange: setValue })) }, said = () => document.querySelector('i')!.textContent
+  await show(createElement(Screen))
+  expect(said()).toBe('all undefined')
+  await act(async () => { document.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  const items = [...document.querySelectorAll('[role=menuitemradio]')]; expect(items.map(i => i.textContent)).toEqual(['Mine', 'Unassigned', "Everyone's"])
+  await click(items[0]); expect(said()).toBe('me me')
+  await act(async () => here([SAM, KIM])); expect(said()).toBe('me me'); expect(queryClient.getQueryData(['prefs'])).toEqual({ whose_tasks: 'me', whose_alone_tasks: 'me' })
 })
 it('has you in a list of people that is there while you work alone, such as a field for a teammate', async () => {
   here([SAM])
@@ -59,12 +91,11 @@ describe('the Team page while you work alone', async () => {
   it('has you on it, with your number and your mailbox, and a way to add somebody', async () => {
     await page()
     expect(document.querySelectorAll('li')).toHaveLength(1)
-    expect(row().textContent).toBe('SRSam RiveraYouOwnersam@example.com · (415) 555-0100'); expect(button('Add teammate')).toBeTruthy()
-    expect(row().querySelector('a')!.getAttribute('href')).toBe('/settings/profile')
+    expect(row().textContent).toBe('SRSam RiveraYouOwnersam@example.com · (415) 555-0100'); expect(button('Add teammate')).toBeTruthy(); expect(row().querySelector('button')!.textContent).toBe('Sam Rivera')
   })
-  it('leads to My profile where there is one, and shows your picture', async () => {
+  it('shows your picture', async () => {
     await page({ online: true, photoId: 'p1' })
-    expect(row().querySelector('a')!.getAttribute('href')).toBe('/settings/profile'); expect(row().querySelector('img')!.getAttribute('src')).toBe('/api/files/p1/content')
+    expect(row().querySelector('img')!.getAttribute('src')).toBe('/api/files/p1/content')
   })
   it('calls you "You" as long as you have not said your name, and has no number that is not there', async () => {
     await page({ name: '', email: null }, { phone: { connected: false, number: null }, google: { connected: false, email: null } })

@@ -130,6 +130,7 @@ function copyOf(layer: HTMLElement, el: HTMLElement, at: Spot) {
   copy.style.color = el.closest('[data-slot=sidebar-inner]') ? 'var(--sidebar-foreground)' : 'var(--foreground)'
   // In the app it flies above the menu.
   Object.assign(copy.style, { position: 'fixed', zIndex: '20', left: `${at.x}px`, top: `${at.y}px`, width: `${at.width}px`, height: `${at.height}px`, margin: '0', transformOrigin: '0 0', visibility: 'visible', opacity: '1', transition: 'none', transform: 'none', scale: 'none' } satisfies Partial<CSSStyleDeclaration>)
+  if (el.scrollWidth <= el.clientWidth) copy.style.textOverflow = 'clip'
   copy.setAttribute('aria-hidden', 'true')
   layer.append(copy)
   return copy

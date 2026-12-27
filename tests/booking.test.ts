@@ -232,6 +232,19 @@ describe('keeping junk out', () => {
       expect((await s.visit('/b', { method: 'POST', body: {} })).status).toBe(404)
     } finally { saveBookingRules({ listPage: false }) }
   })
+  it('stands inside another website only at the address made for that', async () => {
+    const cal = make(), s = site(), token = (await s.book(cal.slug, ny('2027-01-05T10:00'))).booking.token
+    const framed = async (path: string) => /frame-ancestors ([^;]+)/.exec((await s.visit(path)).headers.get('content-security-policy')!)![1]
+    for (const path of [`/b/${cal.slug}`, `/m/${token}`, `/m/${token}?embed=light`, '/b/nothing', '/', '/?embed=light']) expect(await framed(path), path).toBe("'none'")
+    for (const path of [`/b/${cal.slug}?embed=light`, `/b/${cal.slug}?embed=x`, '/b/nothing?embed=dark']) expect(await framed(path), path).toBe('*')
+    expect((await s.data(`/b/${cal.slug}?embed=x`)).embed).toBe('light')
+    expect((await s.data(`/b/${cal.slug}`)).embed).toBeUndefined()
+    expect(await (await s.visit('/b/nothing?embed=light')).text()).toContain(':root{color-scheme:light}')
+    const res = await s.visit(`/b/${cal.slug}/embed.js`), code = await res.text()
+    expect([res.status, res.headers.get('content-type'), res.headers.get('cross-origin-resource-policy')]).toEqual([200, 'text/javascript; charset=utf-8', 'cross-origin'])
+    expect(code).toContain(`"https://acme.test/b/${cal.slug}?embed=light"`)
+    expect(await (await s.visit(`/b/${cal.slug}/embed.js?theme=auto`)).text()).toContain(`${cal.slug}?embed=auto`)
+  })
   it('never lets anything typed become part of the page', async () => {
     const evil = '</script><script>alert(1)</script><img src=x onerror=alert(1)>'
     setAccount({ businessName: evil })

@@ -10,6 +10,7 @@ import { endFollowing } from './services/assign.ts'
 import { forgetOld } from './services/audit.ts'
 import { releaseAppointments, tellAppointments } from './services/calendars.ts'
 import { releaseResults, tellResults } from './services/call-results.ts'
+import { watchFreeDay } from './services/connection-tests.ts'
 import { sweepFiles } from './services/files.ts'
 import { lookInDownloads } from './services/leads.ts'
 import { startMany } from './services/many.ts'
@@ -41,6 +42,7 @@ export function startWork() {
   every(15_000, 'reminders', () => remind(), { quiet: true })
   every(60_000, 'news for teammates', () => sendNotices(), { quiet: true })
   every(60_000, 'whoever left the team', finishLeaving)
+  if (process.env.CRM_HOST === 'cloudflare') every(60_000, 'free day at Cloudflare', watchFreeDay, { quiet: true })
   if (!process.env.CRM_HOST) every(3_000, 'downloads folder', lookInDownloads, { everywhere: true })
   void every(3_600_000, 'backup', backupIfDue, { everywhere: true })()
   // Another computer may have brought somebody back while this one was off.

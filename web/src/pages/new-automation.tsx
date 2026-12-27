@@ -24,11 +24,11 @@ import { useWorkflows } from '@/features/workflows/data'
 import { iconOf } from '@/features/workflows/icons'
 import { TriggerPicker, triggerFor } from '@/features/workflows/picker'
 import { useSearchParams } from '@/hooks/use-search-params'
-import { api, showError } from '@/lib/api'
+import { api, qs, showError } from '@/lib/api'
 import { useTeam } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-type Create = { name: string; description?: string; graph?: WorkflowGraph; settings?: SettingsPatch; list?: true }
+type Create = { name: string; description?: string; folder?: string; graph?: WorkflowGraph; settings?: SettingsPatch; list?: true }
 /** Where it goes on: `at` is what is open there, `notes` what AI has to say about it. */
 type Next = { at?: string; notes?: string }
 const NEW = 'New automation'
@@ -36,12 +36,12 @@ const oneEmail = (): Create => ({ name: NEW, list: true, graph: { triggers: [], 
 
 /** A new automation: describe it, a list of people, something happens, or a ready-made one. `?file=` and `?contacts=1` bring people along, the ids of the contacts come in the history state. */
 export default function NewAutomationPage() {
-  const navigate = useNavigate(), { state } = useLocation(), [params] = useSearchParams(), fileId = params.get('file') ?? undefined, contactIds: string[] | undefined = params.get('contacts') ? state?.contactIds : undefined, bring = !!fileId || !!contactIds?.length
+  const navigate = useNavigate(), { state } = useLocation(), [params] = useSearchParams(), fileId = params.get('file') ?? undefined, folder = params.get('folder') ?? undefined, contactIds: string[] | undefined = params.get('contacts') ? state?.contactIds : undefined, bring = !!fileId || !!contactIds?.length
   const [picking, setPicking] = useState(false), [more, setMore] = useState(false), [made, setMade] = useState<{ id: string; to: () => void } | null>(null), here = useRef(true), team = useTeam().length > 0
   useEffect(() => { here.current = true; return () => { here.current = false } }, [])
 
   const create = async (input: Create, { at, notes }: Next = {}) => {
-    const w = await api.post<Workflow>('/workflows', input), go = () => void navigate(`/workflows/${w.id}${at ? `?step=${at}` : ''}`, { state: notes ? { notes } : undefined })
+    const w = await api.post<Workflow>('/workflows', { ...input, folder }), go = () => void navigate(`/workflows/${w.id}${at ? `?step=${at}` : ''}`, { state: notes ? { notes } : undefined })
     // AI can take a while. Whoever moved on to something else stays there.
     if (!here.current) toast.success(`"${w.name}" is ready`, { duration: 15_000, action: { label: 'Open', onClick: go } })
     else if (bring) setMade({ id: w.id, to: go })
@@ -54,7 +54,7 @@ export default function NewAutomationPage() {
   const cards = (some: WorkflowTemplate[]) => <div className="cols-64 gap-3">{some.map(t => <Ready key={t.key} template={t} disabled={start.isPending} onClick={() => use(t)} />)}</div>
 
   return (
-    <Page title={NEW} back={{ to: '/workflows', label: 'Automations' }}>
+    <Page title={NEW} back={{ to: `/workflows${qs({ folder })}`, label: 'Automations' }}>
       <div className="space-y-8 pb-10">
         {bring && <Brought fileId={fileId} contactIds={contactIds} />}
         <Describe bring={bring} onDraft={({ name, graph, settings, list, notes }) => create({ name, graph, settings, ...(list && { list }) }, { notes: notes || `Read through it${list && !bring ? ', add people' : ''}, then turn it on.` })} />

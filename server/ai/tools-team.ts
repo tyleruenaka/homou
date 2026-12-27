@@ -10,7 +10,7 @@ import { getAppointment, listAppointments } from '../services/calendars.ts'
 import { getCompany } from '../services/companies.ts'
 import { findContact, listContacts } from '../services/contacts.ts'
 import { listConversations } from '../services/conversations.ts'
-import { acting, alone, isHere, lite, nameOf, team, type Person } from '../services/members.ts'
+import { acting, alone, firstPerson, isHere, lite, nameOf, team, type Person } from '../services/members.ts'
 import { EVENTS } from '../services/metric-sources.ts'
 import { getOpportunity, listOpportunities } from '../services/opportunities.ts'
 import { getTask, listTasks } from '../services/tasks.ts'
@@ -20,14 +20,10 @@ import { people } from './tools-setup.ts'
 import { dealLine, taskLine, visitLine } from './tools.ts'
 import { inline, when } from './voice.ts'
 
-/**
- * Who works here and who has what. Only Ask AI has these, and only with a team. Nothing in here touches who is in the team, what they may do, or how they sign in: that is
- * for a person, on the Team page.
- */
 const available = () => !alone()
 /** Claude knows the name and not the id. Either works, also a first name that only one of them has. */
 function person(value: string): Person {
-  if (/^me$/i.test(value.trim())) return acting()!
+  if (/^me$/i.test(value.trim())) return acting() ?? firstPerson()
   const all = team().filter(isHere), is = (name: string) => name.trim().toLowerCase() === value.trim().toLowerCase()
   const found = all.find(p => p.id === value) ?? all.find(p => is(p.name)), first = all.filter(p => is(p.name.split(' ')[0]))
   if (found) return found
@@ -72,13 +68,13 @@ function things({ what, ids, list, filters }: What): string[] {
   return all
 }
 own({
-  name: 'assign', label: 'Give to a teammate', group: 'Contacts', risk: 'write', available, description: 'Changes who has contacts, companies, opportunities, tasks or appointments. One teammate gets all of it, several take turns, nobody means unassigned. Contacts also by a saved list or filters.',
+  name: 'assign', label: 'Assign', group: 'Contacts', risk: 'write', description: 'Changes whom contacts, companies, opportunities, tasks or appointments are assigned to. One person gets all of it, several take turns, nobody means unassigned. Contacts also by a saved list or filters.',
   input: z.object({ what: z.enum(KINDS), ids: z.array(id).max(2000).optional(), list: who.list, filters: who.filters, to: z.array(z.string().min(1).max(200)).max(100).describe('Names or ids of teammates, or "me". Empty for nobody'), also: z.boolean().optional().describe('Of contacts: their open opportunities and tasks that had the same person too') }),
   careful: a => things(a).length > MANY,
-  title: a => { const all = things(a), what = all.length === 1 ? ONE[a.what](all[0]) : `${all.length.toLocaleString('en-US')} ${a.what}`, to = a.to.map(n => person(n).name); return to.length > 1 ? `Share ${what} out between ${new Intl.ListFormat('en').format(to)}` : to.length ? `Give ${what} to ${to[0]}` : `Take ${what} away from whoever has ${all.length === 1 ? 'it' : 'them'}` },
+  title: a => { const all = things(a), what = all.length === 1 ? ONE[a.what](all[0]) : `${all.length.toLocaleString('en-US')} ${a.what}`, to = a.to.map(n => person(n).name || 'you'); return to.length > 1 ? `Share ${what} out between ${new Intl.ListFormat('en').format(to)}` : to.length ? `Give ${what} to ${to[0]}` : `Take ${what} away from whoever has ${all.length === 1 ? 'it' : 'them'}` },
   run: a => {
     const to = [...new Set(a.to.map(n => person(n).id))], give: Give = !to.length ? { kind: 'nobody' } : to.length === 1 ? { kind: 'member', id: to[0] } : { kind: 'shared', people: to.map(id => ({ id, share: 1 })), skipAway: true }
-    const { given } = assign({ what: a.what, ids: things(a), to: give, also: a.also }), got = Object.entries(given).filter(([, n]) => n).map(([p, n]) => `${nameOf(p)} got ${n}`)
+    const { given } = assign({ what: a.what, ids: things(a), to: give, also: a.also }), got = Object.entries(given).filter(([, n]) => n).map(([p, n]) => `${nameOf(p) || 'You'} got ${n}`)
     return to.length ? `Done. ${got.join(', ') || 'Nothing changed'}` : 'Done. They belong to nobody now'
   },
 })

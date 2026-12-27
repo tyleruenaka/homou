@@ -1,8 +1,8 @@
 import { CALL, guestText, MEET, phoneQuestion, type BookingDoc, type BookingEvent, type KnownGuest, type LiveGoogle, type PublicAppointment, type PublicCalendar, type PublicHost } from '../shared/booking.ts'
 import { eventIdFor, eventIsBusy, eventTimes, notWorking, openSlots, openWith, whoseTurn, type Busy, type EventTimes } from '../shared/slots.ts'
 import type { ConsentTexts } from '../shared/widget.ts'
-import { bookingHtml, peopleToChoose, type BookedView, type PageData } from './booking-page.ts'
-import { escape, event, getDoc, page, readJson, same, tooMany, type Ctx, type Env as BaseEnv } from './store.ts'
+import { bookingHtml, embedScript, peopleToChoose, type BookedView, type PageData } from './booking-page.ts'
+import { escape, event, getDoc, page, readJson, same, tooMany, type Ctx, type Env as BaseEnv, type Theme } from './store.ts'
 import type { Links } from './widget-page.ts'
 
 type Env = BaseEnv & { /** LiveGoogle as JSON, once the owner allowed it. */ GOOGLE_CALENDAR?: string }
@@ -23,7 +23,8 @@ const ROWS = 'select b.*, h.host from bookings b left join booking_hosts h on h.
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } })
 const problem = (error: string, status = 400, more: object = {}) => json({ error, ...more }, status)
-const closed = () => page('This booking page is not open', '<p>Check the link, or ask the person who sent it for a new one.</p>', 404)
+const closed = (embed?: Theme) => page('This booking page is not open', embed ? '<p>Contact us to find a time.</p>' : '<p>Check the link, or ask the person who sent it for a new one.</p>', 404, embed)
+const themeOf = (given: string | null): Theme => (given === 'dark' || given === 'auto' ? given : 'light')
 
 // ---- Codes ----
 
@@ -402,7 +403,7 @@ function html(request: Request, data: PageData) {
   return new Response(request.method === 'HEAD' ? null : bookingHtml(data, nonce), { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin',
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-    'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors ${data.embed ? '*' : "'none'"}`,
   } })
 }
 
@@ -430,19 +431,22 @@ export async function booking(request: Request, env: Env, _ctx: Ctx): Promise<Re
   if (rest !== undefined || !key) return null
   if (request.method === 'POST' && more === undefined) return what === 'b' ? book(request, env, key.toLowerCase(), url.origin) : what === 'm' ? change(request, env, key, url.origin) : null
   if (!reading) return null
-  if (tooMany(request, 'look', 240)) return page('Too many visits', '<p>Wait a minute and try again.</p>', 429)
+  const embed = what === 'b' && url.searchParams.has('embed') ? themeOf(url.searchParams.get('embed')) : undefined
+  if (tooMany(request, 'look', 240)) return page('Too many visits', '<p>Wait a minute and try again.</p>', 429, embed)
   const range = (): [number, number] | null => {
     const from = Number(url.searchParams.get('from')), to = Number(url.searchParams.get('to'))
     return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 0 && to > from && to < 8e15 ? [Math.max(from, Date.now()), to] : null
   }
 
   if (what === 'b' && /^[\w-]{1,80}$/.test(key)) {
-    const slug = key.toLowerCase(), s = await load(env), cal = s?.doc.calendars.find(c => c.slug === slug && c.on)
-    if (!s || !cal) return more === 'times' ? problem('This booking page is not open any more.', 404) : more === undefined ? closed() : null
+    const slug = key.toLowerCase()
+    if (more === 'embed.js') return new Response(embedScript(`${url.origin}/b/${slug}`, themeOf(url.searchParams.get('theme'))), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300, stale-while-revalidate=3600', 'cross-origin-resource-policy': 'cross-origin', 'x-content-type-options': 'nosniff' } })
+    const s = await load(env), cal = s?.doc.calendars.find(c => c.slug === slug && c.on)
+    if (!s || !cal) return more === 'times' ? problem('This booking page is not open any more.', 404) : more === undefined ? closed(embed) : null
     if (more === 'times') { const r = range(); return r ? json({ ...await times(env, s, cal.team?.guestPicks ? onlyWith(cal, url.searchParams.get('with') ?? undefined) : cal, ...r), ticket: await newTicket(env, slug) }) : problem('Which days?') }
     if (more !== undefined) return null
     const part = url.searchParams.get('c'), guest = await guestIn(s.doc, part), now = Date.now()
-    return html(request, { ...pageData(s.doc, cal), mode: 'book', api: `/b/${slug}`, times: await times(env, s, cal, now, now + LOOK), ticket: await newTicket(env, slug), consent: await consentOn(env, s.doc, cal, url.origin), ...(guest && { guest: { name: guest.name, email: guest.email }, c: part! }) })
+    return html(request, { ...pageData(s.doc, cal), mode: 'book', api: `/b/${slug}`, times: await times(env, s, cal, now, now + LOOK), ticket: await newTicket(env, slug), embed, consent: await consentOn(env, s.doc, cal, url.origin), ...(guest && { guest: { name: guest.name, email: guest.email }, c: part! }) })
   }
 
   if (what === 'm' && /^[\w-]{20,40}$/.test(key)) {

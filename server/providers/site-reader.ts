@@ -1,6 +1,7 @@
 /** What a page of the owner's own website shows of itself. Runs in the thread of page-reader.ts, because a page can be huge or hostile. */
 export type SiteFacts = {
   title: string
+  description: string
   /** All words on it, also those in menus and at the bottom. */
   text: string
   /** Addresses of scripts and frames. */
@@ -38,6 +39,7 @@ export async function readSite(data: Uint8Array, type: string, address: string):
     const ticks = [...document.querySelectorAll('input[type=checkbox]')].slice(0, 100).map(box => ({ text: (label(box) || words(box.parentElement)).slice(0, 1_500), checked: box.hasAttribute('checked'), required: box.hasAttribute('required') || box.getAttribute('aria-required') === 'true' }))
     for (const el of document.querySelectorAll('script,style,noscript,template')) el.remove()
     const text = words(document.body).slice(0, 300_000)
-    return { title: document.title.slice(0, 300), text, loads, frames, tagManagers: [...new Set(html.match(/\bGTM-[A-Z0-9]{4,12}\b/g) ?? [])], links, phoneBoxes, ticks, drawnByScript: text.length < 200 && /<script/i.test(html) }
+    const description = [...document.querySelectorAll('meta')].find(m => /^(og:)?description$/i.test(m.getAttribute('name') ?? m.getAttribute('property') ?? ''))?.getAttribute('content')?.trim() ?? ''
+    return { title: document.title.slice(0, 300), description: description.slice(0, 500), text, loads, frames, tagManagers: [...new Set(html.match(/\bGTM-[A-Z0-9]{4,12}\b/g) ?? [])], links, phoneBoxes, ticks, drawnByScript: text.length < 200 && /<script/i.test(html) }
   } finally { window.close() }
 }

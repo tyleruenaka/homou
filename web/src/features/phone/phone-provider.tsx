@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { CallResult, Resulted } from '@shared/calls'
 import type { Call } from '@shared/types'
 import type { HandoverView } from '@shared/views'
+import { showAlert, somebodyLooks } from '@/features/command/alerts'
 import { api, qs, showError, type ApiError } from '@/lib/api'
 import { phoneText } from '@/lib/format'
 import { queryClient, useConnections, useMe } from '@/lib/queries'
@@ -246,9 +247,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       if (current.current?.id !== next.id || current.current.phase !== 'incoming') return
       // Alone, the line rings by itself.
       if (me && !me.alone) tone.start()
-      if (document.hasFocus() || !('Notification' in window) || Notification.permission !== 'granted') return
-      alert.current = new Notification(`${who?.name ?? phoneName(next.phone)} ${kind === 'ask' ? 'waits, and a teammate asks you' : kind === 'give' ? 'is handed over to you' : kind ? 'is back' : 'is calling'}`, { tag: 'crm-call', requireInteraction: true })
-      alert.current.onclick = () => { window.focus(); alert.current?.close() }
+      if (await somebodyLooks() || current.current?.id !== next.id || current.current.phase !== 'incoming') return
+      alert.current = showAlert(`${who?.name ?? phoneName(next.phone)} ${kind === 'ask' ? 'waits, and a teammate asks you' : kind === 'give' ? 'is handed over to you' : kind ? 'is back' : 'is calling'}`, { tag: 'crm-call', requireInteraction: true })
     })
   })
 

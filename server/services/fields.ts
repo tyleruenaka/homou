@@ -4,7 +4,6 @@ import { contactFields, companyFields, opportunityFields, type FieldSources } fr
 import { agents, companies, contacts, customFields, customValues, db, opportunities, smartLists, templates, workflows, withDeleted } from '../db/index.ts'
 import { asSeen, changed } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
-import { alone } from './members.ts'
 import { inOrder } from './search.ts'
 
 export const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60)
@@ -23,7 +22,6 @@ const BUILT_IN = { contact: contactFields(NONE), company: companyFields(NONE), o
 export function createField(input: Pick<CustomField, 'object' | 'name'> & Partial<CustomField>) {
   const named = input.key || keyFor(input.name), key = TAKEN.includes(named) ? `${named}_field` : named
   if (!key) throw new AppError('Field needs a name')
-  if (input.type === 'member' && alone()) throw new AppError('A field for a teammate needs a team first')
   // By what it is called on screen too: "Birthday" is kept under another name, and nobody needs two of them.
   if (BUILT_IN[input.object].some(f => f.path === `${input.object}.${key}` || (!input.key && f.label.toLowerCase() === input.name.trim().toLowerCase()))) throw new AppError(`"${input.name}" is already a built-in field`)
   const existing = listFields(input.object)
@@ -33,7 +31,7 @@ export function createField(input: Pick<CustomField, 'object' | 'name'> & Partia
   return row
 }
 /** The key never changes, so tags already used in templates keep working after a rename. */
-export function updateField(id: string, input: Partial<Pick<CustomField, 'name' | 'type' | 'options' | 'position'>> & { renames?: Record<string, string> }) {
+export function updateField(id: string, input: Partial<Pick<CustomField, 'name' | 'type' | 'options' | 'position' | 'folder'>> & { renames?: Record<string, string> }) {
   const { renames, ...patch } = input
   const row = Object.keys(patch).length ? db.update(customFields).set(patch).where(eq(customFields.id, id)).returning().get() : db.select().from(customFields).where(eq(customFields.id, id)).get()
   if (!row) throw notFound('Field')
@@ -62,8 +60,8 @@ function renameOptions({ object, key, type }: CustomField, renames: Record<strin
   }))
   changed({ contact: 'contacts', company: 'companies', opportunity: 'opportunities' }[object], 'lists', 'workflows', 'agents')
 }
-export function orderFields(ids: string[]) {
-  db.transaction(tx => ids.forEach((id, position) => tx.update(customFields).set({ position }).where(eq(customFields.id, id)).run()))
+export function orderFields(ids: string[], folders: Record<string, string | null | undefined> = {}) {
+  db.transaction(tx => ids.forEach((id, position) => tx.update(customFields).set({ position, folder: folders[id] }).where(eq(customFields.id, id)).run()))
   changed('fields')
 }
 /** Names of the lists, workflows, agents and templates that use a field, a value, or a pipeline or stage by its id, so deleting one of theirs is never a surprise. Behind a change, ask it in `asSeen`: a list or a template can be somebody's own. */

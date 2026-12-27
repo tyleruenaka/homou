@@ -47,7 +47,7 @@ const withKey = (company: Other, key: string, address?: string | null): Access =
 })
 /** Signing in with a plan instead of a key puts its own way in here, because that one runs out every hour. */
 export const plans: Partial<Record<Other, { access: () => Promise<Access>; end: () => void }>> = {}
-const accessOf = (company: Other) => {
+export const accessOf = (company: Other) => {
   const s = saved().companies[company]
   return async (): Promise<Access> => (s?.mode === 'signin' ? plans[company]!.access() : withKey(company, getSetting<string>(keyName(company)) ?? '', s?.address))
 }
@@ -67,6 +67,7 @@ export const isConnected = (company: CompanyKey) => !!modeOf(company)
 const worksFor = (company: CompanyKey, who: string) => isConnected(company) && (who === FIRST_ID || modeOf(company) !== 'signin')
 /** Any of them. The CRM works with one alone, whichever it is. `who`: for whom, by id. */
 export const anyConnected = (who = asking()) => COMPANIES.some(c => worksFor(c, who))
+export const dictationCompany = (who = asking()) => (['openai', 'groq'] as const).find(c => modeOf(c) === 'key' && worksFor(c, who)) ?? null
 /** Why there is no AI for this person. Null: there is, or they can connect one themselves. `you`: they read it themselves. */
 export function whyOff(who = asking(), you = currentActor().actor === 'me' && who === (currentActor().by ?? FIRST_ID)): string | null {
   if (anyConnected(who)) return null
@@ -284,7 +285,7 @@ export function modelsView(claude: Pick<CompanyState, 'keyHint' | 'signin' | 'lo
       }
     }),
     models: COMPANIES.filter(c => worksFor(c, who)).flatMap(modelsAt).sort((a, b) => Number(b.top) - Number(a.top)),
-    uses: Object.fromEntries(TIERS.map(t => [t, idOf(t, who)])) as ModelsView['uses'], chosen: { smart: chosen('smart', who), fast: chosen('fast', who) },
+    uses: Object.fromEntries(TIERS.map(t => [t, idOf(t, who)])) as ModelsView['uses'], chosen: { smart: chosen('smart', who), fast: chosen('fast', who) }, listens: dictationCompany(who),
   }
 }
 /** The ones with a page of their own to sign in on. signin.ts adds itself. */

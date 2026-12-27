@@ -165,7 +165,7 @@ export function takeApart<J extends Job>(job: J): Promise<Answer<J>> {
     clearTimeout(resting)
     const mine = reader ??= open()
     const done = (finish: () => void) => { clearTimeout(late); mine.off('message', hear).off('error', fail).off('exit', fail); resting = setTimeout(close, REST); resting.unref(); finish() }
-    const hear = (m: { answer?: unknown; error?: string; code?: string }) => done(() => (m.error ? reject(new AppError(m.error, { code: m.code })) : resolve(m.answer as Answer<J>)))
+    const hear = (m: { answer?: unknown; error?: string; code?: string }) => ('answer' in m || m.error) && done(() => (m.error ? reject(new AppError(m.error, { code: m.code })) : resolve(m.answer as Answer<J>)))
     const fail = () => done(() => { close(); reject(new AppError('This page is too big or too tangled to read', { code: 'unreadable' })) })
     const late = setTimeout(fail, TAKES_TOO_LONG)
     mine.on('message', hear).on('error', fail).on('exit', fail)

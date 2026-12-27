@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ExternalLink, TriangleAlert } from 'lucide-react'
+import { ExternalLink, TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -110,15 +110,9 @@ function Account({ status }: { status: PhoneStatus }) {
 export function Browser() {
   const [mic, setMic] = useState<string>('prompt')
   const [problem, setProblem] = useState<string | null>(null)
-  const [alerts, setAlerts] = useState(() => ('Notification' in window ? Notification.permission : 'denied'))
   useEffect(() => { navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(p => { setMic(p.state); p.onchange = () => setMic(p.state) }, () => {}) }, [])
   const test = () => checkMicrophone().then(() => { setProblem(null); setMic('granted'); toast.success('Your microphone works') }, (err: Error) => setProblem(err.message))
   return (
-    <>
-      <Row title="Microphone" note={problem ?? (mic === 'granted' ? 'Allowed in this browser.' : mic === 'denied' ? 'Blocked. Click the icon to the left of the web address and allow it.' : 'Your browser asks for this on your first call.')}><Button variant="outline" size="sm" onClick={test}>{mic === 'granted' ? 'Test' : 'Allow'}</Button></Row>
-      <Row title="Alerts" note={alerts === 'granted' ? 'Your computer tells you about calls, messages and reminders while you are in another window.' : alerts === 'denied' ? 'Blocked. Click the icon to the left of the web address and allow notifications.' : 'Your computer can tell you about calls, messages and reminders while you are in another window.'}>
-        {alerts === 'granted' ? <Check className="size-4 text-success" aria-label="On" /> : alerts === 'default' && <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setAlerts)}>Turn on</Button>}
-      </Row>
-    </>
+    <Row title="Microphone" note={problem ?? (mic === 'granted' ? 'Allowed in this browser.' : mic === 'denied' ? 'Blocked. Click the icon to the left of the web address and allow it.' : 'Your browser asks for this on your first call.')}><Button variant="outline" size="sm" onClick={test}>{mic === 'granted' ? 'Test' : 'Allow'}</Button></Row>
   )
 }

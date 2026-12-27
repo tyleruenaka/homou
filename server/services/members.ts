@@ -81,6 +81,12 @@ export function inHours(p: Person, now = Date.now()): boolean {
   const clock = format(local(p, now), 'HH:mm')
   return hoursOn(p, now)?.some(h => clock >= h.start && clock < h.end) ?? true
 }
+export function hoursLine(p: Person, now = Date.now()): string | null {
+  if (!p.hours || dayOffOn(p.daysOff, format(local(p, now), 'yyyy-MM-dd'))) return null
+  const spans: Record<string, string> = {}
+  for (const [day, open] of Object.entries(p.hours)) for (const { start, end } of open) spans[`${start}-${end}`] = `${spans[`${start}-${end}`] ?? ''}${day[0].toUpperCase()}${day.slice(1)}`
+  return [p.timezone ?? getAccount().timezone, ...Object.entries(spans).map(([at, days]) => at + days)].join(' ')
+}
 export const lite = (p: Person): MemberLite => ({ id: p.id, name: p.name, color: p.color, photoId: p.photoId, status: p.status, away: isAway(p), awayUntil: (p.awayUntil ?? 0) > Date.now() ? p.awayUntil : null })
 
 // ---- Whom something is for ----

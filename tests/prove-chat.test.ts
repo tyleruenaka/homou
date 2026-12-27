@@ -121,7 +121,7 @@ describe('what is on screen', () => {
   it('goes by the same filters as the screen itself', () => {
     const answered = listConversations({ view: 'open', channel: 'campaign' })
     expect(answered.length).toBeGreaterThan(0)
-    expect(lookAt('/conversations?channel=campaign').text).toContain(`only people who answered an email campaign: ${answered.length}.`)
+    expect(lookAt('/conversations?channel=campaign').text).toContain(`only people who replied to an email campaign: ${answered.length}.`)
     const all = queryCompanies(), cold = queryCompanies({ cold: true })
     expect(cold.total).toBeGreaterThan(0)
     expect(lookAt('/companies').text).toContain(`Companies: ${all.total}`); expect(lookAt('/companies?list=cold').text).toContain(`: ${cold.total}`)
@@ -129,7 +129,7 @@ describe('what is on screen', () => {
   it('sees who is in an automation, and only the ones that are shown', () => {
     const w = listSummaries().find(x => x.campaign && x.answered)!, { total } = listPeople(w.id, { show: 'replied' }), { text } = lookAt(`/workflows/${w.id}?tab=people&show=replied`)
     expect(total).toBeGreaterThan(0)
-    expect(text).toContain(`marked "replied": ${total}`); expect(text.match(/: Answered/g)).toHaveLength(Math.min(25, total))
+    expect(text).toContain(`marked "replied": ${total}`); expect(text.match(/: Replied/g)).toHaveLength(Math.min(25, total))
     expect(lookAt(`/workflows/${w.id}?tab=people&q=nobody-has-this-name`).text).toContain('searching for "nobody-has-this-name": 0.')
     expect(lookAt(`/workflows/${w.id}`).text).not.toContain('People in it')
   })

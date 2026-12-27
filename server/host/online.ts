@@ -7,6 +7,7 @@ import { bringUpToDate, DATA, versionOf } from '../db/update.ts'
 import { duty } from '../lib/duty.ts'
 import { DB_FILE, ROOT } from '../lib/paths.ts'
 import { aboutOf, differs, emptyOut, markOf, readPart, setKeys, sumOf, writePart, type About, type Cursor } from './pack.ts'
+import { page } from './page.ts'
 import { wake } from './work.ts'
 
 /**
@@ -62,8 +63,7 @@ const CLOSED: Record<string, [title: string, text: string]> = {
 function closed(request: Request, why: keyof typeof CLOSED): Response {
   const [title, text] = CLOSED[why], headers = { 'cache-control': 'no-store', 'retry-after': '10', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' }
   if (new URL(request.url).pathname.startsWith('/api/')) return Response.json({ error: `${title}. ${text}`, code: 'away' }, { status: 503, headers })
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">${why === 'moving' ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title><style>body{font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0 24px;text-align:center}h1{font-size:18px;margin:0 0 6px}p{margin:0;opacity:.65}</style><main><h1>${title}</h1><p>${text}</p></main></html>`,
-    { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } })
+  return page(title, text, { again: why === 'moving' ? 10 : undefined, headers })
 }
 
 type Crm = { fetch: (request: Request, env: object) => Response | Promise<Response>; standStill: () => Promise<void>; wayIn: (address: string) => string; /** Tells everything that shows an address. */ moveTo: (address: string) => void; page: () => string | null; /** Open pages load anew. */ tell: () => void; end: () => void }

@@ -20,11 +20,11 @@ import { cn } from '@/lib/utils'
 import { CallResults } from './call-results'
 import { Browser, NEW_KEY, Notice, Row, useChange, usePhoneStatus } from './phone'
 import { GetNumber } from './phone-get'
-import { Greeting, NumberRow, numbersFor, NumberSheet, PickNumbers, useOpenNumber } from './phone-number'
+import { Greeting, NumberRow, NumberSheet, numbersToGive, PickNumbers, useOpenNumber } from './phone-number'
 import { TextingRegistration } from './phone-texting'
 import { useRegistration } from './registration/use-registration'
 import { VoiceGreeting } from './voice-greeting'
-import { AskWhoRings } from './who-rings'
+import { AskWhoRings, SECOND_CALL } from './who-rings'
 
 type Options = Partial<Pick<PhoneStatus, 'voicemailGreeting' | 'ringSeconds'>>
 
@@ -90,7 +90,7 @@ export function MyNumbers() {
   const lines = status.lines.filter(l => l.memberId === me.id), main = lines.find(l => l.number === me.number) ?? lines[0]
   return (
     <div className="divide-y">
-      {me.role !== 'member' && numbersFor(me.id, status).length > 0 ? <Row title="Assigned to you" note={lines.length ? undefined : 'Your calls and texts go out from a number that is everybody\'s until you pick one.'}><PickNumbers id={me.id} status={status} className="w-56 max-w-full" /></Row>
+      {me.role !== 'member' && numbersToGive(status).length > 0 ? <Row title="Assigned to you" note={lines.length ? undefined : 'Your calls and texts go out from a number that is everybody\'s until you pick one.'}><PickNumbers id={me.id} status={status} className="w-56 max-w-full" /></Row>
         : !lines.length && <Row title="No number of your own" note={me.role === 'member' ? 'Your calls and texts go out from a number that is everybody\'s. An admin can give you one of your own.' : <>Your calls and texts go out from a number that is everybody's. Give yourself one under <Link to="/settings/phone" className="font-medium text-foreground underline underline-offset-4">Phone numbers</Link>.</>} />}
       {lines.length > 1 && (
         <Row title="Main number" note="Your calls and texts go out from this one.">
@@ -105,8 +105,6 @@ export function MyNumbers() {
     </div>
   )
 }
-/** Said before it is switched on, because it costs money each time. */
-export const SECOND_CALL = 'Twilio charges for this second call too, usually 1 to 2 cents a minute.'
 /** Calls also ring the phone in one's pocket. An owner pays, so an owner switches it on, and whose phone it is can always switch it off. */
 function OwnPhone({ me }: { me: Pick<Me, 'id' | 'role' | 'phone' | 'ringPhone'> }) {
   const change = useMutation({ mutationFn: (on: boolean) => (on ? api.patch(`/team/${me.id}`, { ringPhone: true }) : api.del('/me/own-phone')), onError: showError }), may = me.role === 'owner'
@@ -121,13 +119,13 @@ function ForAll({ status, save }: { status: PhoneStatus; save: UseMutationResult
   const id = useId(), { me } = usePeople(), self = useMe(), alone = self?.alone && self
   return (
     <>
-      <Row title="Ring for" note={me ? 'Calls ring for whoever has the CRM open. After this long they go on to the next ones, or to voicemail.' : 'Calls ring here while the CRM is open. After this long they go to voicemail.'}>
+      <Row title="Ring for" note={me ? 'Calls ring for whoever has the CRM open. After this long they go on to the next ones, or to voicemail.' : 'Calls ring here while the CRM is open. After this long they go to the other phone, if there is one, or to voicemail.'}>
         <Select value={String(status.ringSeconds)} onValueChange={v => save.mutate({ ringSeconds: Number(v) })}>
           <SelectTrigger size="sm" aria-label="Ring for"><SelectValue /></SelectTrigger>
           <SelectContent>{[...new Set([10, 15, 20, 30, 45, status.ringSeconds])].sort((a, b) => a - b).map(n => <SelectItem key={n} value={String(n)}>{n} seconds</SelectItem>)}</SelectContent>
         </Select>
       </Row>
-      {alone && <OwnPhone me={alone} />}
+      {alone && alone.ringPhone && <OwnPhone me={alone} />}
       {/* With one number it stands with that number. */}
       {(status.lines.length > 1 || status.spoken.all) && <div className="space-y-3 py-4">
         <label htmlFor={id} className="mb-2 block font-medium">Voicemail greeting</label>

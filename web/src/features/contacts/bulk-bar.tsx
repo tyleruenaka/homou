@@ -6,12 +6,13 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TagPicker } from '@/components/app/tags'
 import { AssignPicker, useMay, type Things } from '@/features/records/assign'
+import { EditManyButton } from '@/features/records/edit-many'
 import { ConsentForList } from '@/features/settings/registration/consent-list'
 import { StartFromContacts } from '@/features/phone/start-calling'
 import { AddPeopleDialog } from '@/features/workflows/add-people'
 import { api, showError } from '@/lib/api'
 import { plural } from '@/lib/format'
-import { queryClient, useMe, useTags } from '@/lib/queries'
+import { queryClient, useTags } from '@/lib/queries'
 import { deleteContacts, moveToLeads } from './data'
 import { MessageManyDialog } from './message-many'
 import { exportContacts } from './export'
@@ -22,7 +23,7 @@ export function SelectionBar({ label, count, total, onSelectAll, onClear, childr
     <>
       {/* Toasts sit above the bar instead of on top of its buttons. */}
       <style>{'[data-sonner-toaster] { --offset-bottom: 5rem !important; --mobile-offset-bottom: 5rem !important }'}</style>
-      <div role="toolbar" aria-label={label} className="absolute inset-x-3 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-xl border bg-popover p-1.5 shadow-lg [scrollbar-width:none] [&>*]:shrink-0">
+      <div role="toolbar" aria-label={label} className="absolute inset-x-3 bottom-14 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-xl border bg-popover p-1.5 shadow-lg [scrollbar-width:none] [&>*]:shrink-0">
         <Button variant="ghost" size="icon-sm" aria-label="Clear selection" title="Clear selection" onClick={onClear}><X /></Button>
         <span className="pr-2 font-medium tabular-nums">{count.toLocaleString()} selected</span>
         {count < total && <Button variant="ghost" size="sm" className="text-brand" onClick={onSelectAll}>Select all {total.toLocaleString()}</Button>}
@@ -32,11 +33,10 @@ export function SelectionBar({ label, count, total, onSelectAll, onClear, childr
     </>
   )
 }
-/** The first button in such a bar, only with a team. The key A opens it too. */
 export function AssignButton({ things, onDone }: { things: Things; onDone?: () => void }) {
-  const me = useMe(), may = useMay()
-  return !me || me.alone || !may('give') ? null : <AssignPicker things={things} name="ticked" side="top" onDone={onDone}><Button variant="ghost" size="sm"><UserRound />Assign</Button></AssignPicker>
+  return !useMay()('give') ? null : <AssignPicker things={things} name="ticked" side="top" onDone={onDone}><Button variant="ghost" size="sm"><UserRound />Assign</Button></AssignPicker>
 }
+const SHORT = '@max-[82rem]/list:sr-only'
 /** What you can do to everyone who is ticked. */
 export function BulkBar({ ids, total, cold, onSelectAll, onClear }: { ids: string[]; total: number; /** Some of them are cold leads. */ cold: boolean; onSelectAll: () => void; onClear: () => void }) {
   const { data: tags = [] } = useTags(), may = useMay()
@@ -58,22 +58,25 @@ export function BulkBar({ ids, total, cold, onSelectAll, onClear }: { ids: strin
   return (
     <>
       <SelectionBar label="Actions for the selected people" count={ids.length} total={total} onSelectAll={onSelectAll} onClear={onClear}>
-        <AssignButton things={{ what: 'contacts', ids }} onDone={onClear} />
-        {cold && <Button variant="ghost" size="sm" onClick={() => void moveToLeads(ids).then(onClear)}><UserRoundCheck />Move to leads</Button>}
-        <TagPicker value={[]} onChange={([id]) => void setTag(id, true)}><Button variant="ghost" size="sm"><Tag />Add tag</Button></TagPicker>
-        <Popover>
-          <PopoverTrigger asChild><Button variant="ghost" size="sm">Remove tag</Button></PopoverTrigger>
-          <PopoverContent className="w-60 p-0">
-            <Command><CommandInput placeholder="Find a tag" /><CommandList><CommandEmpty>No tags</CommandEmpty><CommandGroup>{tags.filter(t => t.contactCount).map(t => <CommandItem key={t.id} value={t.name} onSelect={() => void setTag(t.id, false)}><span className="size-2 rounded-full" style={{ background: t.color }} /><span className="truncate">{t.name}</span></CommandItem>)}</CommandGroup></CommandList></Command>
-          </PopoverContent>
-        </Popover>
-        {may('bulk') && <><Button variant="ghost" size="sm" onClick={() => setJoining(true)}><Zap />Add to automation</Button>
-        <Button variant="ghost" size="sm" onClick={() => setMessage({ channel: 'sms', open: true })}><MessageSquare />Text</Button>
-        <Button variant="ghost" size="sm" onClick={() => setMessage({ channel: 'email', open: true })}><Mail />Email</Button></>}
-        {may('calls') && <Button variant="ghost" size="sm" title="One after another" onClick={() => setCalling(true)}><Phone />Call</Button>}
-        <Button variant="ghost" size="icon-sm" aria-label="They agreed to texts" title="They agreed to texts" onClick={() => setAgreed(true)}><ShieldCheck /></Button>
-        {may('export') && <Button variant="ghost" size="icon-sm" aria-label="Export" title="Export" onClick={() => void exportContacts(ids)}><Download /></Button>}
-        {may('delete') && <Button variant="ghost" size="icon-sm" aria-label="Delete" title="Delete" className="text-destructive hover:text-destructive" onClick={() => void deleteContacts({ ids }).then(ok => { if (ok) onClear() })}><Trash2 /></Button>}
+        <div className="contents @max-[82rem]/list:[&>button:not([title])>svg]:hidden">
+          <AssignButton things={{ what: 'contacts', ids }} onDone={onClear} />
+          <EditManyButton what="contacts" ids={ids} />
+          {cold && <Button variant="ghost" size="sm" onClick={() => void moveToLeads(ids).then(onClear)}><UserRoundCheck />Move to leads</Button>}
+          <TagPicker value={[]} onChange={([id]) => void setTag(id, true)}><Button variant="ghost" size="sm"><Tag />Add tag</Button></TagPicker>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="ghost" size="sm">Remove tag</Button></PopoverTrigger>
+            <PopoverContent className="w-60 p-0">
+              <Command><CommandInput placeholder="Find a tag" /><CommandList><CommandEmpty>No tags</CommandEmpty><CommandGroup>{tags.filter(t => t.contactCount).map(t => <CommandItem key={t.id} value={t.name} onSelect={() => void setTag(t.id, false)}><span className="size-2 rounded-full" style={{ background: t.color }} /><span className="truncate">{t.name}</span></CommandItem>)}</CommandGroup></CommandList></Command>
+            </PopoverContent>
+          </Popover>
+          {may('bulk') && <><Button variant="ghost" size="sm" onClick={() => setJoining(true)}><Zap />Add to automation</Button>
+          <Button variant="ghost" size="sm" title="Text" onClick={() => setMessage({ channel: 'sms', open: true })}><MessageSquare /><span className={SHORT}>Text</span></Button>
+          <Button variant="ghost" size="sm" title="Email" onClick={() => setMessage({ channel: 'email', open: true })}><Mail /><span className={SHORT}>Email</span></Button></>}
+          {may('calls') && <Button variant="ghost" size="sm" title="Call, one after another" onClick={() => setCalling(true)}><Phone /><span className={SHORT}>Call</span></Button>}
+          <Button variant="ghost" size="icon-sm" aria-label="They agreed to texts" title="They agreed to texts" onClick={() => setAgreed(true)}><ShieldCheck /></Button>
+          {may('export') && <Button variant="ghost" size="icon-sm" aria-label="Export" title="Export" onClick={() => void exportContacts(ids)}><Download /></Button>}
+          {may('delete') && <Button variant="ghost" size="icon-sm" aria-label="Delete" title="Delete" className="text-destructive hover:text-destructive" onClick={() => void deleteContacts({ ids }).then(ok => { if (ok) onClear() })}><Trash2 /></Button>}
+        </div>
       </SelectionBar>
       <AddPeopleDialog contactIds={ids} open={joining} onOpenChange={setJoining} />
       <StartFromContacts ids={ids} open={calling} onOpenChange={setCalling} />

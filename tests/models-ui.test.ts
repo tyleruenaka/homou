@@ -25,7 +25,7 @@ const CREDITS: AiProblem = { code: 'credits', message: 'Your Anthropic account i
 function world(on: CompanyKey[], more: { problems?: Partial<Record<CompanyKey, AiProblem>>; listedAt?: number | null } = {}): ModelsView {
   const models = MODELS.filter(m => on.includes(m.company)), of = (tier: string) => models.find(m => m.company === on[0] && m.tier === tier)?.id ?? null
   const companies = COMPANIES.map((key): CompanyState => ({ key, connected: on.includes(key), mode: on.includes(key) ? 'key' : null, keyHint: null, signin: null, address: null, problem: more.problems?.[key] ?? null, spentThisMonthUsd: 0, listedAt: more.listedAt === undefined ? 1 : more.listedAt }))
-  const view = { companies, models, uses: { smart: of('smart'), fast: of('fast'), best: of('best') }, chosen: { smart: null, fast: null } }
+  const view = { companies, models, uses: { smart: of('smart'), fast: of('fast'), best: of('best') }, chosen: { smart: null, fast: null }, listens: null }
   queryClient.setQueryData(MODELS_KEY, view)
   return view
 }

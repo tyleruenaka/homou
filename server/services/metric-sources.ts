@@ -5,7 +5,7 @@ import { companyFields, contactFields, opportunityFields, type FieldDef, type Fi
 import type { Format, Measure, QueryField, Tone } from '../../shared/metrics.ts'
 import type { ConditionGroup, CustomField } from '../../shared/types.ts'
 import { FIRST_ID } from '../../shared/team.ts'
-import { STEPS, TEAM_STEPS, TEAM_TRIGGERS, TRIGGERS, wordingLetter, wordingsOf } from '../../shared/workflows.ts'
+import { STEPS, teamSteps, teamTriggers, TRIGGERS, wordingLetter, wordingsOf } from '../../shared/workflows.ts'
 import { TOOLS } from '../ai/registry.ts'
 import { agents, calendars, db, sqlite, workflows } from '../db/index.ts'
 import { PERSON_STATUS } from '../workflows/status.ts'
@@ -85,7 +85,8 @@ const only = (...conditions: [field: string, op: 'is' | 'is_true' | 'is_false' |
 
 function customCols({ customFields: all, team }: FieldSources, object: CustomField['object'], alias: string, join: string[]): Col[] {
   // A key with a quote in it cannot be named inside a JSON path.
-  return all.filter(f => f.object === object && !f.key.includes('"')).map(f => {
+  return all.filter(f => f.object === object && !f.key.includes('"')).map(f => ({ ...sqlOf(f), ...(f.folder ? { folder: f.folder } : {}) }))
+  function sqlOf(f: CustomField): Col {
     const at = quote(`$."${f.key}"`), json = `json_extract(${alias}.custom, ${at})`, options = f.options.length ? { options: f.options.map(o => ({ value: o, label: o })) } : {}, path = `${object}.${f.key}`
     if (f.type === 'multiselect') return col(path, f.name, f.type, `j_${object}.value`, { ...options, join, loose: true, many: { table: `json_each(case json_type(${alias}.custom, ${at}) when 'array' then ${json} else json_array(${json}) end) j_${object}`, on: 'true' } })
     if (f.type === 'number' || f.type === 'money') { const n = `cast(nullif(${json}, '') as real)`; return col(path, f.name, f.type, n, { join, ...(f.type === 'money' ? { cents: `round(${n} * 100)` } : {}) }) }
@@ -93,7 +94,7 @@ function customCols({ customFields: all, team }: FieldSources, object: CustomFie
     if (f.type === 'date') return col(path, f.name, 'date', `nullif(${json}, '')`, { join, day: true })
     if (f.type === 'member') return col(path, f.name, 'member', `nullif(${json}, '')`, { options: peopleIn(team), join, blank: 'Nobody' })
     return col(path, f.name, f.type, `cast(${json} as text)`, { ...options, join, loose: true })
-  })
+  }
 }
 /** Everybody who can be chosen, the way every other filter offers them. "me" is whoever looks. */
 const peopleIn = (team: FieldSources['team']): Options => (team?.length ? [{ value: ME, label: 'Me' }, ...team.map(p => ({ value: p.id, label: p.status === 'left' ? `${p.name} (left)` : p.name }))] : [])
@@ -221,7 +222,7 @@ const by = (column: string) => `iif(${column} = 'campaign', 'workflow', ${column
 const MADE_BY = { me: 'You', workflow: 'Automations', agent: 'AI agents' }
 const CHANNEL = list({ sms: 'Text', email: 'Email' })
 const DIRECTION = list({ in: 'Received', out: 'Sent' })
-export const EVENTS: Record<string, string> = { contact_created: 'Contact added', contact_updated: 'Contact changed', contact_merged: 'Contacts merged', contact_back: 'Back after being deleted', dnd: 'Do not disturb changed', company_created: 'Company added', company_updated: 'Company changed', assigned: 'Given to a teammate', opportunity_created: 'Opportunity added', opportunity_updated: 'Opportunity changed', opportunity_deleted: 'Opportunity deleted', stage_changed: 'Stage changed', status_changed: 'Won, lost or reopened', sms_sent: 'Text sent', sms_received: 'Text received', email_sent: 'Email sent', email_received: 'Email received', call: 'Call', note_created: 'Note added', task_created: 'Task added', task_completed: 'Task done', appointment_booked: 'Appointment booked', appointment_moved: 'Appointment moved', appointment_status: 'Appointment status changed', tag_added: 'Tag added', tag_removed: 'Tag removed', campaign_interest: 'Answer to an email labelled', website_message: 'Message from the website', text_consent: 'Agreed to texts or not' }
+export const EVENTS: Record<string, string> = { contact_created: 'Contact added', contact_updated: 'Contact changed', contact_merged: 'Contacts merged', contact_back: 'Back after being deleted', dnd: 'Do not disturb changed', company_created: 'Company added', company_updated: 'Company changed', assigned: 'Given to somebody', opportunity_created: 'Opportunity added', opportunity_updated: 'Opportunity changed', opportunity_deleted: 'Opportunity deleted', stage_changed: 'Stage changed', status_changed: 'Won, lost or reopened', sms_sent: 'Text sent', sms_received: 'Text received', email_sent: 'Email sent', email_received: 'Email received', call: 'Call', note_created: 'Note added', task_created: 'Task added', task_completed: 'Task done', appointment_booked: 'Appointment booked', appointment_moved: 'Appointment moved', appointment_status: 'Appointment status changed', tag_added: 'Tag added', tag_removed: 'Tag removed', campaign_interest: 'Reply to an email labelled', website_message: 'Message from the website', text_consent: 'Agreed to texts or not' }
 const CONTACT = (on: string): [string, string] => ['c', `left join contacts c on c.id = ${on}`]
 const COMPANY: [string, string] = ['co', 'left join companies co on co.id = c.company_id']
 const TALK: [string, string] = ['cv', 'left join conversations cv on cv.contact_id = c.id']
@@ -229,15 +230,14 @@ const people = (on: string) => [CONTACT(on), COMPANY, TALK]
 /** What people do with an email: how many did, and their share of everyone contacted, or of everyone whose email counts it. The same way the stats of an automation count. */
 const PEOPLE_DID: [key: string, label: string, rate: [key: string, label: string], what: string, happened: Parameters<typeof only>, counts?: [field: string, what: string]][] = [
   ['opened', 'Opened', ['open_rate', 'Open rate'], 'opened an email', [['email.event', 'is', 'open']], ['email.counts_opens', 'opens']], ['clicked', 'Clicked', ['click_rate', 'Click rate'], 'clicked a link', [['email.event', 'is', 'click']], ['email.counts_clicks', 'clicks']],
-  ['replied', 'Replied', ['reply_rate', 'Reply rate'], 'wrote back, not counting automatic replies', [['email.event', 'is', 'reply']]], ['positive', 'Good answers', ['positive_rate', 'Good answer rate'], 'wrote back and are interested', [['email.event', 'is', 'reply'], ['email.positive', 'is_true']]],
+  ['replied', 'Replied', ['reply_rate', 'Reply rate'], 'wrote back, not counting automatic replies', [['email.event', 'is', 'reply']]], ['positive', 'Good replies', ['positive_rate', 'Good reply rate'], 'wrote back and are interested', [['email.event', 'is', 'reply'], ['email.positive', 'is_true']]],
   ['unsubscribed', 'Unsubscribed', ['unsubscribe_rate', 'Unsubscribe rate'], 'asked not to be emailed again', [['email.event', 'is', 'unsubscribe']]],
 ]
 
 /** The names of what is set up right now go into the choices, so this is made anew for every report. */
 export function sources(): Source[] {
-  const nobodyElse = alone(), s: FieldSources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), team: nobodyElse ? [] : team().map(lite) }
+  const nobodyElse = alone(), s: FieldSources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), team: team().map(lite).map(p => (nobodyElse ? { ...p, name: p.name || 'You' } : p)) }
   const WHOSE = peopleIn(s.team), who = list(nobodyElse ? WHO : TEAM_WHO), madeBy = list(nobodyElse ? MADE_BY : { ...MADE_BY, me: 'A teammate' })
-  /** The teammate it counts for. Not there while you work alone. What came in, or was missed, counts for whoever has the contact. */
   const mate = (path: string, label: string, sql: string, blank = 'Nobody', join?: string[]): Col[] => (nobodyElse ? [] : [col(path, label, 'member', sql, { options: WHOSE, blank, ...(join ? { join } : {}) })])
   const flows = db.select({ id: workflows.id, name: workflows.name, draft: workflows.draft }).from(workflows).all()
   const named = (rows: { id: string; name: string }[]) => rows.map(r => ({ value: r.id, label: r.name }))
@@ -388,7 +388,7 @@ export function sources(): Source[] {
       key: 'tasks', label: 'Tasks', noun: 'tasks', mate: 'task.assigned_id', description: 'Tasks, added and done.', from: 'tasks t', joins: people('t.contact_id'), date: 'task.created_at',
       cols: [
         col('task.created_at', 'Added on', 'date', 't.created_at'), col('task.completed_at', 'Done on', 'date', 't.completed_at'), col('task.due_at', 'Due', 'date', 't.due_at'), pick('task.type', 'Type', 't.type', list({ todo: 'To do', call: 'Call', sms: 'Text', email: 'Email' })), pick('task.priority', 'Priority', 't.priority', list({ high: 'High', medium: 'Medium', low: 'Low', none: 'None' }), { ordered: true }),
-        flag('task.done', 'Done', 't.completed_at is not null'), flag('task.overdue', 'Overdue', "(t.completed_at is null and coalesce(t.due_at, 9e15) < cast(strftime('%s', 'now') as integer) * 1000)"), pick('task.added_by', 'Added by', 't.source', madeBy), ...mate('task.assigned_id', 'Task assigned to', DID('t.assigned_id', 't.completed_at is not null'), 'Unassigned'), ...all,
+        flag('task.done', 'Done', 't.completed_at is not null'), flag('task.overdue', 'Overdue', "(t.completed_at is null and coalesce(t.due_at, 9e15) < cast(strftime('%s', 'now') as integer) * 1000)"), pick('task.added_by', 'Added by', 't.source', madeBy), col('task.assigned_id', 'Task assigned to', 'member', DID('t.assigned_id', 't.completed_at is not null'), { options: WHOSE, blank: 'Unassigned' }), ...all,
       ],
       metrics: [
         metric('done', 'Tasks done', 'Tasks ticked off in the range.', { op: 'count', where: only(['task.done', 'is_true']), dateField: 'task.completed_at' }), metric('added', 'Tasks added', 'Tasks added in the range.', { op: 'count' }, { better: null }),
@@ -404,7 +404,7 @@ export function sources(): Source[] {
       key: 'workflow_runs', label: 'Automation runs', noun: 'runs', mate: 'contact.assigned_id', description: 'Each time an automation started for someone, and how it ended. Tests and practice are left out.', from: 'workflow_runs r', joins: people('r.contact_id'), base: REAL_RUN, date: 'run.started_at',
       cols: [
         col('run.started_at', 'Started on', 'date', 'r.created_at'), col('run.finished_at', 'Finished on', 'date', 'r.finished_at'), pick('run.workflow_id', 'Automation', 'r.workflow_id', WORKFLOWS, { link: toWorkflow }), pick('run.status', 'Status', 'r.status', list({ active: 'Working', waiting: 'Waiting', completed: 'Finished', removed: 'Taken out', failed: 'Failed' })),
-        pick('run.started_by', 'What started it', "json_extract(r.trigger, '$.type')", [...[...TRIGGERS, ...(nobodyElse ? [] : TEAM_TRIGGERS)].map(t => ({ value: t.type, label: t.label })), { value: 'workflow', label: 'Another automation' }], { blank: 'By hand' }), amount('run.minutes', 'Time it took', '(r.finished_at - r.created_at) / 60000.0', 'minutes'), ...all,
+        pick('run.started_by', 'What started it', "json_extract(r.trigger, '$.type')", [...[...TRIGGERS, ...teamTriggers(!nobodyElse)].map(t => ({ value: t.type, label: t.label })), { value: 'workflow', label: 'Another automation' }], { blank: 'By hand' }), amount('run.minutes', 'Time it took', '(r.finished_at - r.created_at) / 60000.0', 'minutes'), ...all,
       ],
       metrics: [
         metric('runs', 'Automation runs', 'Times an automation started for someone.', { op: 'count' }), metric('people', 'People in automations', 'Different people an automation started for.', { op: 'unique', field: 'contact.name' }),
@@ -417,7 +417,7 @@ export function sources(): Source[] {
       key: 'workflow_steps', label: 'Automation steps', noun: 'steps', mate: 'contact.assigned_id', description: 'Every action an automation did for someone: which step, and whether it was done, skipped, waited or failed. Tests and practice are left out.', from: 'workflow_logs l join workflow_runs r on r.id = l.run_id', joins: [['w', 'left join workflows w on w.id = l.workflow_id'], ...people('r.contact_id')], base: REAL_RUN, date: 'step.at',
       cols: [
         col('step.at', 'Done on', 'date', 'l.created_at'), pick('step.workflow_id', 'Automation', 'l.workflow_id', WORKFLOWS, { link: toWorkflow }), col('step.name', 'Step', 'text', "coalesce(w.name, 'Deleted automation') || ': ' || l.name", { key: "l.workflow_id || '/' || l.step_id", join: ['w'], nested: true, link: key => `/workflows/${key.replace('/', '?tab=people&at=')}` }),
-        pick('step.type', 'Kind of step', 'l.type', [...STEPS, ...(nobodyElse ? [] : TEAM_STEPS)].map(x => ({ value: x.type, label: x.label }))), pick('step.status', 'Status', 'l.status', list({ done: 'Done', waiting: 'Waited', skipped: 'Skipped', failed: 'Failed' })), col('step.detail', 'What happened', 'text', 'l.detail', { blank: 'Nothing noted' }), ...all,
+        pick('step.type', 'Kind of step', 'l.type', [...STEPS, ...teamSteps(!nobodyElse)].map(x => ({ value: x.type, label: x.label }))), pick('step.status', 'Status', 'l.status', list({ done: 'Done', waiting: 'Waited', skipped: 'Skipped', failed: 'Failed' })), col('step.detail', 'What happened', 'text', 'l.detail', { blank: 'Nothing noted' }), ...all,
       ],
       metrics: [
         metric('done', 'Steps done', 'Steps that were carried out.', { op: 'count', where: only(['step.status', 'is', 'done']) }), metric('failed', 'Steps failed', 'Steps that went wrong.', { op: 'count', where: only(['step.status', 'is', 'failed']) }, { better: 'down' }),
@@ -435,26 +435,26 @@ export function sources(): Source[] {
         pick('email.kind', 'Sent from', `case when es.workflow_id is null then 'hand' when es.workflow_id not in (select id from workflows) then 'gone' when es.workflow_id in ${EMAIL_LISTS} then 'campaign' else 'workflow' end`, list({ campaign: 'To a list', workflow: 'From a trigger', hand: 'By hand', gone: 'A deleted automation' })),
         pick('email.workflow_id', 'Automation', 'es.workflow_id', WORKFLOWS, { link: toWorkflow, blank: 'No automation' }),
         pick('email.step', 'Step', "es.workflow_id || '/' || es.step_id", emailSteps, { ordered: true, nested: true, blank: 'No step' }), pick('email.wording', 'Wording', "es.workflow_id || '/' || es.step_id || '/' || coalesce(es.variant_id, 'a')", wordings, { ordered: true, nested: true, blank: 'No wording' }),
-        pick('email.mailbox_id', 'Mailbox', "coalesce(es.mailbox_id, 'main')", MAILBOXES), flag('email.counts_opens', 'Counts opens', 'es.tracks_opens'), flag('email.counts_clicks', 'Counts clicks', 'es.tracks_clicks'), flag('email.opened', 'Was opened', 'es.opened_at is not null'), flag('email.clicked', 'Was clicked', 'es.clicked_at is not null'), flag('email.replied', 'Got a reply', 'es.replied_at is not null'),
-        flag('email.positive', 'Got a good answer', 'es.positive'), flag('email.bounced', 'Came back', 'es.bounced_at is not null'), flag('email.unsubscribed', 'Led to unsubscribing', 'es.unsubscribed_at is not null'), amount('email.minutes_to_reply', 'Time until the reply', '(es.replied_at - es.sent_at) / 60000.0', 'minutes'), ...mate('email.member_id', 'Teammate it went out from', DID('es.member_id', 'es.workflow_id is null'), 'No teammate'), ...all,
+        pick('email.mailbox_id', 'Mailbox', "coalesce(es.mailbox_id, 'main')", MAILBOXES), flag('email.counts_opens', 'Tracks opens', 'es.tracks_opens'), flag('email.counts_clicks', 'Tracks clicks', 'es.tracks_clicks'), flag('email.opened', 'Was opened', 'es.opened_at is not null'), flag('email.clicked', 'Was clicked', 'es.clicked_at is not null'), flag('email.replied', 'Got a reply', 'es.replied_at is not null'),
+        flag('email.positive', 'Got a good reply', 'es.positive'), flag('email.bounced', 'Bounced', 'es.bounced_at is not null'), flag('email.unsubscribed', 'Led to unsubscribing', 'es.unsubscribed_at is not null'), amount('email.minutes_to_reply', 'Time until the reply', '(es.replied_at - es.sent_at) / 60000.0', 'minutes'), ...mate('email.member_id', 'Teammate it went out from', DID('es.member_id', 'es.workflow_id is null'), 'No teammate'), ...all,
       ],
       metrics: [
         metric('contacted', 'People contacted', 'Different people who got at least one email.', { op: 'unique', field: 'email.person', where: only(['email.event', 'is', 'sent']) }, { once: true }), metric('sent', 'Emails sent', 'Emails that went out.', { op: 'count', where: only(['email.event', 'is', 'sent']) }),
         ...PEOPLE_DID.map(([key, label, , what, happened]) => metric(key, label, `Different people who ${what}.`, { op: 'unique', field: 'email.person', where: only(...happened) }, { once: true, ...(key === 'unsubscribed' ? { better: 'down' } : {}) })),
-        metric('bounced', 'Bounced', 'Emails that came back because they could not be delivered.', { op: 'unique', field: 'email.id', where: only(['email.event', 'is', 'bounce']) }, { better: 'down', once: true }),
-        ...PEOPLE_DID.map(([key, , [rate, label], what, happened, counts]) => metric(rate, label, `People who ${what}, as a share of the people ${counts ? `who got an email that counts ${counts[1]}` : 'contacted'}.`, { op: 'rate', field: 'email.person', where: only(...happened) }, { against: only(['email.event', 'is', 'sent'], ...(counts ? [[counts[0], 'is_true'] as [string, 'is_true']] : [])), ...(key === 'unsubscribed' ? { better: 'down' } : {}) })),
-        metric('bounce_rate', 'Bounce rate', 'Emails that came back, as a share of the emails sent.', { op: 'rate', field: 'email.id', where: only(['email.event', 'is', 'bounce']) }, { better: 'down', against: only(['email.event', 'is', 'sent']) }),
+        metric('bounced', 'Bounced', 'Emails that bounced because they could not be delivered.', { op: 'unique', field: 'email.id', where: only(['email.event', 'is', 'bounce']) }, { better: 'down', once: true }),
+        ...PEOPLE_DID.map(([key, , [rate, label], what, happened, counts]) => metric(rate, label, `People who ${what}, as a share of the people ${counts ? `who got an email that tracks ${counts[1]}` : 'contacted'}.`, { op: 'rate', field: 'email.person', where: only(...happened) }, { against: only(['email.event', 'is', 'sent'], ...(counts ? [[counts[0], 'is_true'] as [string, 'is_true']] : [])), ...(key === 'unsubscribed' ? { better: 'down' } : {}) })),
+        metric('bounce_rate', 'Bounce rate', 'Emails that bounced, as a share of the emails sent.', { op: 'rate', field: 'email.id', where: only(['email.event', 'is', 'bounce']) }, { better: 'down', against: only(['email.event', 'is', 'sent']) }),
       ],
     },
     {
-      key: 'automation_people', label: 'People in automations', noun: 'people', mate: 'contact.assigned_id', description: 'Everyone who was put into an automation, where they are in it and what they answered. Automations in practice are left out.', from: 'workflow_people p join workflows k on k.id = p.workflow_id left join workflow_runs r on r.id = p.run_id', joins: people('p.contact_id'), base: 'not k.practice', date: 'person.added_at',
+      key: 'automation_people', label: 'People in automations', noun: 'people', mate: 'contact.assigned_id', description: 'Everyone who was put into an automation, where they are in it and what they replied. Automations in practice are left out.', from: 'workflow_people p join workflows k on k.id = p.workflow_id left join workflow_runs r on r.id = p.run_id', joins: people('p.contact_id'), base: 'not k.practice', date: 'person.added_at',
       cols: [
-        col('person.added_at', 'Added on', 'date', 'p.created_at'), col('person.started_at', 'Started on', 'date', 'p.started_at'), col('person.last_sent_at', 'Last emailed on', 'date', 'p.last_email_at'), col('person.first_replied_at', 'First answered on', 'date', 'p.first_answer_at'), col('person.replied_at', 'Last answered on', 'date', 'p.last_answer_at'), col('person.interest_at', 'Answer labelled on', 'date', 'p.interest_at'), pick('person.workflow_id', 'Automation', 'p.workflow_id', WORKFLOWS, { link: toWorkflow }), flag('person.list', 'Email campaign', `p.workflow_id in ${EMAIL_LISTS}`),
-        pick('person.status', 'Status', PERSON_STATUS, list({ waiting: 'Waiting', active: 'In the middle', paused: 'Paused', replied: 'Answered', done: 'Finished', bounced: 'Bounced', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Failed' })), pick('person.interest', 'Their answer', 'p.interest', list(INTEREST_LABELS), { blank: 'No answer sorted yet' }), pick('person.mailbox_id', 'Mailbox', 'p.mailbox_id', MAILBOXES, { blank: 'None yet' }), col('person.reason', 'Why it is over', 'text', 'coalesce(p.left_out, p.paused_reason, r.reason)', { blank: 'Not over' }), ...all,
+        col('person.added_at', 'Added on', 'date', 'p.created_at'), col('person.started_at', 'Started on', 'date', 'p.started_at'), col('person.last_sent_at', 'Last emailed on', 'date', 'p.last_email_at'), col('person.first_replied_at', 'First replied on', 'date', 'p.first_answer_at'), col('person.replied_at', 'Last replied on', 'date', 'p.last_answer_at'), col('person.interest_at', 'Reply labelled on', 'date', 'p.interest_at'), pick('person.workflow_id', 'Automation', 'p.workflow_id', WORKFLOWS, { link: toWorkflow }), flag('person.list', 'Email campaign', `p.workflow_id in ${EMAIL_LISTS}`),
+        pick('person.status', 'Status', PERSON_STATUS, list({ waiting: 'Waiting', active: 'In the middle', paused: 'Paused', replied: 'Replied', done: 'Finished', bounced: 'Bounced', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Failed' })), pick('person.interest', 'Their reply', 'p.interest', list(INTEREST_LABELS), { blank: 'No reply sorted yet' }), pick('person.mailbox_id', 'Mailbox', 'p.mailbox_id', MAILBOXES, { blank: 'None yet' }), col('person.reason', 'Why it is over', 'text', 'coalesce(p.left_out, p.paused_reason, r.reason)', { blank: 'Not over' }), ...all,
       ],
       metrics: [
         metric('people', 'People added', 'People put into an automation in the range.', { op: 'count' }), metric('started', 'People who started', 'Different people an automation started for, by the day it first did.', { op: 'unique', field: 'contact.name', dateField: 'person.started_at' }, { once: true }),
-        metric('answered', 'Answered', 'Different people who wrote back, texted back, called, or picked up a call that an automation asked for. By the day of the first time.', { op: 'unique', field: 'contact.name', dateField: 'person.first_replied_at' }, { once: true }),
+        metric('answered', 'Replied', 'Different people who wrote back, texted back, called, or picked up a call that an automation asked for. By the day of the first time.', { op: 'unique', field: 'contact.name', dateField: 'person.first_replied_at' }, { once: true }),
         metric('interested', 'Interested', 'Different people who are interested, want to meet or have a question. By the day of the label.', { op: 'unique', field: 'contact.name', where: only(['person.interest', 'includes_any', POSITIVE]), dateField: 'person.interest_at' }, { once: true }),
         metric('waiting', 'Waiting', 'People nothing has reached yet, right now.', { op: 'count', where: only(['person.status', 'is', 'waiting']), dateField: 'any' }, { better: null }),
       ],
@@ -517,7 +517,7 @@ export function sources(): Source[] {
     },
     {
       key: 'activity', label: 'All activity', noun: 'things', mate: 'activity.member_id', description: 'Everything on the timelines: who did what and when, for you, automations and agents.', from: 'activities a', joins: people('a.contact_id'), date: 'activity.at',
-      cols: [col('activity.at', 'Happened on', 'date', 'a.created_at'), pick('activity.type', 'What happened', 'a.type', list(EVENTS).filter(o => o.value !== 'assigned' || !nobodyElse)), pick('activity.by', 'Who did it', by('a.actor'), who), ...mate('activity.member_id', 'Teammate who did it', DID('a.member_id', HAND('a.actor'))), ...all],
+      cols: [col('activity.at', 'Happened on', 'date', 'a.created_at'), pick('activity.type', 'What happened', 'a.type', list(EVENTS)), pick('activity.by', 'Who did it', by('a.actor'), who), ...mate('activity.member_id', 'Teammate who did it', DID('a.member_id', HAND('a.actor'))), ...all],
       metrics: [metric('things', 'Things done', 'Everything that was added to a timeline.', { op: 'count' }), metric('sent_for_you', 'Sent for you', 'Texts and emails sent by automations and AI agents rather than by you.', { op: 'count', where: only(['activity.type', 'includes_any', ['sms_sent', 'email_sent']], ['activity.by', 'includes_any', ['workflow', 'agent']]) })],
     },
   ]

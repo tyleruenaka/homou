@@ -3,12 +3,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { app } from '../server/app.ts'
 import { db, members, notifications, sessions, settings, sqlite } from '../server/db/index.ts'
 import { asCrm, changed, currentActor, emit, eventsSettled, onEvent, onTopics, runAs } from '../server/lib/bus.ts'
-import { getPref, removeSetting, setPref, setSetting } from '../server/lib/settings.ts'
+import { getAccount, getPref, removeSetting, setPref, setSetting } from '../server/lib/settings.ts'
 import { notify, markSeen, readNotices } from '../server/services/activity.ts'
 import { createContact, getContact, listContacts } from '../server/services/contacts.ts'
 import { buildContext } from '../server/services/context.ts'
 import { alone, assertOwn, eyesOf, firstPerson, forMe, giveTo, inHours, isAway, memberOf, personForNew, savePerson, sharesOf, startTeam, who, whoseOnly } from '../server/services/members.ts'
-import { contacts } from '../server/db/schema.ts'
+import { contacts, files } from '../server/db/schema.ts'
 import { createTask, getTask, updateTask } from '../server/services/tasks.ts'
 import { testEmail } from '../server/workflows/email.ts'
 import * as input from '../shared/inputs.ts'
@@ -36,7 +36,7 @@ describe('alone', () => {
     expect(sqlite.prepare('select member_id from activities where contact_id = ?').pluck().get(c.id)).toBeNull()
     expect(currentActor()).toEqual({ actor: 'me', depth: 0, by: null, eyes: null, looks: false })
     notify('Something happened')
-    expect(db.select().from(notifications).all()).toMatchObject([{ title: 'Something happened', memberId: null, kind: null, mail: null }])
+    expect(db.select().from(notifications).all()).toMatchObject([{ title: 'Something happened', memberId: null, kind: 'trouble', mail: null }])
     expect(buildContext({ contactId: c.id })).not.toHaveProperty('assigned')
     db.delete(contacts).run(); db.delete(notifications).run(); db.delete(settings).run()
   })
@@ -100,6 +100,8 @@ describe('with a team', () => {
     expect(await no('/tasks/many', { changes: [{ id: SETS.kim.task, assignedId: SAM }] }, 'POST')).toBe(403)
     expect(await no('/contacts/import', { rows: [{ name: 'A', assignedId: SAM }] }, 'POST')).toBe(403)
     expect(await no('/contacts/tags', { ids: Array.from({ length: 26 }, (_, i) => `x${i}`), add: ['a'] }, 'POST')).toBe(403)
+    for (const what of ['contacts', 'companies', 'opportunities']) for (const list of [{ ids: Array.from({ length: 26 }, (_, i) => `x${i}`), values: {} }, { changes: Array.from({ length: 26 }, (_, i) => ({ id: `x${i}` })) }]) expect(await no(`/${what}/many`, list, 'POST')).toBe(403)
+    expect(await no('/contacts/many', { ids: [SETS.kim.contact], values: { 'contact.city': 'Oakland' } }, 'POST')).toBe(200)
     expect(await no(`/mailboxes/${SETS.kim.box}?deleteMail=true`, {}, 'DELETE')).toBe(403)
     expect(await no(`/mailboxes/${SETS.kim.box}`, { main: true })).toBe(403)
     expect(await no(`/mailboxes/${SETS.sam.box}`, { name: 'x' })).toBe(403)
@@ -127,6 +129,18 @@ describe('with a team', () => {
     expect([await many(ADA, SETS.sam.box), await many(FIRST_ID, 'main', SETS.sam.box), await many(KIM, SETS.kim.box)]).toEqual([403, 403, 403]); expect(paused()).toEqual([])
     expect(await many(ADA, 'main')).toBe(200); expect(paused()).toEqual(['main'])
     db.run('update mailboxes set paused = 0')
+  })
+  it('takes a contact out of a company they only see by way of it, and puts it back', async () => {
+    const lee = createContact({ name: 'Lee', companyName: 'Seen through Lee', assignedId: KIM }), many = (body: unknown) => ask(KIM, 'POST', '/contacts/many', body)
+    const { was } = await json(many({ ids: [lee.id], values: { 'contact.company_name': null } }))
+    expect(getContact(lee.id).companyId).toBeNull()
+    expect((await many({ changes: [{ id: lee.id, companyId: lee.companyId }] })).status).toBe(404)
+    expect((await many({ changes: was })).status).toBe(200)
+    expect(getContact(lee.id).companyId).toBe(lee.companyId)
+    db.update(contacts).set({ companyId: null }).where(eq(contacts.id, lee.id)).run()
+    expect((await many({ changes: was })).status).toBe(404)
+    expect(getContact(lee.id).companyId).toBeNull()
+    db.delete(contacts).where(eq(contacts.id, lee.id)).run()
   })
   it('gives nothing to somebody who left, or who never was', async () => {
     sqlite.prepare("update members set status = 'left' where id = ?").run(SAM)
@@ -189,6 +203,23 @@ describe('with a team', () => {
     expect(adas.find((p: { id: string }) => p.id === SAM)).toMatchObject({ email: 'sam@example.com', role: 'member', sees: 'own', mailboxes: [SETS.sam.box], todo: ['calls', 'hours', 'photo'] })
     expect(await json(ask(KIM, 'GET', '/account'))).toMatchObject({ businessName: 'Acme', ownerEmail: '', ownerPhone: '', dataDir: '' })
   })
+  it('shows everybody the logo, which only admins change', async () => {
+    const logo = `data:image/png;base64,${Buffer.from('a small picture').toString('base64')}`, set = async (who: string, value: string) => (await ask(who, 'PATCH', '/account', { logo: value })).status, seen = async (who: string) => (await json(ask(who, 'GET', '/account'))).logo
+    expect(await seen(KIM)).toBe(''); expect(await set(KIM, logo)).toBe(403)
+    expect(await set(ADA, logo)).toBe(200); expect(await seen(KIM)).toBe(logo)
+    expect(JSON.stringify(getAccount())).not.toContain(logo)
+    for (const no of ['https://example.com/logo.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,"><b>', `data:image/png;base64,${'A'.repeat(80_000)}`]) expect(await set(ADA, no), no.slice(0, 40)).toBe(400)
+    expect(await seen(KIM)).toBe(logo); expect(await set(ADA, '')).toBe(200); expect(await seen(KIM)).toBe('')
+  })
+  it('shows the picture of everybody to somebody with no rights who only sees their own, and lets them add theirs', async () => {
+    changeKim({ rights: Object.fromEntries(Object.keys(ALL).map(r => [r, false])) })
+    const add = async (who: string) => { const { id } = await json(ask(who, 'POST', '/files?name=me.png&folder=Profile%20pictures', new Uint8Array([137, 80, 78, 71]), { 'content-type': 'image/png' })); expect((await ask(who, 'PATCH', '/me', { photoId: id })).status).toBe(200); return id as string }
+    const mine = await add(KIM), sams = await add(SAM), boss = await add(FIRST_ID)
+    for (const id of [mine, sams, boss]) { const r = await ask(KIM, 'GET', `/files/${id}/content`); expect([r.status, r.headers.get('content-type')]).toEqual([200, 'image/png']) }
+    expect((await json(ask(KIM, 'GET', '/me'))).team).toEqual(expect.arrayContaining([expect.objectContaining({ id: FIRST_ID, photoId: boss }), expect.objectContaining({ id: SAM, photoId: sams })]))
+    changeKim({ rights: ALL }); for (const id of [KIM, SAM, FIRST_ID]) savePerson(id, { photoId: null })
+    db.delete(files).run()
+  })
   it('lets everybody change themselves, and nobody somebody else that way', async () => {
     expect(await json(ask(KIM, 'PATCH', '/me', { phone: '(415) 555-0177', title: 'Sales', role: 'owner', sees: 'all', rights: { delete: true }, id: SAM, status: 'left' }))).toMatchObject({ id: KIM, phone: '+14155550177', title: 'Sales', role: 'member', sees: 'own' })
     expect((await ask(KIM, 'PATCH', '/me', { email: 'Sam@Example.com' })).status).toBe(409)
@@ -224,8 +255,15 @@ describe('with a team', () => {
   })
   it('gives everybody saved choices of their own', () => {
     const as = <T,>(by: string | null, fn: () => T) => runAs({ actor: 'me', by, depth: 0 }, fn)
-    as(null, () => setPref('files_view', 'grid')); as(KIM, () => setPref('files_view', 'list')); as(KIM, () => setPref('file_folders', ['Shared']))
-    expect([as(null, () => getPref('files_view')), as(FIRST_ID, () => getPref('files_view')), as(KIM, () => getPref('files_view')), as(SAM, () => getPref('files_view')), as(SAM, () => getPref('file_folders'))]).toEqual(['grid', 'grid', 'list', null, ['Shared']])
+    as(null, () => setPref('files_view', 'grid')); as(KIM, () => setPref('files_view', 'list')); as(KIM, () => setPref('file_folders', ['Shared'])); as(KIM, () => setPref('automation_folders', ['Sales']))
+    expect([as(null, () => getPref('files_view')), as(FIRST_ID, () => getPref('files_view')), as(KIM, () => getPref('files_view')), as(SAM, () => getPref('files_view')), as(SAM, () => getPref('file_folders')), as(SAM, () => getPref('automation_folders'))]).toEqual(['grid', 'grid', 'list', null, ['Shared'], ['Sales']])
+  })
+  it('tells every open tab when the names of the folders change, and not of a choice of one person', async () => {
+    const heard: string[] = [], pause = () => new Promise(done => setTimeout(done, 80))
+    onTopics(topics => { heard.push(...topics) })
+    await pause(); heard.length = 0
+    setPref('files_view', 'list'); await pause(); expect(heard).not.toContain('prefs')
+    setPref('automation_folders', ['Sales', 'Care']); await pause(); expect(heard).toContain('prefs')
   })
   it('puts news in the bell of whom it is for', () => {
     db.delete(notifications).run()

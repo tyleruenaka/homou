@@ -35,7 +35,7 @@ describe('nothing is said twice', () => {
     expect(news.filter(([, l]) => !/id: 'connected'/.test(l) && !/!trip\.get\(\)/.test(l)).map(([f]) => f)).toEqual([])
   })
   it('leaves out why somebody is through when that is what it says already', () => {
-    expect([['Unsubscribed', 'They unsubscribed'], ['Answered', 'They answered'], ['Failed: no address', 'no address'], ['Stopped', null]].map(([where, note]) => noteOf({ where: where!, note }))).toEqual([null, null, null, null])
+    expect([['Unsubscribed', 'They unsubscribed'], ['Replied', 'They replied'], ['Failed: no address', 'no address'], ['Stopped', null]].map(([where, note]) => noteOf({ where: where!, note }))).toEqual([null, null, null, null])
     expect(noteOf({ where: 'Stopped', note: 'You stopped it' })).toBe('You stopped it')
     expect(html(createElement(PersonState, { person: { status: 'unsubscribed', where: 'Unsubscribed', note: 'They unsubscribed' } })).match(/nsubscribed/g)).toHaveLength(2) // Once to read and once in the title.
   })

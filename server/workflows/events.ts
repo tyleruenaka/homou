@@ -4,16 +4,17 @@ import { FIRST_ID } from '../../shared/team.ts'
 import type { Workflow, WorkflowRun, WorkflowTrigger } from '../../shared/types.ts'
 import { ANY_VALUE, onlyEmailsAhead, triggerDef } from '../../shared/workflows.ts'
 import { approvals, appointments, calls, contacts, db, emailEvents, emailSends, messages, tasks, withDeleted, workflowRuns, workflows } from '../db/index.ts'
-import { runAs, type CrmEvent, type EventType } from '../lib/bus.ts'
+import { NO_START, runAs, type CrmEvent, type EventType } from '../lib/bus.ts'
 import { findContact } from '../services/contacts.ts'
 import { buildContext } from '../services/context.ts'
 import { findOpportunity } from '../services/opportunities.ts'
 import { meantFor } from '../services/strangers.ts'
 import { isDeleted } from '../services/trash.ts'
 import { newPerson } from './boxes.ts'
-import { endRun, enrollAs, goingRuns, isReady, jumpTo, wake } from './engine.ts'
+import { endAtGoal, endRun, enrollAs, goingRuns, isReady, jumpTo, wake } from './engine.ts'
 import { ahead, locate } from './graph.ts'
 import { endPerson, stillIn } from './people.ts'
+import { BECAME_CUSTOMER, endAtWait, waitsFor } from './quiet.ts'
 import { dealOf, findWorkflow, finish, getRun, getVersion, getWorkflow, GOING, varsOf } from './runs.ts'
 import { handWritten, holds } from './team.ts'
 
@@ -105,6 +106,8 @@ function fits(t: WorkflowTrigger, e: CrmEvent, since: number): boolean {
   }
 }
 
+export const heardBy = (e: Pick<CrmEvent, 'type' | 'data' | 'opportunityId'>) => listening(e.type).filter(w => !w.practice && getVersion(w.versionId!)!.graph.triggers.some(t => [TRIGGER_FOR[e.type]!].flat().includes(t.type) && fits({ ...t, filters: undefined }, { actor: 'me', by: null, depth: 0, ...e }, 0)))
+
 /** Everything the engine does when something happens in the CRM. First the runs that are already going, then new ones. */
 export function onCrmEvent(e: CrmEvent) {
   if (e.type === 'approval.decided') return approvalDecided(e.data.approvalId)
@@ -112,7 +115,7 @@ export function onCrmEvent(e: CrmEvent) {
   const restarted = e.contactId ? toldRuns(e, news) : new Set<string>()
   if (e.contactId) { toldWaiting(e); toldAway(e) }
   if (e.type === 'contact.updated' && e.data.fields?.includes('contact.assigned_id')) newPerson(e.contactId!)
-  if (news && TRIGGER_FOR[e.type]) startRuns(e, restarted)
+  if (news && e.depth < NO_START && TRIGGER_FOR[e.type]) startRuns(e, restarted)
 }
 
 function approvalDecided(id: string) {
@@ -134,7 +137,7 @@ function endsWith(e: CrmEvent, w: Workflow, wroteToThem: boolean): { outcome: 'r
   if (!w.settings.stopOnResponse) return null
   const list = !!w.settings.sending, by = list ? answeredIn(e) : null
   // Somebody who answers one list has nothing to hear from another any more, also when that one did not get to them yet.
-  if (by && by.id !== w.id && by.practice === w.practice && by.settings.sending) return { outcome: 'stopped', reason: `Answered "${by.name}"` }
+  if (by && by.id !== w.id && by.practice === w.practice && by.settings.sending) return { outcome: 'stopped', reason: `Replied to "${by.name}"` }
   return wroteToThem ? { outcome: 'replied', reason: !list || by ? 'They replied' : e.data.channel === 'sms' ? 'They texted you' : 'They wrote to you' } : null
 }
 /** They got in touch, or were ruled out, in some other way than writing back. Only for lists: a reminder has nothing to do with it. */
@@ -145,7 +148,7 @@ function ruledOut(e: CrmEvent, w: Workflow, wroteToThem: boolean, onlyEmails: bo
     case 'call.completed': return e.data.direction === 'in' && w.settings.stopOnResponse && wroteToThem ? { outcome: 'replied', reason: 'They called you' } : null
     case 'appointment.booked': return (db.select({ at: appointments.startAt }).from(appointments).where(eq(appointments.id, e.appointmentId ?? '')).get()?.at ?? 0) > Date.now() ? stop('Booked a meeting') : null
     case 'contact.dnd_changed': return e.data.dnd?.all || (e.data.dnd?.email && onlyEmails) ? stop('Asked not to get emails') : null
-    case 'contact.updated': return !s.includeCustomers && e.data.fields?.includes('contact.type') && findContact(e.contactId)?.type === 'customer' ? stop('Became a customer') : null
+    case 'contact.updated': return !s.includeCustomers && e.data.fields?.includes('contact.type') && findContact(e.contactId)?.type === 'customer' ? stop(BECAME_CUSTOMER) : null
     case 'campaign.labelled': return e.data.workflowId === w.id && e.data.interest === 'not_interested' ? stop('Not interested') : null
     default: return null
   }
@@ -180,7 +183,7 @@ function toldRuns(e: CrmEvent, news: boolean) {
     const { state, sentAt, seen, appointmentId } = varsOf(run), { graph } = getVersion(run.versionId)!, w = getWorkflow(run.workflowId)
     if (!run.stepId) continue
     const goal = news && e.runId !== run.id ? goalAhead(run, e) : null
-    if (goal) { jumpTo(run, goal); continue }
+    if (goal) { if (e.depth < NO_START) jumpTo(run, goal); else endAtGoal(run, goal); continue }
 
     const about = !!e.appointmentId && (run.appointmentId ?? appointmentId) === e.appointmentId
     if (about && (moved || gone)) {
@@ -196,7 +199,7 @@ function toldRuns(e: CrmEvent, news: boolean) {
     const answered = replied && run.waitFor?.type === 'reply' && ['any', undefined, e.data.channel ?? 'email'].includes(run.waitFor.channel)
     // The call itself says little. How it went does, or that the task was ticked off without any.
     if (run.status === 'waiting' && run.waitFor?.type === 'call' && (e.type === 'call.result' || e.type === 'task.completed')) { void wake(run.id); continue }
-    if (run.status === 'waiting' && (answered || (run.waitFor?.type === 'conditions' && ready(run, e)))) { void wake(run.id); continue }
+    if (run.status === 'waiting' && (answered || (run.waitFor?.type === 'conditions' && ready(run, e)))) { if (e.depth === NO_START && MOVES[e.type] && waitsFor(run, [MOVES[e.type]!])) endAtWait(run); else void wake(run.id); continue }
     // A teammate got back to them.
     if (run.status === 'waiting' && state?.teammate && teammateDid(e)) { void wake(run.id); continue }
     // What a step of its own did is never a reason to stop, nor is an answer that a step was waiting for.
@@ -215,20 +218,30 @@ function toldRuns(e: CrmEvent, news: boolean) {
   }
   return again
 }
-const teammateDid = (e: CrmEvent) => (e.type === 'message.sent' ? !!handWritten(e.messageId) : e.type === 'call.completed' && e.data.direction === 'out')
+const MOVES: Partial<Record<EventType, string>> = { 'opportunity.stage_changed': 'opportunity.stage_id', 'opportunity.status_changed': 'opportunity.status' }
+const teammateDid = (e: Pick<CrmEvent, 'type' | 'data' | 'messageId'>) => (e.type === 'message.sent' ? !!handWritten(e.messageId) : e.type === 'call.completed' && e.data.direction === 'out')
 /** Conditions about the message look at the one that just came in. */
 const ready = (run: WorkflowRun, e: CrmEvent) => isReady(run) || (e.type === 'message.received' && run.waitFor?.type === 'conditions' && holds(getWorkflow(run.workflowId), buildContext({ ...run, messageId: e.messageId }), run.waitFor.filters))
 
+export type Told = Pick<CrmEvent, 'type' | 'data' | 'contactId' | 'opportunityId' | 'messageId'>
+const aboutOther = (run: WorkflowRun, e: Told) => { const deal = dealOf(run); return !!deal && e.type.startsWith('opportunity.') && e.opportunityId !== deal }
 /** Goals inside a split further on do not count: which way this person goes there is not decided yet. */
-function goalAhead(run: WorkflowRun, e: CrmEvent): string | null {
-  const deal = dealOf(run)
-  if (deal && e.type.startsWith('opportunity.') && e.opportunityId !== deal) return null
-  return ahead(getVersion(run.versionId)!.graph, run.stepId!).find(s => {
+function goalAhead(run: WorkflowRun, e: Told): string | null {
+  return aboutOther(run, e) ? null : ahead(getVersion(run.versionId)!.graph, run.stepId!).find(s => {
     if (s.type !== 'goal' || s.disabled) return false
     const { event, tagIds, stageId } = s.config
     return event === 'answered' ? teammateDid(e) : event === 'replied' ? e.type === 'message.received' : event === 'booked' ? e.type === 'appointment.booked' : event === 'tag' ? e.type === 'contact.tag_added' && tagIds?.includes(e.data.tagId)
       : event === 'won' ? e.type === 'opportunity.status_changed' && e.data.to === 'won' : event === 'stage' && ((e.type === 'opportunity.stage_changed' && e.data.to === stageId) || (e.type === 'opportunity.created' && e.data.stageId === stageId))
   })?.id ?? null
+}
+
+export function goalsBy(moves: Told[]) {
+  const by = Map.groupBy(moves.filter(e => e.contactId), e => e.contactId!), found = new Map<string, Set<string>>(), known = new Map<string, boolean>()
+  for (const run of by.size ? goingRuns(sql`${workflowRuns.contactId} in (select value from json_each(${JSON.stringify([...by.keys()])}))`) : []) {
+    const gets = (e: Told) => { const key = `${run.versionId} ${run.stepId} ${e.type} ${e.data.to}`; if (!known.has(key)) known.set(key, !!goalAhead(run, e)); return known.get(key) }
+    if (run.stepId && by.get(run.contactId!)!.some(e => !aboutOther(run, e) && gets(e))) found.set(run.workflowId, (found.get(run.workflowId) ?? new Set()).add(run.contactId!))
+  }
+  return [...found].map(([id, people]) => ({ id, name: getWorkflow(id).name, people: people.size }))
 }
 
 /** The trigger of this workflow that the event sets off, if any. */

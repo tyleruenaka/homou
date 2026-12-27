@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 /** Every screen: a slim title bar with actions on the right, then the content. `flush` drops the padding for full-bleed layouts. `columns`: next to the work is a column of its own, so the screen marks them itself (`glass-pane` and `glass-work`). `back` is the list a record belongs to; without much room it is only an arrow, and on a phone it has the place of the menu button. `whose` is the menu for whose things it shows. `bar` is the title bar, to see how much room it has. */
 export function Page({ title, back, count, whose, actions, children, flush, columns, toolbar, bar }: { title: ReactNode; back?: { to: string; label: string }; count?: number; whose?: ReactNode; actions?: ReactNode; children: ReactNode; flush?: boolean; columns?: boolean; toolbar?: ReactNode; bar?: Ref<HTMLElement> }) {
   // On a phone there is only room for one of the two next to the title.
-  const me = useMe(), crowded = !!whose && !!me && !me.alone && me.sees !== 'own'
+  const me = useMe(), crowded = !!whose && me?.sees !== 'own'
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header ref={bar} className="top-row glass-pane @container flex h-(--top-h) shrink-0 items-center gap-2 border-b pr-(--top-end) pl-(--top-start)">

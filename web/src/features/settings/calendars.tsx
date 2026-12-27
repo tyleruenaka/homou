@@ -9,6 +9,7 @@ import type { Availability, Calendar, DayKey } from '@shared/types'
 import { useConfirm } from '@/components/app/confirm'
 import { MergeField } from '@/components/app/merge-field'
 import { EmptyState } from '@/components/app/page'
+import { COLORS, Swatches } from '@/components/app/swatches'
 import { TabBar, TabButton } from '@/components/app/tab-bar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,7 +42,6 @@ import { Group } from './group'
 const WEEK: { key: DayKey; short: string; label: string }[] = [
   { key: 'mon', short: 'Mon', label: 'Monday' }, { key: 'tue', short: 'Tue', label: 'Tuesday' }, { key: 'wed', short: 'Wed', label: 'Wednesday' }, { key: 'thu', short: 'Thu', label: 'Thursday' }, { key: 'fri', short: 'Fri', label: 'Friday' }, { key: 'sat', short: 'Sat', label: 'Saturday' }, { key: 'sun', short: 'Sun', label: 'Sunday' },
 ]
-const COLORS = [['#2563EB', 'Blue'], ['#0891B2', 'Teal'], ['#059669', 'Green'], ['#CA8A04', 'Yellow'], ['#EA580C', 'Orange'], ['#DC2626', 'Red'], ['#DB2777', 'Pink'], ['#7C3AED', 'Purple'], ['#64748B', 'Gray']]
 
 export function CalendarSettings() {
   const { data: types, isError, refetch } = useCalendars()
@@ -244,14 +244,6 @@ function NumberBox({ label, unit, value, min, max, placeholder, onChange }: { la
 function Choice({ label, value, options, onChange }: { label: string; value: number; options: [number, string][]; onChange: (value: number) => void }) {
   const all = options.some(([n]) => n === value) ? options : [...options, [value, inWords(value)] as [number, string]].sort((a, b) => a[0] - b[0])
   return <Select value={String(value)} onValueChange={v => onChange(Number(v))}><SelectTrigger aria-label={label} className="w-34"><SelectValue /></SelectTrigger><SelectContent>{all.map(([n, text]) => <SelectItem key={n} value={String(n)}>{text}</SelectItem>)}</SelectContent></Select>
-}
-function Swatches({ value, onChange }: { value: string; onChange: (color: string) => void }) {
-  const all = COLORS.some(([c]) => c.toLowerCase() === value.toLowerCase()) ? COLORS : [[value, 'Current color'], ...COLORS]
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Color">
-      {all.map(([color, name]) => <button key={color} type="button" aria-label={name} title={name} aria-pressed={color.toLowerCase() === value.toLowerCase()} onClick={() => onChange(color)} style={{ background: color }} className="size-6 rounded-full ring-offset-2 ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground" />)}
-    </div>
-  )
 }
 
 type Ranges = { start: string; end: string }[]

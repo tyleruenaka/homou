@@ -3,7 +3,7 @@ import { appointmentFields, companyFields, contactFields, messageFields, nowFiel
 import { settingsPatchInput } from '../../shared/inputs.ts'
 import { isModelChoice, type ModelChoice } from '../../shared/models.ts'
 import type { Condition, ConditionGroup, SettingsPatch, WorkflowBranch, WorkflowGraph, WorkflowStep, WorkflowTrigger } from '../../shared/types.ts'
-import { branchId, byResult, eachStep, emailFields, emailSteps, fieldsOf, findProblems, newStep, newTrigger, STEPS, stepDef, TEAM_STEPS, TEAM_TRIGGERS, threadOf, TRIGGERS, triggerDef, waitForTeammate, wordingsOf, type ConfigField, type KeyValue } from '../../shared/workflows.ts'
+import { branchId, byResult, eachStep, emailFields, emailSteps, fieldsOf, findProblems, newStep, newTrigger, STEPS, stepDef, teamSteps, teamTriggers, threadOf, TRIGGERS, triggerDef, waitForTeammate, wordingsOf, type ConfigField, type KeyValue } from '../../shared/workflows.ts'
 import { agents, db } from '../db/index.ts'
 import { AppError } from '../lib/errors.ts'
 import { formatPhone } from '../lib/phone.ts'
@@ -13,6 +13,7 @@ import { listCalendars } from '../services/calendars.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
 import { listSmartLists } from '../services/lists.ts'
+import { FIRST_ID } from '../../shared/team.ts'
 import { alone, isHere, team } from '../services/members.ts'
 import { listPipelines } from '../services/opportunities.ts'
 import { listTags, resolveTag } from '../services/tags.ts'
@@ -23,9 +24,9 @@ import { parseJson } from './models.ts'
 
 /** What exists in this account, read once per draft. */
 function account() {
-  const sources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars() }, teammates = alone() ? [] : team().filter(isHere).map(p => ({ id: p.id, name: p.name }))
+  const sources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars() }, teammates = team().filter(isHere).map(p => ({ id: p.id, name: p.name }))
   return {
-    ...sources, team: teammates, workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), files: listFiles(), results: listResults().filter(r => !r.gone),
+    ...sources, team: teammates, together: !alone(), workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), files: listFiles(), results: listResults().filter(r => !r.gone),
     fields: [...contactFields(sources), ...companyFields(sources), ...opportunityFields(sources), ...appointmentFields(sources), ...messageFields, ...nowFields],
   }
 }
@@ -43,15 +44,17 @@ const SHAPES: Partial<Record<ConfigField['input'], string>> = {
 const configText = (fields: ConfigField[]) => fields.map(f => `${f.key}${f.required ? ' (required)' : ''}: ${f.options ? f.options.map(o => o.value).join('|') : SHAPES[f.input] ?? 'text'}${f.merge ? ', merge tags allowed' : ''}${f.default !== undefined ? `, default ${JSON.stringify(f.default)}` : ''}${f.when ? `, only when ${f.when.key} is ${f.when.is.filter(Boolean).join(' or ')}` : ''}${f.help ? `. ${f.help}` : ''}`).join('; ')
 /** Only a team hears of what is for one. */
 const catalog = (team: boolean) => `TRIGGERS
-${[...TRIGGERS.filter(t => !t.hidden), ...(team ? TEAM_TRIGGERS : [])].map(t => `- ${t.type}: ${t.description}.${fieldsOf(t, team).length ? ` Config: { ${configText(fieldsOf(t, team))} }` : ''}`).join('\n')}
+${[...TRIGGERS.filter(t => !t.hidden), ...teamTriggers(team)].map(t => `- ${t.type}: ${t.description}.${fieldsOf(t, team).length ? ` Config: { ${configText(fieldsOf(t, team))} }` : ''}`).join('\n')}
 
 STEPS
-${[...STEPS, ...(team ? TEAM_STEPS : [])].map(s => `- ${s.type}: ${s.description}.${s.needs?.length ? ` Needs a ${s.needs.join(' and ')}.` : ''}${fieldsOf(s, team).length ? ` Config: { ${configText(fieldsOf(s, team))} }` : ''}${s.outputs?.length ? ` Outputs: ${s.outputs.map(x => `{{steps.<id>.${x.key}}}`).join(', ')}` : ''}${s.branching ? ` Branches: ${{ filters: 'any number, each with "name" and "filters", first match wins, then a last one with id "none" for everyone else', results: 'any number, each with "name" and "results": ["call result id"], then a last one with id "none" for every other result and for nobody called in time. "No answer" waits for the next try unless a branch names it', described: 'any number, each with "name" and "description" telling AI when to pick it, then a last one with id "none"', percent: 'two or more, each with "name" and "percent", adding up to 100', fixed: `exactly ${s.fixedBranches?.map(b => `"${b.id}" (${b.name})`).join(' and ')}` }[s.branching]}.` : ''}`).join('\n')}${team ? `
+${[...STEPS, ...teamSteps(team)].map(s => `- ${s.type}: ${s.description}.${s.needs?.length ? ` Needs a ${s.needs.join(' and ')}.` : ''}${fieldsOf(s, team).length ? ` Config: { ${configText(fieldsOf(s, team))} }` : ''}${s.outputs?.length ? ` Outputs: ${s.outputs.map(x => `{{steps.<id>.${x.key}}}`).join(', ')}` : ''}${s.branching ? ` Branches: ${{ filters: 'any number, each with "name" and "filters", first match wins, then a last one with id "none" for everyone else', results: 'any number, each with "name" and "results": ["call result id"], then a last one with id "none" for every other result and for nobody called in time. "No answer" waits for the next try unless a branch names it', described: 'any number, each with "name" and "description" telling AI when to pick it, then a last one with id "none"', percent: 'two or more, each with "name" and "percent", adding up to 100', fixed: `exactly ${s.fixedBranches?.map(b => `"${b.id}" (${b.name})`).join(' and ')}` }[s.branching]}.` : ''}`).join('\n')}${team ? `
 
 THE TEAM
 - "assign" gives the contact to a teammate or shares contacts out. Several who take turns is {"kind": "shared"}.
 - wait_reply with "from": "teammate" in its config waits until a teammate answers them. Its branches are the same two.
-- Without a person, a message goes out the usual way and a task goes to whoever has the contact. Name a teammate only when the owner does.` : ''}`
+- Without a person, a message goes out the usual way and a task goes to whoever has the contact. Name a teammate only when the owner does.` : `
+
+"assign" makes the contact the owner's, whose teammate id is "${FIRST_ID}", or nobody's.`}`
 
 const system = (team: boolean) => `You build automations for this CRM. You turn what the owner asks for into one that runs.
 
@@ -63,12 +66,12 @@ Rules
 - Step ids are the type, an underscore and a number: ai_write_1. Later steps use their outputs as {{steps.ai_write_1.text}}. An output only exists after its step has run.
 - A filter group is {"match": "all|any", "conditions": [{"field": "contact.type", "op": "includes_any", "value": ["lead"]}]}. Use only the fields and operators listed for the account. Tags: field contact.tag_ids with tag names. Use the tags this account has, and a new one only when the owner names it.
 - ${TAGS} They work wherever it says merge tags allowed, next to the other fields of the account.
-- Do only what was asked, with as few steps as it takes. A wait always comes before a follow-up. Use wait_reply when the next message depends on whether they answered.
-- Two ways to begin. Something happens: a trigger, "list": false, and it runs right away for that one person. Or the owner adds a list of people, such as leads from a file or everyone with a tag: no trigger and "list": true. Its emails then go out a few at a time, and it stops for whoever answers. No trigger with "list": false is for people who are added by hand now and then. The steps are the same either way, so a list can also get texts, calls and paths.
+- Do only what was asked, with as few steps as it takes. A wait always comes before a follow-up. Use wait_reply when the next message depends on whether they replied.
+- Two ways to begin. Something happens: a trigger, "list": false, and it runs right away for that one person. Or the owner adds a list of people, such as leads from a file or everyone with a tag: no trigger and "list": true. Its emails then go out a few at a time, and it stops for whoever replies. No trigger with "list": false is for people who are added by hand now and then. The steps are the same either way, so a list can also get texts, calls and paths.
 - An email after the first one is "thread": "reply" without a subject, so that it stays in the conversation, unless it is about something new. To answer an email that someone wrote to the owner, start with the trigger for it (customer_replied with channel email, or automation_event with replied). Then the first email is "thread": "reply" without a subject too.
 - What became of an earlier email can be a condition: emails.<step id>.opened, .clicked, .answered or .sent, with is_true or is_false. Put a wait of a day or more before it, because nobody opens an email right away.
 - To call someone, add a task of the type "call". It puts them on the owner's list of calls. Use wait_call after it when the next step depends on how the call went. To start when the owner says how any call went, use call_ended with status "picked" and "results".
-- "settings" is for what the owner says about the whole automation, and otherwise stays empty: {"stopOnResponse": true (it ends for whoever answers), "allowReentry": false (each person only once), "window": {"start": "09:00", "end": "18:00", "days": ["mon"]} (hours for texts and emails, without a list. Left out, it is 08:00 to 20:00 every day and messages at night wait for the morning. null means at any hour: when the owner asks for that, and always when messages are timed to an appointment), "sending": {"dailyLimit": 50, "newPerDay": 20, "windows": [{"days": ["mon"], "start": "09:00", "end": "11:00"}], "startDate": "2026-03-04"} (only with a list)}.
+- "settings" is for what the owner says about the whole automation, and otherwise stays empty: {"stopOnResponse": true (it ends for whoever replies), "allowReentry": false (each person only once), "window": {"start": "09:00", "end": "18:00", "days": ["mon"]} (hours for texts and emails, without a list. Left out, it is 08:00 to 20:00 every day and messages at night wait for the morning. null means at any hour: when the owner asks for that, and always when messages are timed to an appointment), "sending": {"dailyLimit": 50, "newPerDay": 20, "windows": [{"days": ["mon"], "start": "09:00", "end": "11:00"}], "startDate": "2026-03-04"} (only with a list)}.
 - Write the messages yourself, in the owner's voice, short and ready to send. When a message has to answer what someone wrote, use ai_write first and send its text.
 - When something the owner has to choose is missing, such as an agent, a link or a price, leave that field out and say so in "notes" in one plain sentence. Leave "notes" blank when nothing is open. It is off until the owner turns it on, so do not say that.
 
@@ -82,7 +85,7 @@ function accountText(a: Account) {
   const known = new Map(a.fields.map(f => [f.path, f]))
   return [
     list('Tags', a.tags.map(t => t.name)), list('Pipelines', a.pipelines.map(p => `${p.name} (id ${p.id}), stages ${p.stages.map(s => `${s.name} (id ${s.id})`).join(', ')}`)), list('Calendars', a.calendars.map(c => `${c.name} (id ${c.id})`)),
-    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), ...(a.team.length ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
+    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), ...(a.together ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
     `Fields: ${[...known.values()].filter(f => !f.path.endsWith('_id') || f.filterOnly).map(f => `${f.path} (${f.kind}${f.options && f.options.length <= 12 && !['contact.tag_ids', 'opportunity.stage_id', 'opportunity.pipeline_id', 'appointment.calendar_id'].includes(f.path) ? `: ${f.options.map(o => o.value).join('|')}` : ''}${f.mergeOnly ? ', merge tag only' : f.filterOnly ? ', filter only' : ''})`).join('; ')}; emails.<step id>.opened, .clicked, .answered, .sent (checkbox, filter only)`,
     `Operators by kind: ${Object.entries(OPERATORS).map(([k, ops]) => `${k}: ${ops.join(', ')}`).join('; ')}. The dates "in_last_days", "not_in_last_days" and "in_next_days" take a number. "between" and "not_between" take {"start": "HH:MM", "end": "HH:MM"}, so after hours is right_now.clock not_between the working hours.`,
   ].join('\n')
@@ -95,7 +98,7 @@ const TEAM_INPUTS: ConfigField['input'][] = ['give', 'who', 'person', 'send_as',
 const EMAIL_FIELD = /^emails\.(\w+)\.(opened|clicked|answered|sent)$/
 /** Checks everything Claude wrote against the catalog and the account. Names become ids, and whatever does not exist is dropped and listed. `before` is what it was asked to change. */
 function build(raw: any, a: Account, before?: WorkflowGraph) {
-  const inTeam = a.team.length > 0, lost: string[] = [], old = new Map<string, WorkflowStep>()
+  const inTeam = a.together, lost: string[] = [], old = new Map<string, WorkflowStep>()
   if (before) eachStep(before.steps, s => { old.set(s.id, s) })
   const pick = (value: unknown, from: { id: string; name: string }[], what: string) => {
     if (value == null || value === '') return undefined
@@ -279,7 +282,7 @@ export async function draftWorkflow({ prompt, graph, list: forList, model }: { p
   const a = account(), hidden = graph && hideHeaders(graph)
   const task = `This account has:\n${accountText(a)}\n\n${hidden ? `The automation as it is now${forList ? ', for a list of people' : ''}:\n${JSON.stringify(hidden.shown)}\n\nA value like "(kept private 1)" stands for one you do not get to see. Leave it as it is.\n\nChange it like this, and keep everything else exactly the same, ids included:\n${prompt}` : `Build this automation:\n${prompt}`}`
   const ask = async (text: string) => {
-    const reply = await askText({ kind: 'other', title: graph ? 'Change an automation' : 'Write an automation', system: system(a.team.length > 0), prompt: text, model })
+    const reply = await askText({ kind: 'other', title: graph ? 'Change an automation' : 'Write an automation', system: system(a.together), prompt: text, model })
     const raw = parseJson(reply.text.slice(reply.text.indexOf('{'), reply.text.lastIndexOf('}') + 1))
     if (!raw || typeof raw !== 'object') return { said: reply.text, raw: null, problems: ['The answer was not one valid JSON object'], graph: null, lost: [] }
     const built = build(raw, a, graph)

@@ -9,12 +9,12 @@ import { cn } from '@/lib/utils'
 const stay = (e: Event) => e.preventDefault()
 const holdClicks = () => window.addEventListener('click', stay, true), allowClicks = () => { setTimeout(() => window.removeEventListener('click', stay, true)) }
 /** Drag to reorder. `onReorder` gets the ids in their new order. */
-export function SortableList({ ids, onReorder, horizontal, children }: { ids: string[]; onReorder: (ids: string[]) => void; horizontal?: boolean; children: ReactNode }) {
+export function SortableList({ ids, onReorder, horizontal, children }: { ids: string[]; onReorder: (ids: string[], moved: string, over: string) => void; horizontal?: boolean; children: ReactNode }) {
   const pointer = useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), keyboard = useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   // Tabs open with Enter, so they are only dragged with the mouse. Their menu can move them too.
   const sensors = useSensors(pointer, horizontal ? null : keyboard)
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={holdClicks} onDragCancel={allowClicks} onDragEnd={({ active, over }) => { allowClicks(); if (over && active.id !== over.id) onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))) }}>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={holdClicks} onDragCancel={allowClicks} onDragEnd={({ active, over }) => { allowClicks(); if (over && active.id !== over.id) onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))), String(active.id), String(over.id)) }}>
       <SortableContext items={ids} strategy={horizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}>{children}</SortableContext>
     </DndContext>
   )

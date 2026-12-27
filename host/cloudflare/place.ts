@@ -16,8 +16,8 @@ export type Place = {
   restart(): void
   /** What went wrong while the data was brought up to date. Nothing was changed then. */
   failed?: Error
-  /** Counts what Cloudflare bills. Only while measuring. */
   meter?: (sql: string, cursor: Cursor) => void
+  usedUpAt?: number
 }
 declare const __place: Place
 export const place = __place

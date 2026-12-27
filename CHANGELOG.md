@@ -1,5 +1,52 @@
 # What changed
 
+## Next version
+
+**Setup**
+- **The setup asks where your CRM should run:** on this computer, at Cloudflare or at Vercel, with what each one costs. The move starts right after the setup.
+- It asks for your email and does not go on without a real one. You need it to sign in once your CRM runs online.
+- It asks for your website, and AI writes "What do you do?" from it. You can change the text before you go on. No website? Say so and write it yourself.
+- The sound button no longer lies on top of Settings.
+- Home does not ask for Supabase any more when your CRM runs at Cloudflare, which brings its own database.
+
+**You and your business**
+- "Write with AI" is also in Settings, under Your business. Your old text is one click away.
+- Your own logo: add it under Settings, Your business, and it takes the place of ours at the top left.
+- Your own picture under My profile, also when you work alone. It stands with your name at the bottom left of the menu.
+
+**Connections**
+- When your CRM runs at Cloudflare for free, its card shows how much of the day's limit is used and warns you from 80%. Once it is used up, a proper page says at what time it is back, in your own time.
+- OpenAI, Gemini, Grok and the others work when your CRM runs at Cloudflare. Only Claude did.
+- When a connection stops working, a bar at the top of every screen says what is wrong, with one button to the fix. You can hide it until tomorrow, and it comes back if it is still not solved.
+
+**Contacts, companies and opportunities**
+- Change one field on many at once: tick them, press Edit field and give the new value. Undo gives every one its own old value back. Automations only start if you tick it. Without the tick, whoever reaches the goal of one by it, or was waiting there for exactly this, is done there and gets nothing more.
+- Contacts, companies, the table of opportunities and the people of an automation show 50 to a page. The box at the top selects the page and offers all of them. Every stage on the opportunities board shows 50 and adds 50 more as you scroll.
+- Your own fields can be in folders. Settings, Fields shows fields and folders side by side, every record has a section for each folder that you can close, and menus with fields are grouped the same way.
+- Several conversations can be marked as read or closed at once, also without a team.
+- You can assign contacts, companies, opportunities, tasks, appointments and conversations to yourself, also while you work alone. Lists have an "Assigned to" column and can show everyone's, yours or what nobody has, and several can be assigned at once.
+- What you add is assigned to you by itself: contacts, companies, opportunities, tasks and appointments.
+- An import asks whom to assign the people to, or leaves them unassigned. So does a list of leads for an automation.
+- Every opportunity card shows whose it is at the top right. When only its contact is assigned, it shows that person paler, and a click on an empty face assigns it.
+- Automations, filters, smart lists and dashboards know "Assigned to" while you work alone too, and fields of the type Teammate no longer need a team.
+
+**Automations and email**
+- Automations can be in folders. They stand at the top of the list: open one, drag an automation onto it, or use "Move to" in its menu.
+- An email that could not be delivered is called "Bounced" everywhere, opens and clicks are "tracked", and people who write back have "replied".
+
+**Calendar and booking**
+- Change the color of each calendar right on the Calendar page: click its dot in the list under the month.
+- **The booking calendar on your own website:** "Add to your website" next to the booking link gives you one line to paste.
+
+**Calls, AI and the rest**
+- Calls can ring on your mobile or any other phone: here and there at once, there when nobody answers here, or only there. If you like, only in your hours, also with your computer off.
+- You can say whose a number is, on the page of the number and on the page of a person under Team, also while you work alone.
+- Dictate in Ask AI: click the microphone, talk, and read it before you send it.
+- Notifications on your computer come only while you are not looking at the CRM, open the right record with a click, and can be chosen under My profile, also when you work alone.
+- Find leads, AI Agents and Automations start in the middle of the page while there is nothing in them yet.
+- Files in messages, the previews of your booking page and website chat, and the Supabase SQL open in a small window of the app. When your CRM ran online they used to end with "Sign in to go on".
+- Newer versions of the packages Homou is built from, and three security warnings in them are closed.
+
 ## 1.0.1
 
 - Connecting a Google account from the app works again when your CRM runs online. It used to end with "Sign in to go on" in the browser.

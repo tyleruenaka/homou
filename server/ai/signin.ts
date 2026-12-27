@@ -78,7 +78,7 @@ async function withOpenRouter(w: Waiting, code: string) {
 // ---- The ChatGPT plan ----
 
 async function askToken(fields: Record<string, string>): Promise<Json> {
-  const res = await fetch(`${signInUrls.openai}/api/accounts/oauth/token`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: new URLSearchParams({ ...fields, resource: RESOURCE }) })
+  const res = await fetch(`${signInUrls.openai}/api/accounts/oauth/token`, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30_000), body: new URLSearchParams({ ...fields, resource: RESOURCE }) })
   const answer = await res.json().catch(() => ({})) as Json
   if (!res.ok) throw new SaidNo(res.status, answer, res.headers)
   return answer
@@ -129,6 +129,6 @@ plans.openai = {
     const now = plan()
     if (!now) return
     removeSetting(PLAN)
-    void fetch(`${signInUrls.openai}/api/accounts/oauth/revoke`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: new URLSearchParams({ token: now.refresh, token_type_hint: 'refresh_token', client_id: now.clientId }) }).catch(() => {})
+    void fetch(`${signInUrls.openai}/api/accounts/oauth/revoke`, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30_000), body: new URLSearchParams({ token: now.refresh, token_type_hint: 'refresh_token', client_id: now.clientId }) }).catch(() => {})
   },
 }

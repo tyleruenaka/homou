@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { AskButton, AssistantPanel } from '@/features/ai/assistant-panel'
 import { ask, chatModel, chatPath, currentThread, openThread, setDraft, useCurrentThread } from '@/features/chat/store'
 import { CommandPalette } from '@/features/command/command-palette'
+import { useAlerts } from '@/features/command/alerts'
 import { NotificationsMenu } from '@/features/command/notifications'
 import { useInboxOf } from '@/features/conversations/actions'
 import { AppEvents } from '@/features/leads/app-events'
@@ -20,7 +21,9 @@ import { Screens } from '@/features/needs/screens'
 import { NeedWindow } from '@/features/needs/window'
 import { usePhone } from '@/features/phone/phone-provider'
 import { RecordSheets } from '@/features/records/record-sheets'
+import { ConnectionBanner } from '@/features/settings/connection-banner'
 import { HoldLine } from '@/features/settings/hold'
+import { HostNext } from '@/features/settings/online-next'
 import { SupabaseLine } from '@/features/settings/supabase-work'
 import { SetupBar } from '@/features/setup/first-run'
 import { LookingBar } from '@/features/team/door'
@@ -125,6 +128,7 @@ export function Shell() {
   // As many as the list there shows, which goes by whose it is set to.
   const { who } = useInboxOf(), { data: unread } = useQuery({ queryKey: ['conversations', 'unread', who], queryFn: () => api.get<{ count: number }>(`/conversations/unread${qs({ who })}`) })
   const { data: review } = useQuery({ queryKey: ['approvals', 'count'], queryFn: () => api.get<{ count: number }>('/ai/approvals/count') })
+  useAlerts()
   // Seen in the browser's tab bar while you are on another page.
   useEffect(() => { document.title = unread?.count ? `(${unread.count}) Homou` : 'Homou' }, [unread?.count])
   useEffect(() => {
@@ -167,8 +171,8 @@ export function Shell() {
           <SidebarHeader className="top-row relative gap-1.5 p-2">
             {/* On a Mac the window's buttons have the first row, with nothing of ours but the bell at its other end. It is gone before it would pass behind them as the menu folds away. */}
             <div className="mt-[max(0px,calc(var(--room-top-left)-0.75rem))] flex h-7 items-center gap-2 pr-10 pl-2">
-              <span data-film="mark" className="size-5 shrink-0"><Mark ofWord={account?.businessName === ''} /></span>
-              <span data-film="name" className={cn('h-5 font-semibold tracking-tight', account?.businessName && 'truncate')}>{account && (account.businessName || <Letters />)}</span>
+              {account?.logo ? <img data-film="logo" src={account.logo} alt={account.businessName ? '' : 'Logo'} className="h-6 max-w-24 shrink-0 object-contain" /> : <span data-film="mark" className="size-5 shrink-0"><Mark ofWord={account?.businessName === ''} /></span>}
+              <span data-film="name" className={cn('h-5 font-semibold tracking-tight', account?.businessName && 'truncate')}>{account && (account.businessName || (!account.logo && <Letters />))}</span>
             </div>
             <NotificationsMenu className="absolute top-[max(0.5rem,calc((var(--room-top-left)-1.75rem)/2))] right-4 in-[.app]:transition-opacity in-[.app]:delay-100 in-[.app]:duration-75 in-[.app]:group-data-[state=collapsed]:opacity-0 in-[.app]:group-data-[state=collapsed]:delay-0" />
             <TopAction variant="outline" className="justify-start gap-2 px-2 font-normal text-muted-foreground shadow-none" onOpen={() => setSearchOpen(true)}><Search />Search<Kbd className="ml-auto">{keys('⌘K')}</Kbd></TopAction>
@@ -191,6 +195,7 @@ export function Shell() {
           <LookingBar />
           <SetupBar />
           <WayBack />
+          <ConnectionBanner />
           {/* The room top bars leave at their right end, for these buttons and for the window's own on Windows and Linux. With the panel beside the screen, they are above the panel instead. */}
           <div data-frame style={{ '--top-buttons': 1 + Number(calls) + Number(asks) } as React.CSSProperties} className={cn('relative flex min-h-0 flex-1 [--top-end:calc(0.75rem+var(--top-buttons)*2rem+var(--room-right))] sm:[--top-end:calc(1.5rem+var(--top-buttons)*2rem+var(--room-right))]', asks && assistantOpen && 'lg:[--top-end:1rem]')}>
             <SidebarInset className="min-w-0 overflow-clip"><Screens /></SidebarInset>
@@ -208,6 +213,7 @@ export function Shell() {
       <RecordSheets />
       <AppEvents />
       <NeedWindow />
+      <HostNext />
       <ProveWindow />
     </ShellContext>
   )

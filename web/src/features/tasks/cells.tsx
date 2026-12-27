@@ -5,7 +5,7 @@ import TextareaAutosize from 'react-textarea-autosize'
 import { FIRST_ID } from '@shared/team'
 import type { ContactView, TaskView } from '@shared/types'
 import { ContactSearch } from '@/components/app/contact'
-import { PersonAvatar, PersonName, PersonPicker, usePeople } from '@/components/app/person'
+import { PersonAvatar, PersonName, PersonPicker, useAssignees } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -102,18 +102,16 @@ export const ContactCell = memo(function ContactCell({ task, within, sheet }: Ce
   )
 })
 
-/** Whose task it is. In a new row it is yours until you pick somebody, or type @ and a name. */
 export const AssignedCell = memo(function AssignedCell({ task }: CellProps) {
-  const { t, draft } = useLive(task), { by } = usePeople(), may = useMay()('give')
+  const { t, draft } = useLive(task), { by } = useAssignees(), may = useMay()('give')
   const face = <button type="button" aria-label={`Assigned to: ${by(t.assignedId)?.name ?? 'nobody'}. Change`} disabled={!may && t.assignedId !== null} className={CELL}><PersonName id={t.assignedId} empty={<span className={HINT}>Assign</span>} /></button>
   if (draft) return may ? <PersonPicker value={t.assignedId} onChange={assignedId => draft.set({ assignedId })}>{face}</PersonPicker> : face
   return may || t.assignedId === null ? <AssignPicker things={{ what: 'tasks', ids: [t.id], name: t.title, about: t.contactName }} value={t.assignedId} name={`row:${t.id}`}>{face}</AssignPicker> : face
 })
 /** Who gave it to you, when it was not yourself. In the list of a record also whose it is, when it is not yours. */
 function Whose({ task: t, face }: { task: TaskView; face?: boolean }) {
-  const { team, me, by, callIt } = usePeople(), from = t.memberId ?? FIRST_ID
-  if (!team.length) return null
-  if (t.assignedId === me.id) return t.source === 'me' && from !== me.id && by(from) ? <span className="mr-1 shrink-0 text-xs text-muted-foreground">From {callIt(from)}</span> : null
+  const { team, me, by, callIt } = useAssignees(), from = t.memberId ?? FIRST_ID
+  if (team.length > 1 && t.assignedId === me.id) return t.source === 'me' && from !== me.id && by(from) ? <span className="mr-1 shrink-0 text-xs text-muted-foreground">From {callIt(from)}</span> : null
   return face && by(t.assignedId) ? <PersonAvatar id={t.assignedId} alone className="mr-1 size-4" /> : null
 }
 
@@ -218,11 +216,10 @@ export const MainCell = memo(function MainCell({ task, within, sheet }: CellProp
 })
 
 const bare = (content: ReactNode) => <div className="px-0.5">{content}</div>
-/** Every column there is, the first one always shown. "Assigned to" is only there with a team. */
-export const taskColumns = (props: Omit<CellProps, 'task'>, team = false): RecordColumn<TaskView>[] => [
+export const taskColumns = (props: Omit<CellProps, 'task'>): RecordColumn<TaskView>[] => [
   { id: 'title', label: 'Task', width: 330, min: 206, bare: true, cell: t => <div className="pl-2"><MainCell task={t} {...props} /></div> },
   { id: 'contact', label: 'Contact', width: 214, min: 122, bare: true, cell: t => bare(<ContactCell task={t} {...props} />) },
-  ...(team ? [{ id: 'assigned', label: 'Assigned to', width: 118, min: 96, bare: true, cell: (t: TaskView) => bare(<AssignedCell task={t} />) }] : []),
+  { id: 'assigned', label: 'Assigned to', width: 118, min: 96, bare: true, cell: t => bare(<AssignedCell task={t} />) },
   { id: 'dueAt', label: 'Due', width: 142, min: 130, bare: true, cell: t => bare(<DueCell task={t} />) },
   { id: 'type', label: 'Type', width: 88, min: 80, bare: true, cell: t => bare(<TypeCell task={t} />) },
   { id: 'priority', label: 'Priority', width: 104, min: 92, bare: true, descFirst: true, cell: t => bare(<PriorityCell task={t} />) },

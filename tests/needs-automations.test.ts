@@ -168,7 +168,7 @@ it('does not tell anybody to check how a tag is written when Cloudflare is what 
   const real = checkWorkflow(w.id), practice = checkWorkflow(w.id, true)
   expect(real.problems).toEqual([{ stepId: 'send_email_1', need: 'booking_links', message: needText('booking_links') }])
   expect(real.warnings.filter(p => p.need).map(p => [p.need, p.message])).toEqual([
-    ['unsubscribe_links', 'Unsubscribe links need Cloudflare. Your emails ask people to answer "stop" instead, and that works'], ['opens_clicks', 'Counting opens and clicks needs Cloudflare. Answers and emails that come back are counted anyway'],
+    ['unsubscribe_links', 'Unsubscribe links need Cloudflare. Your emails ask people to reply "stop" instead, and that works'], ['opens_clicks', 'Tracking opens and clicks needs Cloudflare. Replies and bounces are counted anyway'],
   ])
   expect([practice.problems, practice.warnings.some(p => p.need === 'booking_links')]).toEqual([[], true])
   db.delete(mailboxes).run()

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { PeopleInput } from '../shared/campaigns.ts'
 import type { WorkflowBranch, WorkflowStep } from '../shared/types.ts'
 import { saveAiSettings, useFakeModel } from '../server/ai/client.ts'
+import { lookAt } from '../server/ai/screen.ts'
 import { app } from '../server/app.ts'
 import { blocklist, calls, contacts, db, emailSends, mailboxes, messages, notifications, tasks, workflowPeople, workflowRuns, workflows } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
@@ -249,7 +250,7 @@ describe('answers', () => {
     const [both, hand] = [person(), person()], one = on([mail(1), pause(3), mail(2)], [both, hand]), two = on([mail(1), pause(3), mail(2)], [both], { sending: { includeBusy: true, startDate: '2027-06-09' } })
     await run(at(2027, 6, 7, 10), MIN)
     await reply(world.sent.find(x => x.contactId === both.id)!, 'Yes'); await settled()
-    expect([status(one, both)[0], status(two, both)]).toEqual(['replied', ['stopped', `Answered "${one.name}"`]])
+    expect([status(one, both)[0], status(two, both)]).toEqual(['replied', ['stopped', `Replied to "${one.name}"`]])
     vi.setSystemTime(Date.now() + MIN); await sendMessage({ contactId: hand.id, channel: 'email', subject: 'Lunch', body: 'Tomorrow?', mailboxId: 'a' }); vi.setSystemTime(Date.now() + MIN)
     await reply(world.sent.at(-1)!, 'Sure'); await settled()
     expect(status(one, hand)).toEqual(['replied', 'They wrote to you'])
@@ -393,6 +394,18 @@ describe('people on the list', () => {
 // ---- Every setting does something ----
 
 describe('settings', () => {
+  it('goes into a folder without counting as changed, and a copy of it lies there too', async () => {
+    box('a')
+    const w = on([mail(1)], [person()]), before = summaryOf(w.id)
+    vi.setSystemTime(START + HOUR)
+    expect((await req('PATCH', `/${w.id}`, { folder: ' Sales ' })).body.folder).toBe('Sales')
+    expect(summaryOf(w.id)).toMatchObject({ folder: 'Sales', updatedAt: before.updatedAt, hasUnpublishedChanges: false })
+    expect((await req('POST', `/${w.id}/duplicate`)).body.folder).toBe('Sales')
+    expect(lookAt('/workflows?folder=Sales').text).toContain('Automations in the folder "Sales": 2.')
+    expect((await req('POST', '', { name: 'Started in a folder', folder: 'Care' })).body.folder).toBe('Care')
+    await req('PATCH', `/${w.id}`, { name: 'Another name' }); expect(getWorkflow(w.id).folder).toBe('Sales')
+    await req('PATCH', `/${w.id}`, { folder: null }); expect(getWorkflow(w.id).folder).toBeNull()
+  })
   it('sends in several stretches of the day, and waits end when the next one opens', async () => {
     box('a', { gapMin: 1, gapExtra: 0, dailyLimit: 200 })
     const windows = [{ days: ['mon' as const, 'tue' as const], start: '09:00', end: '09:20' }, { days: ['mon' as const], start: '14:00', end: '14:20' }, { days: ['mon' as const], start: '14:10', end: '14:30' }]
@@ -432,7 +445,9 @@ describe('settings', () => {
     box('a', { gapMin: 1, dailyLimit: 200 }); setProtection({ bounceAfter: 10, bounceLimit: 50 })
     const w = on([mail(1)], Array.from({ length: 20 }, () => person()), { sending: { bounceLimit: 5 } }); await run(at(2027, 6, 7, 12), MIN)
     for (const x of world.sent.slice(0, 2)) { noteEvent(x.id, { type: 'bounce', hard: true }); await settled() }
-    expect(getWorkflow(w.id)).toMatchObject({ status: 'paused', pausedReason: 'Too many emails came back, 2 of 20. Check the addresses before you carry on' })
+    expect(getWorkflow(w.id)).toMatchObject({ status: 'paused', pausedReason: 'Too many emails bounced, 2 of 20. Check the addresses before you carry on' })
+    db.update(workflows).set({ pausedReason: 'Too many emails came back, 2 of 20. Check the addresses before you carry on' }).where(eq(workflows.id, w.id)).run(); publish(w.id)
+    noteEvent(world.sent[2].id, { type: 'bounce', hard: true }); await settled(); expect(getWorkflow(w.id).status).toBe('published')
   })
   it('puts Cc and Bcc on every email, without anyone who asked for none', async () => {
     box('a', { gapMin: 1 }); const quiet = person(); setDnd(quiet.id, { email: true }); db.insert(blocklist).values({ value: 'never.example' }).run()

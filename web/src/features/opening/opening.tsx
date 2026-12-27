@@ -8,12 +8,14 @@ import { BrandLogo, CONNECTION_BRAND } from '@/components/app/brand-logo'
 import { Mark } from '@/components/app/logo'
 import { Button } from '@/components/ui/button'
 import { macApp } from '@/features/leads/app'
+import { setTrip } from '@/features/needs/ask'
+import { hostNext } from '@/features/settings/online-next'
 import { useSetup } from '@/features/setup/first-run'
 import { api, showError } from '@/lib/api'
 import { fade, keepLook, rememberLook, showLook, tryLook, useShown } from '@/lib/look'
 import { SETUP, useAccount, usePref, type Account } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { choicesOf, needed, START, step, type Details, type Progress, type SceneKey } from './list'
+import { sceneToOpen, changesTo, choicesOf, needed, START, step, type Details, type Progress, type SceneKey } from './list'
 import { playOpening, useFilm } from './play'
 import { Circles, empty, FilmContext, frame, lookOf, Robot, VIEWS, type Room } from './scenes'
 import { makeSound } from './sound'
@@ -21,7 +23,7 @@ import { bring, countMenu, dim, fall, GLIDE, HEAVY, hurry, leave, light, lit, ma
 import './opening.css'
 
 const page = document.documentElement, DARK = lookOf('dark')
-const OF: (keyof Details)[] = ['ownerName', 'businessName', 'aboutBusiness', 'timezone', 'currency']
+const OF: (keyof Details)[] = ['ownerName', 'ownerEmail', 'businessName', 'website', 'aboutBusiness', 'timezone', 'currency']
 /** Which parts of the app are there already when one comes back to a scene in the middle. */
 const BUILT: [string[], after: string][] = [[['hello', 'mark'], 'name'], [['name', 'menu', 'edge'], 'business']]
 
@@ -62,13 +64,14 @@ function Curtain() {
 }
 
 function Film({ again, setup, account, room, kept, keep }: { again: boolean; setup: SetupView; account: Account; room: Room; kept: Progress | null; keep: (p: Progress | null) => void }) {
-  const qc = useQueryClient(), { setTheme } = useTheme(), shown = useShown(), { pathname } = useLocation(), navigate = useNavigate()
+  const qc = useQueryClient(), { setTheme } = useTheme(), shown = useShown(), { pathname, hash } = useLocation(), navigate = useNavigate()
   const [s, setS] = useState<Progress>(() => ({ ...START, ...kept, ...(again && { at: 'last' }) })), [details, setDetails] = useState<Details>(() => ({ ...Object.fromEntries(OF.map(k => [k, account[k]])) as Details, ...(!again && kept?.details) }))
-  const [on, setOn] = useState(false), [over, setOver] = useState(false), [loud, setLoud] = useState(true), [slow, setSlow] = useState(false)
+  const [on, setOn] = useState(false), [over, setOver] = useState(false), [loud, setLoud] = usePref('opening_sound', true), [slow, setSlow] = useState(false)
   const layer = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), flying = useRef<HTMLDivElement>(null), dot = useRef<HTMLDivElement>(null)
   const sound = useMemo(makeSound, []), opened = useRef(!again && s.at === START.at), point = useRef<Point>(null), ending = useRef(false), failed = useRef(false)
   const now = useRef({ s, details, account })
   now.current = { s, details, account }
+  useLayoutEffect(() => sound.set(loud), [sound, loud])
 
   // ---- What was entered ----
 
@@ -82,7 +85,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
   }, [s, details, on, again])
   /** On the screen at once, and in the CRM right after. */
   const save = async () => {
-    const changes = changed(), before = now.current.account
+    const changes = changesTo(now.current.details, now.current.account), before = now.current.account
     if (!Object.keys(changes).length) return
     qc.setQueryData<Account>(['settings', 'account'], old => old && { ...old, ...changes })
     try { await api.patch('/account', changes) } catch (err) { qc.setQueryData(['settings', 'account'], before); throw err }
@@ -151,6 +154,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
 
   const go = (by: 1 | -1, to = step(now.current.s, by)) => {
     if (!to || ending.current) return
+    to = sceneToOpen(to, now.current.details.ownerEmail, again)
     if (stage.current) leave(flying.current!, stage.current, [to, now.current.s.at].some(at => at === 'last' || at === 'look'))
     since.current = performance.now()
     stage.current?.scrollTo({ top: 0 })
@@ -165,9 +169,13 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
   useEffect(() => { document.title = again ? 'Homou' : 'Set up Homou' }, [again])
   useEffect(() => { if (on && !stage.current?.contains(document.activeElement)) stage.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }) }, [s.at, on])
   // A card may lead to a page of its own, such as the one for phone numbers. Here that is part of the scene, and Home has to stay underneath.
-  useEffect(() => { if (pathname !== '/' && !ending.current) void navigate('/', { replace: true }) }, [pathname, navigate])
+  useEffect(() => {
+    if (pathname === '/' || ending.current) return
+    if (s.at === 'connect:vercel' && hash === '#supabase') { setTrip(null); go(1, 'connect:supabase') }
+    void navigate('/', { replace: true })
+  }, [pathname, navigate])
   // A CRM from another computer came in, with everything these questions are about.
-  useEffect(() => { if (!again && on && !setup.pending && !ending.current && !failed.current && s.at !== 'last') { setS(old => ({ ...old, at: 'last', sample: false })) } }, [setup.pending, again, on, s.at])
+  useEffect(() => { if (!again && on && !setup.pending && !ending.current && !failed.current && s.at !== 'last') { setS(old => ({ ...old, at: 'last', sample: false, host: 'here' })) } }, [setup.pending, again, on, s.at])
 
   // ---- The end ----
 
@@ -243,6 +251,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
     showLook()
     setPace(1)
     playOpening(null)
+    if (!again && now.current.s.host !== 'here') hostNext.set(now.current.s.host)
   }
   const said = useRef(false)
   /** The last sentence is held while everything behind it is made ready. */
@@ -266,6 +275,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
   }, [on, s.at])
   const skip = async () => {
     if (ending.current) return
+    if (sceneToOpen('last', now.current.details.ownerEmail, again) === 'email') { if (s.at === 'email') stage.current?.querySelector('form')?.requestSubmit(); else go(1, 'email'); return }
     ending.current = true
     try {
       if (page.dataset.far != null) { tryLook(DARK) }
@@ -306,7 +316,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
   }, [sound])
 
   const logo = document.querySelector<HTMLElement>('[data-film=mark]'), mark = logo?.offsetParent ? place(logo) : null, side = document.querySelector<HTMLElement>('[data-slot=sidebar-gap]')?.offsetWidth ?? 0, bar = document.querySelector<HTMLElement>('[data-slot=sidebar-inset] > div > header')?.offsetHeight ?? 56
-  const word = !account.businessName && VIEW_ORDER.indexOf(view) > VIEW_ORDER.indexOf('business'), shelf = on && !again && ['goals', 'connect', 'all', 'people', 'last'].includes(view) ? needed(s.goals) : []
+  const word = !account.businessName && VIEW_ORDER.indexOf(view) > VIEW_ORDER.indexOf('business'), shelf = on && !again && ['goals', 'host', 'connect', 'all', 'about', 'people', 'last'].includes(view) ? needed(s) : []
   return (
     <FilmContext value={{ s, set: patch => setS(old => ({ ...old, ...patch })), details, change: patch => setDetails(old => ({ ...old, ...patch })), save: () => save().catch(showError), setup, room, point: point.current!, layer: () => flying.current!, go, calm, opened }}>
       <div ref={layer} data-film-layer role="dialog" aria-modal={!over} aria-label={again ? 'The opening' : 'Set up Homou'} className={cn('fixed inset-0 z-45 overflow-clip text-foreground select-none', over ? 'pointer-events-none' : 'dark')}>
@@ -325,14 +335,14 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
           </div>
         )}
         {on && !over && <div data-part="floor" aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-background from-50% to-transparent" style={{ left: room.phone ? 0 : side }} />}
-        {shelf.length > 0 && !over && <div data-row aria-hidden className="absolute bottom-3 flex gap-2.5 transition-opacity duration-500 max-md:gap-1.5" style={{ left: room.phone ? 56 : room.x }}>{shelf.map(key => { const has = choicesOf(key).find(c => setup.connected[c]); return <Waiting key={key} brand={has || choicesOf(key).length === 1 ? CONNECTION_BRAND[has ?? choicesOf(key)[0]] : undefined} name={key} here={s.at === `connect:${key}`} on={!!has} /> })}</div>}
+        {shelf.length > 0 && !over && <div data-row aria-hidden className={cn('absolute bottom-3 flex gap-2.5 transition-opacity duration-500 max-md:gap-1.5', shelf.length > 5 && 'max-md:gap-1 max-md:[&>*]:size-8')} style={{ left: room.phone ? 56 : room.x }}>{shelf.map(key => { const has = choicesOf(key).find(c => setup.connected[c]); return <Waiting key={key} brand={has || choicesOf(key).length === 1 ? CONNECTION_BRAND[has ?? choicesOf(key)[0]] : undefined} name={key} here={s.at === `connect:${key}`} on={!!has} /> })}</div>}
         {!over && <div className="top-row absolute inset-x-0 top-0 h-(--top-h)" />}
         <div ref={flying} />
         <Robot layer={() => flying.current!} />
         <div ref={dot} data-point aria-hidden><div><div data-breathe="yes"><Light part="halo" size={[240, 240]} color={[86, 148, 255]} strength={fall(0.42)} /><span data-dot /><span data-bar /></div></div></div>
         {!over && (
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-3 motion-safe:animate-in motion-safe:duration-1000 motion-safe:fade-in-0">
-            <Button variant="ghost" size="icon" className="text-foreground/50" aria-label={loud ? 'Turn the sound off' : 'Turn the sound on'} aria-pressed={!loud} title={loud ? 'Sound off' : 'Sound on'} onClick={() => { setLoud(!loud); sound.set(!loud) }}>{loud ? <Volume2 /> : <VolumeX />}</Button>
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-3 md:justify-end md:gap-1 motion-safe:animate-in motion-safe:duration-1000 motion-safe:fade-in-0">
+            <Button variant="ghost" size="icon" className="text-foreground/50 md:order-last" aria-label={loud ? 'Turn the sound off' : 'Turn the sound on'} aria-pressed={!loud} title={loud ? 'Sound off' : 'Sound on'} onClick={() => setLoud(!loud)}>{loud ? <Volume2 /> : <VolumeX />}</Button>
             {s.at !== 'last' && (
               <div className="flex items-center gap-1 [&>button]:text-[13px] [&>button]:font-normal [&>button]:text-foreground/50">
                 {on && s.at !== START.at && <Button variant="ghost" size="sm" className="motion-safe:animate-in motion-safe:duration-700 motion-safe:fade-in-0" aria-label="Back" onClick={back}><ChevronLeft className="sm:-ml-1" /><span className="max-sm:hidden">Back</span></Button>}
@@ -345,7 +355,7 @@ function Film({ again, setup, account, room, kept, keep }: { again: boolean; set
     </FilmContext>
   )
 }
-const VIEW_ORDER = ['name', 'business', 'look', 'about', 'pipeline', 'goals', 'all', 'connect', 'people', 'last']
+const VIEW_ORDER = ['name', 'email', 'business', 'website', 'look', 'pipeline', 'goals', 'host', 'all', 'connect', 'about', 'people', 'last']
 
 function Light({ part, size: [width, height], color, strength, className }: { part: string; size: [number, number]; color: number[]; strength: (far: number) => number; className?: string }) {
   const box = useRef<HTMLCanvasElement>(null)

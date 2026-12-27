@@ -284,19 +284,21 @@ export class FakeModels {
   slow = 0
   /** Closed connections, so a test can see that stopping really stops. */
   hungUp = 0
+  sounds: Buffer[] = []
+  said = ' Call Maya tomorrow at ten. '
   private talks: Talk[] = []
   private tickets = new Map<string, Ticket>()
   private server!: http.Server
   base = ''
 
   async start(port = 0) {
-    this.server = http.createServer((q, s) => { let body = ''; q.setEncoding('utf8'); q.on('data', d => { body += d }).on('end', () => void this.answer(q, s, body)) }).listen(port, '127.0.0.1')
+    this.server = http.createServer((q, s) => { const parts: Buffer[] = []; q.on('data', d => { parts.push(d) }).on('end', () => void this.answer(q, s, Buffer.concat(parts))) }).listen(port, '127.0.0.1')
     await new Promise(ok => this.server.once('listening', ok))
     this.base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`
     return this
   }
   stop() { this.server.closeAllConnections(); this.server.close() }
-  forget() { this.asked = []; this.rude = {}; this.talks = []; this.hungUp = 0; this.countless = false; this.late = false; this.slow = 0 }
+  forget() { this.sounds = []; this.asked = []; this.rude = {}; this.talks = []; this.hungUp = 0; this.countless = false; this.late = false; this.slow = 0 }
   reqs = (company?: FakeCompany) => this.asked.filter(a => a.heard && (!company || a.company === company)).map(a => a.heard!)
 
   /** Lets what stands in for Claude in a test speak through one company, over the wire and back. */
@@ -316,7 +318,7 @@ export class FakeModels {
     }
   }
 
-  private async answer(q: http.IncomingMessage, s: http.ServerResponse, text: string) {
+  private async answer(q: http.IncomingMessage, s: http.ServerResponse, sent: Buffer) {
     const [, company, ...rest] = new URL(q.url!, 'http://x').pathname.split('/') as [string, FakeCompany, ...string[]], ticket = rest[0]?.startsWith('~') ? this.tickets.get(rest.shift()!) : undefined, path = `/${rest.join('/')}`
     const json = (status: number, body: unknown, headers = {}) => { if (!s.destroyed) s.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body)) }
     const gone = new AbortController()
@@ -325,7 +327,18 @@ export class FakeModels {
       const key = q.headers.authorization?.replace('Bearer ', '') ?? q.headers['x-goog-api-key'] ?? ''
       const plan = company === 'openai' && !!this.plan && key === this.plan
       if (!ticket && company !== 'ollama' && !plan && key !== this.keys[company] && path !== '/auth/keys') throw company === 'mistral' ? new No(401, { detail: 'Invalid API Key' }) : company === 'grok' ? new No(400, { code: 'invalid-argument', error: 'Incorrect API key provided' }) : company === 'openrouter' ? new No(401, { error: { code: 401, message: 'User not found.' } }) : company === 'gemini' ? new No(401, { error: { code: 'authentication', message: 'API key not valid' } }) : openaiNo('Incorrect API key provided', 'invalid_api_key', 401)
-      const body = text ? JSON.parse(text) as Json : {}, kind = kindOf(company)
+      if (path === '/audio/transcriptions') {
+        this.asked.push({ company, path, heard: null, headers: q.headers })
+        const rude = this.rude[company]?.shift(), form = await new Response(new Uint8Array(sent), { headers: { 'content-type': q.headers['content-type']! } }).formData(), file = form.get('file')
+        if (rude) throw new No(rude.status, rude.body, rude.headers)
+        if (plan || !['openai', 'groq'].includes(company)) throw openaiNo('Unknown request URL', null, 404)
+        if ([...form.keys()].some(k => !['file', 'model'].includes(k))) throw openaiNo('Unrecognized request argument supplied')
+        if (form.get('model') !== { openai: 'gpt-transcribe', groq: 'whisper-large-v3-turbo' }[company as string]) throw openaiNo('The model does not exist', 'model_not_found', 404)
+        if (!(file instanceof File) || !/\.(webm|mp4|ogg)$/.test(file.name)) throw openaiNo('Invalid file format.')
+        this.sounds.push(Buffer.from(await file.arrayBuffer()))
+        return json(200, { text: this.said })
+      }
+      const text = sent.toString(), body = text ? JSON.parse(text) as Json : {}, kind = kindOf(company)
       if (path !== kind.path) { this.asked.push({ company, path, heard: null, headers: q.headers }); return json(200, plan && path === '/models' ? { models: [{ slug: 'gpt-6.2-sol', display_name: 'GPT-6.2 Sol', visibility: 'list' }, { slug: 'gpt-6-luna', display_name: 'GPT-6 Luna', visibility: 'list' }, { slug: 'hidden', display_name: 'Hidden', visibility: 'hide' }] } : this.other(company, path, body)) }
       const rude = this.rude[company]?.shift()
       if (rude && !rude.after) throw new No(rude.status, rude.body, rude.headers)

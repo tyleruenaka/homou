@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format, isBefore, set, startOfDay, startOfToday, startOfTomorrow } from 'date-fns'
-import { ArrowUpRight, Building2, CalendarClock, Check, CheckCheck, ChevronRight, Circle, CircleCheck, FlaskConical, Mail, MessageSquare, MoreHorizontal, Phone, Sparkles, Users, Video, X, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarClock, Check, CheckCheck, ChevronRight, Circle, CircleCheck, FlaskConical, Globe, Mail, MessageSquare, MoreHorizontal, Phone, Sparkles, Users, Video, X, type LucideIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -56,7 +56,7 @@ export default function HomePage() {
   const { data: account } = useAccount()
   const first = (me && !me.alone ? me.name : account?.ownerName)?.trim().split(/\s+/)[0]
   return (
-    <Page title="Home" whose={<PersonFilter value={whose.value} onChange={whose.setValue} />}>
+    <Page title="Home" whose={me && !me.alone && <PersonFilter value={whose.value} onChange={whose.setValue} />}>
       <div data-film="home" className="@container space-y-6">
         <header>
           <p className="text-muted-foreground">{format(now, 'EEEE, MMMM d')}</p>
@@ -149,10 +149,10 @@ function PracticeNotice() {
 
 // ---- First run ----
 
-const TODO: Record<string, string> = { about: 'Write it', contacts: 'Add contacts' }
+const TODO: Record<string, string> = { about: 'Write it', contacts: 'Add contacts', online: 'Set up' }
 /** For the steps that are not about one connection, which has a logo. */
-const STEP_ICONS: Record<string, LucideIcon> = { about: Building2, contacts: Users, ai: Sparkles }
-const toolsFor = (step: string) => TOPICS.find(t => t.key === step)?.cards.filter(c => !c.more) ?? []
+const STEP_ICONS: Record<string, LucideIcon> = { about: Building2, contacts: Users, ai: Sparkles, online: Globe }
+const toolsFor = (step: string) => TOPICS.find(t => t.key === step)?.cards.filter(c => !c.more && c.key !== 'vercel') ?? []
 const logosFor = (step: string) => toolsFor(step).map(c => <BrandLogo key={c.key} brand={CONNECTION_BRAND[c.key]} name={c.name} className="size-4" />)
 function StepIcon({ step }: { step: string }) {
   const Icon = STEP_ICONS[step]
@@ -274,7 +274,7 @@ function useFirst<T>(rows: T[]) {
 }
 /** Whose it is, where it could be somebody else's. Among one's own only what is nobody's says so. */
 function Face({ id, whose }: { id: string | null; whose: Whose }) {
-  return whose === 'all' || (!id && (whose === 'me' || whose === 'both')) ? <PersonAvatar id={id} alone /> : null
+  return useMe()?.alone ? null : whose === 'all' || (!id && (whose === 'me' || whose === 'both')) ? <PersonAvatar id={id} alone /> : null
 }
 function useTodayCache() {
   const qc = useQueryClient()

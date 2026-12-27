@@ -33,6 +33,7 @@ You can use the CRM right away. Everything below is optional, in any order. The 
 | Texts, calls in the CRM, voicemail | with [Twilio](#twilio) and a phone number. Texts to US phones also need a registration, which takes a few days |
 | Booking links, website chat, unsubscribe links, who opened or clicked | with [Cloudflare](#cloudflare). It puts one small page online, and the CRM stays on your computer |
 | Suggested replies, Ask AI, agents, everything AI writes | with an [AI](#claude) |
+| Dictating in Ask AI | in Chrome, Edge, Safari and the Mac app by itself, everywhere with an API key of [OpenAI or Groq](#claude) |
 | The same data on several computers of yours | with [Supabase](#supabase) |
 | Teammates on their own computers, and everything going on while this one is off | by [running it online](#run-it-online), on your own account at Cloudflare or Vercel |
 
@@ -49,9 +50,9 @@ Leave that window open while you use the CRM. Closing it stops the CRM. The addr
 
 **From the folder to the app:** close the CRM in the folder and open the app. On the first screen of the setup, click **Take your data along** and choose the folder. Everything is copied, also your connections, and the folder stays as it is. Use only one of the two from then on, or people get things twice.
 
-The first time, it asks who you are and what you want to keep track of, and offers to fill itself with made-up people. You can skip all of it. What is left is listed on **Home**, under **Get set up**. Hidden that list? **Settings > Data > Show it on Home**.
+The first time, it asks for your name, email and website, what you want to keep track of and where it should run, and offers to fill itself with made-up people. You can skip everything except your email. What is left is listed on **Home**, under **Get set up**. Hidden that list? **Settings > Data > Show it on Home**.
 
-For alerts about new messages and reminders, click the bell at the top left, then **Turn on**.
+Your computer can show new messages, calls and reminders while you are in another window: click the bell at the top left, then **Turn on**. Which ones, you choose under **Settings > My profile > Notices**. In a browser the CRM has to stay open in a tab. The app does it by itself, also with its window closed. The app and a browser tab open at the same time both show them.
 
 ## Claude
 
@@ -206,7 +207,7 @@ You can also add people by hand to any automation, at any time.
 4. Choose **Try it in practice** first. A day takes a minute and nothing leaves the computer.
 5. **Turn on**.
 
-Each inbox starts slowly and sends a little more every day, up to its limit. Whoever answers, bounces or unsubscribes gets no more. A later email answers in the same thread or starts a new one, you choose. Answers land in **Conversations** with a label, such as "Interested".
+Each inbox starts slowly and sends a little more every day, up to its limit. Whoever replies, bounces or unsubscribes gets no more. A later email replies in the same thread or starts a new one, you choose. Replies land in **Conversations** with a label, such as "Interested".
 
 Changed the steps while it is on? People get them after **Make changes live**. **Pause** holds everyone where they are, and **Carry on** goes on from there. **Stats** shows how every email, text and call did.
 
@@ -223,7 +224,7 @@ Texts, calls and voicemail. Paid. $1.15 a month for the number, about 1 cent a t
 
 People can call and text you right away. **You can call US and Canadian phones once Twilio has verified who you are.** That is free, happens on Twilio's own site and takes one to three days. **Texts to US numbers need registration first**, or phone companies block them. Click **Start registration** on the same page: the CRM asks for everything, checks it the way a reviewer does, sends it to Twilio and follows it until it is approved. The check of your ID happens on Twilio's own site. If Twilio does not take registrations from the CRM on your account, you send yours there too, with every line ready to copy. Buying a number needs no approval, only texting the US does. Plan one to three days for Twilio to verify your business, then up to a week for the review.
 
-Calls ring in the browser while the CRM is open. When nobody answers, or it is closed, callers get voicemail. They can ring your own phone as well, see below.
+Calls ring in the browser while the CRM is open. When nobody answers, or it is closed, callers get voicemail. They can ring your mobile or any other phone as well, see below.
 
 ## Phone numbers
 
@@ -234,7 +235,7 @@ Calls ring in the browser while the CRM is open. When nobody answers, or it is c
 - **For each number:** click it for a name, whose it is, who rings, and its own greeting. When somebody else gets the number, that greeting does not go along.
 - **Recording and transcripts**, for each number: off at first. Recording is a quarter of a cent a minute, a transcript 2.4 cents. Twilio also keeps every recording and voicemail, for a twentieth of a cent a minute each month: 1,000 minutes are 50 cents a month. The CRM has a copy of its own, so you can delete them at Twilio. A computer voice tells the other side, because in many places everybody on the call has to agree. For transcripts Twilio wants you to accept its AI terms once, and the switch leads there. You find both in the dialer and in the conversation.
 - **A greeting in your own voice:** click **Record your own** or **Add a file**, listen, then **Use it**. Callers hear it with the CRM closed too.
-- **Ring my own phone too:** off at first, because Twilio charges for the second call. You press 1 to take a call, so the voicemail of your phone never gets a customer. It works once Twilio has verified who you are, like every call to a US or Canadian phone.
+- **Ring your mobile:** open the number and choose under **Calls**: here and on another phone, here and then another phone, or only another phone. In a team that phone can also be the last one, when nobody answers. Switch on **Only in my hours** and it rings there only then. Twilio keeps your hours, so the mobile is quiet at night with your computer off too. It is off at first, because Twilio charges for the second call. Whoever answers presses 1 to take the call, so the voicemail of that phone never gets a customer. It works once Twilio has verified who you are, like every call to a US or Canadian phone.
 - **Hand a call over** in the call window: ask a teammate first while the customer hears music, or hand it over right away. If nobody takes it, it comes back to you, and then to voicemail.
 - **No longer needed?** Open it and click the three dots. **Stop using it here** keeps it at Twilio, which still charges for it. **Give it back to Twilio** ends that, and you may not get the same number again.
 
@@ -309,7 +310,7 @@ Every card under **Settings > Connections** has a **Test it** button. It does wh
 | Supabase | Writes a record and a file, reads them and deletes them | Free |
 | Google | Sends yourself an email and adds an event, then removes both | Free |
 | Twilio | Your numbers, what answers your calls, your balance and your registration. Nothing rings | Free |
-| Cloudflare | Opens your page, counts an open, books a time and cancels it | Free |
+| Cloudflare | Opens your page, tracks an open, books a time and cancels it | Free |
 | GitHub | Reads one file | Free |
 
 The Twilio card can also text or call your own phone. That costs a cent or two, and the button says so.

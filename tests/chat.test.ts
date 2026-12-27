@@ -345,7 +345,7 @@ describe('setting things up from a chat', () => {
     const maya = listContacts({ search: 'Maya Chen' }).rows[0]
     const { how, said } = await using('Set all of this up please',
       ['save_template', { name: 'First hello', channel: 'email', subject: 'Hello', body: 'Hi {{contact.first_name}},\n\nA & B <c>\nBye' }],
-      ['save_tag', { tag: 'gold', color: '#ff0000' }], ['save_field', { object: 'contact', name: 'Shoe size', options: ['S', 'M'] }],
+      ['save_tag', { tag: 'gold', color: '#ff0000' }], ['save_field', { object: 'contact', name: 'Shoe size', options: ['S', 'M'], folder: 'Sizes' }], ['save_field', { name: 'Hat size', folder: 'sizes' }], ['list_options', { kind: 'custom_fields' }],
       ['save_list', { name: 'Warm ones', filters: { match: 'all', conditions: [{ field: 'contact.tag_ids', op: 'includes_any', value: ['warm lead'] }] } }],
       ['save_pipeline', { name: 'Partners', stages: [{ name: 'New' }, { name: 'Signed', chance: 100 }] }],
       ['save_calendar', { name: 'Quick call', durationMin: 15, hours: { mon: '09:00-12:00, 13:00-17:00', fri: 'closed' } }],
@@ -354,7 +354,9 @@ describe('setting things up from a chat', () => {
     expect([how.every(h => h.endsWith(':done')), said.filter(s => /There is|not/.test(s))]).toEqual([true, []])
     expect(listTemplates().find(t => t.name === 'First hello')!.body).toBe('<p>Hi {{contact.first_name}},</p><p>A &amp; B &lt;c><br>Bye</p>')
     expect(listTags().find(t => t.name === 'gold')).toMatchObject({ color: '#ff0000', contactCount: 1 })
-    expect(listFields('contact').find(f => f.name === 'Shoe size')).toMatchObject({ type: 'select', options: ['S', 'M'] })
+    expect(listFields('contact').find(f => f.name === 'Shoe size')).toMatchObject({ type: 'select', options: ['S', 'M'], folder: 'Sizes' })
+    expect(listFields('contact').find(f => f.name === 'Hat size')!.folder).toBe('Sizes')
+    expect(said.join()).toContain('contact.hat_size: Hat size, text, in the folder "Sizes"')
     expect(listContacts({ filters: listSmartLists().find(l => l.name === 'Warm ones')!.filters }).total).toBe(listTags().find(t => t.name === 'warm lead')!.contactCount)
     expect(listPipelines().find(p => p.name === 'Partners')!.stages.map(s => [s.name, s.probability])).toEqual([['New', 0], ['Signed', 100]])
     expect(listCalendars().find(c => c.name === 'Quick call')).toMatchObject({ durationMin: 15, availability: { mon: [{ start: '09:00', end: '12:00' }, { start: '13:00', end: '17:00' }], fri: [] } })

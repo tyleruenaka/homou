@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import Database from 'better-sqlite3'
-import type { HomePhase, HostKey, HostNote, HostView, OnlineState } from '../../shared/host.ts'
+import { whenFree, type HomePhase, type HostKey, type HostNote, type HostView, type OnlineState } from '../../shared/host.ts'
 import { COMPANIES, COMPANY } from '../../shared/models.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { onlyAtHome } from '../ai/companies.ts'
@@ -79,7 +79,7 @@ async function ask(what: string, { json, body, headers, patience = pace.patience
       // Only what the copy itself says counts. A page of the company in front of it means that it is not up.
       if (said?.code && res.status !== 503 && said.code !== 'internal') throw new Refused(said.error ?? 'It said no', said.code)
       why = `it answers with ${res.status}`
-      words = said?.code && said.code !== 'internal' ? said.error : undefined
+      words = said?.code && said.code !== 'internal' ? said.error?.replace('at midnight UTC', whenFree()) : undefined
     } catch (err) {
       if (err instanceof Refused) throw err
       words = undefined
@@ -621,6 +621,6 @@ export function view(): HostView {
   return {
     phase, online: false, host: h ? { key: h.key, name: h.card.name } : null, address: shown(), domain, since: since || null, lines: lines.slice(-8), busy: !!running, problem,
     share: pack?.total ? Math.min(1, pack.done / pack.total) : null, version: VERSION, onlineVersion: version, cards: hosts.map(x => x.card),
-    leftover: phase === 'here' && !!secret, runsOn: phase === 'here' && !!secret && !rested && !!h && 'rest' in h, up: seen.up, stored: null, connected: Object.fromEntries(hosts.flatMap(x => { const a = accountOf(x.key); return a ? [[x.key, { account: a.name }]] : [] })),
+    leftover: phase === 'here' && !!secret, runsOn: phase === 'here' && !!secret && !rested && !!h && 'rest' in h, up: seen.up, stored: null, usage: null, connected: Object.fromEntries(hosts.flatMap(x => { const a = accountOf(x.key); return a ? [[x.key, { account: a.name }]] : [] })),
   }
 }

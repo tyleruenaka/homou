@@ -7,7 +7,7 @@
 
 [data-opening=film]:not([data-far]) {
   [data-slot=sidebar-container], [data-slot=sidebar-footer], [data-slot=sidebar-inset] > div > header { border-color: transparent }
-  :where([data-film=mark], [data-film=name], [data-film=hello], [data-slot=sidebar-inner] [data-slot=sidebar-menu-item], [data-slot=sidebar-header] button, [data-slot=sidebar-footer] > *, [data-slot=sidebar-inset] > div > header > *, [data-top-buttons] button, [data-film=home] > :not(header), [data-film=home] > header > :not([data-film=hello]), [data-film=home] section, [data-film=home] section li) {
+  :where([data-film=mark], [data-film=logo], [data-film=name], [data-film=hello], [data-slot=sidebar-inner] [data-slot=sidebar-menu-item], [data-slot=sidebar-header] button, [data-slot=sidebar-footer] > *, [data-slot=sidebar-inset] > div > header > *, [data-top-buttons] button, [data-film=home] > :not(header), [data-film=home] > header > :not([data-film=hello]), [data-film=home] section, [data-film=home] section li) {
     /* Light goes quickly and comes slowly. */
     opacity: 0; transition: opacity .3s ease-out;
   }
@@ -24,7 +24,7 @@
 [data-opening=film][data-glimpse=gone]:not([data-far]) :is([data-slot=sidebar-inner] [data-slot=sidebar-menu-item], [data-slot=sidebar-header] button) { opacity: 0; transition: opacity 1.1s ease-out }
 /* The light has landed in the logo, and from there the lights go on: `--far` says how far away something is, from 0 to 1. */
 [data-opening=film]:not([data-far])[data-lit~=all] {
-  :is([data-film=hello], [data-slot=sidebar-inner] [data-slot=sidebar-menu-item][data-slot], [data-slot=sidebar-header] button, [data-slot=sidebar-footer] > *, [data-slot=sidebar-inset] > div > header > *, [data-top-buttons] button, [data-film=home] > :not(header), [data-film=home] > header > :not([data-film=hello]), [data-film=home] section, [data-film=home] section li) {
+  :is([data-film=logo], [data-film=hello], [data-slot=sidebar-inner] [data-slot=sidebar-menu-item][data-slot], [data-slot=sidebar-header] button, [data-slot=sidebar-footer] > *, [data-slot=sidebar-inset] > div > header > *, [data-top-buttons] button, [data-film=home] > :not(header), [data-film=home] > header > :not([data-film=hello]), [data-film=home] section, [data-film=home] section li) {
     opacity: 1; transition: opacity calc(.8s * var(--pace, 1)) cubic-bezier(.3, 0, .3, 1) calc(var(--far, 0) * .9s * var(--pace, 1));
   }
   /* What holds the sections is not there to be seen. */

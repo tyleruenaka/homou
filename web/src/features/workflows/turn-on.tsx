@@ -163,7 +163,7 @@ function Plan({ workflow: { draft: graph, settings: s, people: p, practice }, ch
       {sending && check.perDay > 0 && <Row label="How fast">{check.perDayNow < check.perDay ? `${plural(check.perDayNow, 'email')} on the first day, later up to ${check.perDay.toLocaleString()} a day` : `Up to ${check.perDay.toLocaleString()} emails a day`}{check.daysToFinish ? `. Done in ${aboutDays(check.daysToFinish)}` : ''}</Row>}
       {sending && <Row label="When">{windowsText(sending.windows)}</Row>}
       {emails > 0 && boxes.length > 0 && <Row label="From">{as && names.person ? as.kind === 'assigned' ? 'Whoever has them' : names.person(as.id) : boxes.length === 1 ? /* A block of its own, or its first letter becomes a big one. */ <span className="inline-block">{boxes[0].email}</span> : `${boxes.length} mailboxes, ${split ? `split ${boxes.map(m => split[m.id] ?? 0).join(' / ')}` : 'taking turns'}`}</Row>}
-      <Row label="It stops">{s.stopOnResponse ? `for anyone who answers${sending?.stopForCompany ? ', and their colleagues' : ''}` : 'when they are through all steps. Answers do not stop it'}</Row>
+      <Row label="It stops">{s.stopOnResponse ? `for anyone who replies${sending?.stopForCompany ? ', and their colleagues' : ''}` : 'when they are through all steps. Replies do not stop it'}</Row>
     </dl>
   )
 }

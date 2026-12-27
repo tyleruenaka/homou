@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isUsedUp, USED_UP } from '../host/cloudflare/limits.ts'
+import { CAPPED, isCapped, isUsedUp, USED_UP } from '../host/cloudflare/limits.ts'
 import { sqlite } from '../server/db/index.ts'
 import { cloudflare, where } from '../server/host/cloudflare.ts'
 import type { Made, Plan } from '../server/host/types.ts'
@@ -115,14 +115,18 @@ describe('putting the CRM online at Cloudflare', () => {
   })
   it('says why nothing works on a used-up day, whoever noticed it', () => {
     for (const said of ['Exceeded allowed rows read in Durable Objects free tier.', USED_UP, `Error: ${USED_UP}`]) expect(isUsedUp(new Error(said)), said).toBe(true)
-    expect(isUsedUp(new Error('Network connection lost.'))).toBe(false)
+    expect(isUsedUp(new Error('Exceeded allowed duration in Durable Objects free tier.'))).toBe(true)
+    for (const said of ['Network connection lost.', 'Durable Object exceeded its CPU time limit and was reset.', 'Durable Object\'s isolate exceeded its memory limit and was reset.', 'Exceeded the account\'s spending cap for Durable Objects.', CAPPED]) expect(isUsedUp(new Error(said)), said).toBe(false)
+    expect([isCapped(new Error('Exceeded the account\'s spending cap for Durable Objects.')), isCapped(new Error(USED_UP))]).toEqual([true, false])
   })
   it('fits into the free plan, and says before the move when it does not', async () => {
     fake.plan = 'free'
+    const planThere = () => fake.scripts.get('robin-studio-crm')!.metadata.bindings.find((b: { name: string }) => b.name === 'CRM_PLAN').text
     // Neither a sixth schedule nor more computing time is to be had there. It runs without both.
     fake.crons = true
     expect((await put()).parts.plan).toBe('free')
     expect(fake.scripts.get('robin-studio-crm')!.metadata.limits).toBeUndefined()
+    expect(planThere()).toBe('free')
     await cloudflare.remove(made({ worker: 'robin-studio-crm', mark: fake.scripts.get('robin-studio-crm')!.tags[1] }))
     sqlite.exec("with recursive c(i) as (select 1 union all select i + 1 from c where i < 14000) insert into contacts (id, first_name, email, type, additional_emails, additional_phones, dnd, custom, created_at, updated_at) select 'c' || i, 'P' || i, 'p' || i || '@client.test', 'lead', '[]', '[]', '{}', '{}', i, i from c")
     const kept: Record<string, string> = {}
@@ -130,6 +134,7 @@ describe('putting the CRM online at Cloudflare', () => {
     // With the paid plan it goes on in the same place.
     fake.plan = 'paid'
     expect((await put({ parts: kept })).parts).toMatchObject({ worker: 'robin-studio-crm', plan: 'paid' })
+    expect(planThere()).toBe('paid')
   })
   it('says what is wrong with a token, and looks at nothing else in the account', async () => {
     expect(await cloudflare.check(fake.token, {})).toEqual({ accounts: [{ id: fake.account.id, name: 'Robin Studio' }] })

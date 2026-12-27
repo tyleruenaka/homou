@@ -118,7 +118,7 @@ export async function emailStep(visit: Visit): Promise<Plan> {
 
   // Null: made before there was a choice, so Google puts it with the last one that has the same subject.
   const thread = threadOf(graph, step) ?? null, mine = thread === 'reply' && !c.test ? lastOf(run) : undefined, theirs = thread === 'reply' && !mine ? startedWith(c) : undefined, earlier = mine ?? theirs
-  if (thread === 'reply' && !c.test && !earlier) return skip('there is no earlier email to answer')
+  if (thread === 'reply' && !c.test && !earlier) return skip('there is no earlier email to reply to')
   // Their email is answered from the mailbox they wrote to.
   const from = box ?? (c.test || theirs ? undefined : boxFor(w, contact.id, contact.sample || c.practice))
   if (from && 'skip' in from) return skip(from.skip)

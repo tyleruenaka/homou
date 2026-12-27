@@ -1,6 +1,6 @@
 import { CALL, MEET, whereOf, type BookingDoc, type BookingField, type PublicCalendar } from '../shared/booking.ts'
 import type { ConsentTexts } from '../shared/widget.ts'
-import { escape, ICON } from './store.ts'
+import { escape, ICON, SCHEME, type Theme } from './store.ts'
 import type { Links } from './widget-page.ts'
 
 /** An appointment as the person who booked it sees it. `waiting`: the owner still has to say yes. `again`: where to book another one. */
@@ -33,6 +33,7 @@ export type PageData = {
   booking?: BookedView
   /** The two boxes for texts. `phone`: the question they belong to. `seal` proves that the words next to them came from us. */
   consent?: { phone: string; legal: string; texts: ConsentTexts; links: Links; seal: string }
+  embed?: Theme
   /** Where a preview starts. */
   show?: 'pick' | 'form' | 'done'
 }
@@ -122,7 +123,10 @@ footer{max-width:980px;margin:16px auto 0;color:var(--soft);font-size:13px;text-
 .times{border-left:0;scroll-margin-top:12px}.list{position:static;overflow:visible;padding:12px 20px 40px}.list ul{grid-template-columns:repeat(3,minmax(0,1fr))}.time{min-height:46px}.side{padding:20px 20px 48px;max-width:none}.day{height:44px}.btn.main,.btn.stop{flex:1 1 100%}.btn.line:not(.small),.btn.plain{flex:1 1 auto}.plain:first-child{margin-left:0}.gone,.later .words,.later .facts{display:none}.later .side .words{display:block}.later .about{padding-bottom:16px}footer{margin:0;padding:0 20px 32px}}
 @media (max-width:340px){.list ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.embed body{min-height:0;padding:0;background:transparent}.embed .card{border:1px solid var(--line);border-radius:16px;overflow:hidden}.embed .card:has(+footer){border-radius:16px 16px 0 0}.embed footer{margin:0 auto;padding:12px 20px;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 16px 16px}
+@media (max-width:900px){.embed footer{max-width:640px}}
 `
+const DARK = '(prefers-color-scheme:dark)', WHEN_DARK = { light: 'not all', dark: 'all', auto: DARK }
 
 /** Runs in the visitor's browser. It is turned into text, so it can only use what is inside it. */
 function client() {
@@ -165,7 +169,8 @@ function client() {
   const firstWeekday = (() => { try { const l = new Intl.Locale(navigator.language) as any; return ((l.getWeekInfo?.() ?? l.weekInfo)?.firstDay ?? 7) % 7 } catch { return 0 } })()
 
   // ---- State ----
-  let booking = D.booking ?? null, ticket = D.ticket, id = crypto.randomUUID()
+  const uuid = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16))
+  let booking = D.booking ?? null, ticket = D.ticket, id = uuid()
   let known = new Set(D.times?.slots), until = D.times?.until ?? Date.now(), loading: Promise<void> | null = null, broken = false
   let byDay = new Map<string, number[]>(), day = '', month = '', chosen = 0, note = '', who = ''
   const typed: Record<string, string | boolean> = { name: D.guest?.name ?? '', email: D.guest?.email ?? '' }
@@ -201,18 +206,25 @@ function client() {
     known = new Set(); until = Date.now(); chosen = 0; sort(); pick()
   })
 
+  const tell = (what: { height: number; show?: number } | { go: string }) => parent.postMessage({ homou: what }, '*')
+  const height = () => Math.ceil(document.body.getBoundingClientRect().height)
+  if (D.embed) new ResizeObserver(() => tell({ height: height() })).observe(document.body)
+  const lookAt = (el: HTMLElement) => tell({ height: height(), show: el.getBoundingClientRect().top + scrollY })
+
   // ---- Choosing a day and a time ----
   /** `browsed`: they went to another month themselves. Until then it opens where the first time is. */
   let picking = false, moving = false, browsed = false
   /** The first day with room. Someone who moves an appointment starts at the day it is on now. */
   const first = (): string | undefined => { const days = [...byDay.keys()], from = moving && booking ? dayOf(booking.startAt) : ''; return days.find(d => d >= from) ?? days[0] }
   function pick(message = '') {
+    const later = document.body.className
     picking = true; browsed = broken = false; note = message
     document.body.className = ''
     if (!byDay.has(day)) day = (day && [...byDay.keys()].find(d => d >= day)) || first() || ''
     month = monthOf(day || dayOf(Date.now()))
     step.replaceChildren(h('div', { class: 'pick' }, h('div', { class: 'cal', id: 'cal' }), h('div', { class: 'times', id: 'times' })))
     draw()
+    if (D.embed && later) lookAt(step)
   }
   const show = (m: string) => { month = m; browsed = true; broken = false; note = ''; draw() }
   function draw(focusDay?: string) {
@@ -261,7 +273,10 @@ function client() {
     draw(d)
     const n = byDay.get(d)!.length
     say.textContent = `${n} open ${n === 1 ? 'time' : 'times'} on ${format(utc(d), { weekday: 'long', month: 'long', day: 'numeric' }, 'UTC')}`
-    if (matchMedia('(max-width:640px)').matches) document.getElementById('times')!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
+    if (!matchMedia('(max-width:640px)').matches) return
+    const times = document.getElementById('times')!
+    if (D.embed) lookAt(times)
+    else times.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
   }
   function keys(e: KeyboardEvent) {
     const from = (e.target as HTMLElement).dataset.day
@@ -299,7 +314,8 @@ function client() {
     const heading = h('h2', { tabindex: -1 }, title)
     step.replaceChildren(h('div', { class: 'side' }, ...make(heading)))
     heading.focus({ preventScroll: true })
-    if (step.getBoundingClientRect().top < 0 || innerWidth <= 640) scrollTo({ top: step.offsetTop - 8 })
+    if (D.embed) lookAt(step)
+    else if (step.getBoundingClientRect().top < 0 || innerWidth <= 640) scrollTo({ top: step.offsetTop - 8 })
   }
   const back = (go: () => void) => h('button', { type: 'button', class: 'back', onclick: go }, icon('left'), 'Back')
   const wrong = h('p', { class: 'alert', role: 'alert' })
@@ -352,12 +368,12 @@ function client() {
       if (r.ok) {
         booking = r.booking as BookedView
         withBox?.closest('li')?.remove()
-        history.replaceState(null, '', `/m/${booking.token}`)
+        if (!D.embed) history.replaceState(null, '', `/m/${booking.token}`)
         D.api = `/m/${booking.token}`; until = Date.now(); known = new Set()
         done('booked')
-        if (/^https?:\/\//i.test(D.redirectUrl)) location.href = D.redirectUrl
+        if (/^https?:\/\//i.test(D.redirectUrl)) { if (D.embed) tell({ go: D.redirectUrl }); else location.href = D.redirectUrl }
       } else if (r.code === 'stale' && again < 3) { ticket = r.ticket; await new Promise(go => setTimeout(go, 2100)); return submit(again + 1) }
-      else if (r.code === 'taken') { learn(r, true); id = crypto.randomUUID(); pick(r.error) }
+      else if (r.code === 'taken') { learn(r, true); id = uuid(); pick(r.error) }
       else if (r.errors) complain(r.errors)
       else fail(r.error)
     }
@@ -393,7 +409,7 @@ function client() {
       D.mode === 'preview' ? h('p', { class: 'lead' }, 'This is a preview, so nothing was booked.') : null, facts(b, undefined, !off),
       !off && !b.waiting ? calendars(b) : null,
       b.canMove || b.canCancel ? h('div', { class: 'row' }, b.canMove && h('button', { type: 'button', class: 'btn plain', onclick: () => { moving = true; if (!known.size && until < NEVER) until = Date.now(); chosen = 0; pick() } }, 'Move it'), b.canCancel && h('button', { type: 'button', class: 'btn plain', onclick: cancel }, 'Cancel it')) : null,
-      off && b.again ? h('div', { class: 'row' }, h('a', { class: 'btn main', href: b.again }, 'Book a new time')) : null])
+      off && b.again ? h('div', { class: 'row' }, h('a', { class: 'btn main', href: D.embed ? `${b.again}?embed=${D.embed}` : b.again }, 'Book a new time')) : null])
     document.title = `${title}: ${D.name}`
   }
   function sure() {
@@ -464,13 +480,33 @@ export function bookingHtml(d: PageData, nonce: string): string {
   // One that is booked can be somewhere else than its type says.
   const { kind, text } = d.booking ? { kind: whereOf(d.booking.place), text: d.booking.place } : { kind: d.place, text: d.placeText }
   const shown = kind === 'google_meet' ? MEET : kind === 'phone' ? CALL : /^https?:\/\//i.test(text) ? 'Online' : text
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title>
+  return `<!doctype html><html lang="en"${d.embed ? ' class="embed"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title>
 <meta name="robots" content="noindex"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(`${lengthWords(d.minutes)}${shown ? `, ${shown}` : ''}. Pick a time that suits you.`)}">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#161618" media="(prefers-color-scheme:dark)">
-${ICON}<style nonce="${nonce}">${CSS}</style></head>
+${ICON}<style nonce="${nonce}">${CSS.replace(DARK, WHEN_DARK[d.embed ?? 'auto'])}</style></head>
 <body><main class="card"><section class="about"><div>${d.business ? `<p class="from">${escape(d.business)}</p>` : ''}<h1>${escape(d.name)}</h1></div>
 <ul class="facts"><li>${CLOCK}<span>${lengthWords(d.minutes)}</span></li>${shown && kind !== 'none' ? `<li>${PLACES[kind]}<span>${escape(shown)}</span></li>` : ''}${d.people && d.mode !== 'manage' ? `<li>${PERSON}<label class="zone"><span class="sr">Who it is with</span><select id="with"><option value="">Whoever is free</option>${d.people.map(p => `<option value="${escape(p.id)}">${escape(p.name)}</option>`).join('')}</select>${DOWN}</label></li>` : ''}<li>${GLOBE}<label class="zone"><span class="sr">Your timezone</span><select id="zone"></select>${DOWN}</label></li></ul>
 ${d.description ? `<p class="words">${escape(d.description)}</p>` : ''}</section>
 <section id="step" aria-label="Book a time"><noscript><p class="side">Turn on JavaScript in your browser to see the open times.</p></noscript></section></main>${d.consent ? `<footer>${escape(d.consent.legal)} · <a href="${escape(d.consent.links.privacy)}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${escape(d.consent.links.terms)}" target="_blank" rel="noopener">Terms</a></footer>` : ''}
 <p id="say" class="sr" role="status"></p><script type="application/json" id="data">${JSON.stringify(d).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')}</script><script nonce="${nonce}">(${client.toString()})()</script></body></html>`
 }
+
+function frameIn(address: string, scheme: string) {
+  const frame = document.createElement('iframe')
+  frame.src = address; frame.title = 'Book a time'; frame.loading = 'lazy'
+  frame.setAttribute('scrolling', 'no')
+  frame.style.cssText = `display:block;width:100%;height:560px;border:0;color-scheme:${scheme}`
+  document.currentScript!.after(frame)
+  addEventListener('message', e => {
+    const what = e.source === frame.contentWindow && e.data?.homou
+    if (!what) return
+    if (what.height > 0) frame.style.height = `${what.height}px`
+    if (/^https?:\/\//i.test(what.go)) location.href = what.go
+    if (typeof what.show !== 'number') return
+    const at = frame.getBoundingClientRect().top + what.show
+    if (at >= 0 && at < innerHeight / 2) return
+    frame.style.scrollMarginTop = `${12 - what.show}px`
+    frame.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })
+  })
+}
+export const embedScript = (page: string, theme: Theme) => `(${frameIn.toString()})(${JSON.stringify(`${page}?embed=${theme}`)},${JSON.stringify(SCHEME[theme])})`

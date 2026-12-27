@@ -34,17 +34,19 @@ export type ActorContext = {
   depth: number
   /** The teammate behind it, however far it went. Null: the CRM itself, or there is no team. */
   by: string | null
+  alone?: boolean
   /** What that person may see. Also there while they change something, so a service can ask `seesAll`. Null: everything. */
   eyes: Eyes | null
   /** Questions to the database only find what `eyes` may see. Only while somebody reads: a change is checked at the door and then sees everything. */
   looks: boolean
 }
+export const NO_START = 98
 type Switch = Pick<ActorContext, 'actor' | 'depth'> & Partial<ActorContext>
 const NOBODY: ActorContext = { actor: 'me', depth: 0, by: null, eyes: null, looks: false }
 const store = new AsyncLocalStorage<ActorContext>()
 export const currentActor = (): ActorContext => store.getStore() ?? NOBODY
 /** Runs fn so everything it changes is recorded as done by this actor. Who is behind it and what they see stay as they are unless they are given. `runId` left out is none. */
-export const runAs = <T>(ctx: Switch, fn: () => T): T => { const { by, eyes, looks } = currentActor(); return store.run({ by, eyes, looks, ...ctx }, fn) }
+export const runAs = <T>(ctx: Switch, fn: () => T): T => { const { by, eyes, looks, alone } = currentActor(); return store.run({ by, eyes, looks, ...(!('by' in ctx) && { alone }), ...ctx }, fn) }
 /** The CRM's own work, whoever caused it: it sees everything. `by` stays, so what comes of it still says who was behind it. */
 export const asCrm = <T>(fn: () => T): T => runAs({ ...currentActor(), eyes: null, looks: false }, fn)
 /** The other way round, in the middle of a change: only what whoever is behind it sees. For a change that finds its records by a filter, a name or "whoever is next", because the door only checks ids. */

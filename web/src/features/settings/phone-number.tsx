@@ -5,12 +5,12 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { CALL_COSTS, NOTICE } from '@shared/calls'
 import { NUMBER_SAYS } from '@shared/registration'
-import { FIRST_ID, type Ring } from '@shared/team'
+import { FIRST_ID, readPhone, type Ring } from '@shared/team'
 import type { PhoneLine, PhoneStatus, PhoneTexting, PhoneUses } from '@shared/views'
 import { useConfirm } from '@/components/app/confirm'
 import { FieldInput } from '@/components/app/field-input'
 import { MultiSelect } from '@/components/app/multi-select'
-import { PersonAvatar, PersonName, PersonPicker, usePeople } from '@/components/app/person'
+import { Face, PersonAvatar, PersonName, PersonPicker, usePeople } from '@/components/app/person'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -29,7 +29,7 @@ import { Notice, Out, Row, useChange, usePhoneStatus } from './phone'
 import { priceText } from './phone-get'
 import { ownLink } from './phone-texting'
 import { VoiceGreeting } from './voice-greeting'
-import { WhoRings } from './who-rings'
+import { apart, WhereItRings, WhoRings } from './who-rings'
 
 type LinePatch = Partial<{ label: string | null; greeting: string | null; toVoicemail: boolean; isDefault: true; ring: Ring | null; record: boolean; notice: string; transcripts: boolean }>
 
@@ -46,8 +46,8 @@ export function useOpenNumber() {
 }
 /** One number in a list: what it is called, whose it is, what is on, and whether its texts get through. */
 export function NumberRow({ line: l, status, onOpen }: { line: PhoneLine; status: PhoneStatus; onOpen: () => void }) {
-  const { me, by, callIt } = usePeople(), state = l.gone ? { label: 'Not at Twilio any more', dot: 'bg-destructive' } : l.elsewhere ? { label: 'Calls go elsewhere', dot: 'bg-warning' } : TEXTING[l.texting.state]
-  const on = l.gone ? ['Nothing goes out or comes in'] : [l.toVoicemail && 'Straight to voicemail', l.record && 'Recording on', l.transcripts && 'Transcripts on', l.monthly && `${priceText(l.monthly)} a month`]
+  const { me, by, callIt } = usePeople(), self = useMe(), { phone, when } = apart(l.ring), other = phone ? readPhone(phone).phone : (!me && self?.ringPhone ? self.phone : null), state = l.gone ? { label: 'Not at Twilio any more', dot: 'bg-destructive' } : l.elsewhere ? { label: 'Calls go elsewhere', dot: 'bg-warning' } : TEXTING[l.texting.state]
+  const on = l.gone ? ['Nothing goes out or comes in'] : [l.toVoicemail ? 'Straight to voicemail' : other && `${phone && when === 'only' ? 'Only rings' : 'Also rings'} ${phoneText(other)}`, l.record && 'Recording on', l.transcripts && 'Transcripts on', l.monthly && `${priceText(l.monthly)} a month`]
   return (
     <li className="relative flex items-center gap-3 px-4 py-3 first:rounded-t-lg last:rounded-b-lg hover:bg-accent/50">
       <span className="min-w-0 flex-1">
@@ -55,6 +55,7 @@ export function NumberRow({ line: l, status, onOpen }: { line: PhoneLine; status
           <button type="button" onClick={onOpen} className="truncate font-medium tabular-nums outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">{l.label || phoneText(l.number)}</button>
           {l.isDefault && status.lines.length > 1 && <Badge variant="secondary" className="shrink-0">Default</Badge>}
           {me && <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">{by(l.memberId) ? <><PersonAvatar id={l.memberId} />{l.memberId === me.id ? 'Yours' : `${callIt(l.memberId)}'s`}</> : "Everybody's"}</span>}
+          {self?.alone && l.memberId && <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground"><Face person={self} />Yours</span>}
         </span>
         <span className="block text-[13px] text-pretty text-muted-foreground tabular-nums">{[l.label && phoneText(l.number), ...on].filter(Boolean).join(' · ') || (l.sms ? 'Texts and calls' : 'Calls only')}</span>
         <State {...state} className="mt-0.5 sm:hidden" />
@@ -89,8 +90,8 @@ function Inside({ line: l, status, onClose }: { line: PhoneLine; status: PhoneSt
         <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums">{number}{l.isDefault && many && <Badge variant="secondary">Default</Badge>}{l.monthly && !l.gone && <span className="text-[13px]">{priceText(l.monthly)} a month</span>}</p>
       </div>
       {(l.gone || l.elsewhere) && <div className="px-4 pb-4">{l.gone ? <Notice>{number} is not on your Twilio account any more. Nothing goes out from it and nothing comes in. {admin ? 'Get another one, or take it off your list.' : 'Ask an admin.'}</Notice> : <Notice>Calls to this number do not ring here{l.elsewhere === 'nothing' ? '' : `. They go to ${l.elsewhere}`}, because it was changed at Twilio.{owner && <p className="mt-2"><Button size="sm" variant="outline" disabled={repair.isPending} onClick={() => repair.mutate(undefined)}>{repair.isPending && <Spinner />}Set it up again</Button></p>}</Notice>}</div>}
-      {admin && (me || (many && !l.gone)) && <div className="space-y-4 border-t p-4">
-        {me && <Setting label="Assigned to"><BelongsTo line={l} /></Setting>}
+      {admin && <div className="space-y-4 border-t p-4">
+        <Setting label="Assigned to"><BelongsTo line={l} /></Setting>
         {many && !l.gone && (!me ? <Setting label="New people">{l.isDefault ? <p className="pt-1.5 text-pretty">Texts and calls to them go out from this one. It is your default.</p> : makeDefault('Make it your default')}</Setting>
           : l.isDefault ? <Setting label="New people"><p className="pt-1.5 text-pretty">{by(l.memberId) ? `Automations write to them from this one. Better make one that is everybody's the default, or they go out from ${l.memberId === me.id ? 'yours' : `${callIt(l.memberId)}'s`}.` : 'Automations write to them from this one, and so does everybody without a number of their own. It is the default.'}</p></Setting>
             : !l.memberId && <Setting label="New people">{makeDefault('Make it the default')}</Setting>)}
@@ -98,13 +99,8 @@ function Inside({ line: l, status, onClose }: { line: PhoneLine; status: PhoneSt
       {!l.gone && <>
         <div className="border-t p-4">
           <Setting label="Calls" htmlFor={`${id}-calls`}>
-            {me ? <WhoRings id={`${id}-calls`} line={l} disabled={save.isPending} onSave={patch => save.mutate(patch)} /> : (
-              <Select value={l.toVoicemail ? 'voicemail' : 'ring'} disabled={save.isPending} onValueChange={v => save.mutate({ toVoicemail: v === 'voicemail' })}>
-                <SelectTrigger id={`${id}-calls`} className="w-full max-w-72 bg-background"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="ring">Ring here, then voicemail</SelectItem><SelectItem value="voicemail">Straight to voicemail</SelectItem></SelectContent>
-              </Select>
-            )}
-            {!l.toVoicemail && <p className="mt-2 text-[13px] text-pretty text-muted-foreground">{me ? <>Each one rings for {status.ringSeconds} seconds. Whoever only wants to ring in their working hours sets that under {l.memberId === me.id || !admin ? <Link to="/settings/profile#calls" className="text-foreground underline underline-offset-4">My profile</Link> : 'My profile'}.</> : `It rings for ${status.ringSeconds} seconds.`}</p>}
+            {me ? <WhoRings id={`${id}-calls`} line={l} save={save} /> : <WhereItRings id={`${id}-calls`} line={l} many={many} save={save} />}
+            {!l.toVoicemail && <p className="mt-2 text-[13px] text-pretty text-muted-foreground">{me ? <>Each one rings for {status.ringSeconds} seconds. Whoever only wants to ring in their working hours sets that under {l.memberId === me.id || !admin ? <Link to="/settings/profile#calls" className="text-foreground underline underline-offset-4">My profile</Link> : 'My profile'}.</> : `${apart(l.ring).when === 'after' && l.ring ? 'Each one rings' : 'It rings'} for ${status.ringSeconds} seconds, then callers get voicemail.`}</p>}
           </Setting>
         </div>
         <Recording line={l} admin={admin} />
@@ -149,32 +145,32 @@ function Recording({ line: l, admin }: { line: PhoneLine; admin: boolean }) {
 
 /** Gives a number to somebody, or makes it everybody's. Taking it from somebody asks once, because their calls and texts go out from another one then, and so does a greeting that callers will not hear any more. */
 export function useGiveNumber() {
-  const confirm = useConfirm(), { by, callIt } = usePeople(), { data: status } = usePhoneStatus(), save = useChange(({ sid, memberId }: { sid: string; memberId: string | null }) => api.patch<PhoneStatus>(`/phone/lines/${sid}`, { memberId }))
+  const confirm = useConfirm(), { me, by, callIt } = usePeople(), { data: status } = usePhoneStatus(), save = useChange(({ sid, memberId }: { sid: string; memberId: string | null }) => api.patch<PhoneStatus>(`/phone/lines/${sid}`, { memberId }))
   const give = async (l: PhoneLine, id: string | null) => {
     if (id === (l.memberId ?? null)) return
     const whose = by(l.memberId), number = phoneText(l.number), was = whose && (callIt(whose.id) === 'You' ? 'Your' : `${callIt(whose.id)}'s`)
     const greeted = l.greeting || status?.spoken[l.number]
-    if ((was || greeted) && !await confirm({ title: id ? `Give ${number} to ${callIt(id) === 'You' ? 'yourself' : callIt(id)}?` : `Make ${number} everybody's?`, description: [was && `${was} calls and texts go out from another number then, and whoever calls this one reaches ${id ? (callIt(id) === 'You' ? 'you' : callIt(id)) : callIt(FIRST_ID) === 'You' ? 'you' : callIt(FIRST_ID)}.`, greeted && 'Its own greeting does not go along.'].filter(Boolean).join(' '), action: id ? 'Give it' : "Make it everybody's" })) return
+    if (me && (was || greeted) && !await confirm({ title: id ? `Give ${number} to ${callIt(id) === 'You' ? 'yourself' : callIt(id)}?` : `Make ${number} everybody's?`, description: [was && `${was} calls and texts go out from another number then, and whoever calls this one reaches ${id ? (callIt(id) === 'You' ? 'you' : callIt(id)) : callIt(FIRST_ID) === 'You' ? 'you' : callIt(FIRST_ID)}.`, greeted && 'Its own greeting does not go along.'].filter(Boolean).join(' '), action: id ? 'Give it' : "Make it everybody's" })) return
     save.mutate({ sid: l.sid, memberId: id })
   }
   return { give, busy: save.isPending }
 }
-/** The numbers somebody can have: theirs, and those nobody has, so no teammate loses one by accident. */
-export const numbersFor = (id: string, status: PhoneStatus) => status.lines.filter(l => !l.gone && (l.memberId ?? id) === id)
-/** The numbers of one person, the other way round: on their page and on My profile. */
+export const numbersToGive = (status: PhoneStatus) => status.lines.filter(l => !l.gone)
 export function PickNumbers({ id, status, className }: { id: string; status: PhoneStatus; className?: string }) {
-  const { give } = useGiveNumber(), lines = numbersFor(id, status)
+  const { give } = useGiveNumber(), { by, callIt } = usePeople(), lines = numbersToGive(status), theirs = lines.filter(l => l.memberId === id).map(l => l.sid)
+  const holder = (l: PhoneLine) => { const other = l.memberId !== id && by(l.memberId); return other && (callIt(other.id) === 'You' ? 'Yours now' : `${callIt(other.id)}'s now`) }
   return (
     <MultiSelect
-      aria-label="Number" placeholder="Uses everybody's" className={cn('tabular-nums', className)} options={lines.map(l => ({ value: l.sid, label: l.label || phoneText(l.number), hint: [l.label && phoneText(l.number), l.isDefault && 'The default for everybody'].filter(Boolean).join(' · ') }))}
-      value={lines.filter(l => l.memberId).map(l => l.sid)} onChange={now => { const l = lines.find(l => now.includes(l.sid) !== !!l.memberId); if (l) void give(l, l.memberId ? null : id) }}
+      aria-label="Assigned number" placeholder="Pick a number" className={cn('tabular-nums', className)} options={lines.map(l => ({ value: l.sid, label: l.label || phoneText(l.number), hint: [l.label && phoneText(l.number), holder(l), l.isDefault && 'The default for everybody'].filter(Boolean).join(' · ') }))}
+      value={theirs} onChange={now => { const l = lines.find(l => now.includes(l.sid) !== theirs.includes(l.sid)); if (l) void give(l, theirs.includes(l.sid) ? null : id) }}
     />
   )
 }
 /** One number, one person. */
 function BelongsTo({ line: l }: { line: PhoneLine }) {
-  const { by } = usePeople(), whose = by(l.memberId), { give, busy } = useGiveNumber()
-  return <PersonPicker value={l.memberId ?? null} nobody="Everybody" onChange={id => void give(l, id)}><Button variant="outline" role="combobox" aria-label="Assigned to" disabled={busy} className="w-full max-w-72 justify-between bg-background px-3 font-normal has-[>svg]:px-3">{whose ? <PersonName id={whose.id} full /> : 'Everybody'}<ChevronDown className="text-muted-foreground opacity-50" /></Button></PersonPicker>
+  const { by } = usePeople(), self = useMe(), whose = by(l.memberId), { give, busy } = useGiveNumber()
+  return <><PersonPicker value={l.memberId ?? null} nobody="Everybody" onChange={id => void give(l, id)}><Button variant="outline" role="combobox" aria-label="Assigned to" disabled={busy} className="w-full max-w-72 justify-between bg-background px-3 font-normal has-[>svg]:px-3">{whose ? <PersonName id={whose.id} full /> : self?.alone && l.memberId ? <span className="flex min-w-0 items-center gap-2"><Face person={self} />You</span> : 'Everybody'}<ChevronDown className="text-muted-foreground opacity-50" /></Button></PersonPicker>
+    {self?.alone && <p className="mt-1.5 text-[13px] text-pretty text-muted-foreground">It makes a difference once you are not alone in here. <Link to="/settings/team" className="whitespace-nowrap text-foreground underline underline-offset-4">Add a teammate</Link></p>}</>
 }
 
 /** The two ways to part with a number. */

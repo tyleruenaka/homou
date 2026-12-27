@@ -217,7 +217,7 @@ export async function lookFor<T>(look: () => Promise<T | null | undefined>): Pro
   return asked ? null : undefined
 }
 /** A text to the owner's own phone, about 1 cent. */
-export const testText = async (s: PhoneState, from: string, to: string) => (await twilio(s, 'POST', `${account(s)}/Messages.json`, { From: from, To: to, Body: 'Test from your CRM. Texting works, no need to answer. Reply STOP to opt out.' }, timing.sendTimeout, true)).sid as string
+export const testText = async (s: PhoneState, from: string, to: string) => (await twilio(s, 'POST', `${account(s)}/Messages.json`, { From: from, To: to, Body: 'Test from your CRM. Texting works, no need to reply. Reply STOP to opt out.' }, timing.sendTimeout, true)).sid as string
 export const readText = (s: PhoneState, sid: string) => twilio(s, 'GET', `${account(s)}/Messages/${sid}.json`)
 /** The last texts from a number, to see whether carriers let it through already. */
 export const lastTexts = async (s: PhoneState, from: string) => (await twilio(s, 'GET', `${account(s)}/Messages.json?${new URLSearchParams({ From: from, PageSize: '50' })}`)).messages as Json[]

@@ -3,13 +3,13 @@ import { sqlite } from '../server/db/index.ts'
 import { eventsSettled, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { ruleOf } from '../server/lib/rights.ts'
 import { getSetting, removeSetting, setSetting } from '../server/lib/settings.ts'
-import { SCRIPT, VOICE_FUNCTION } from '../server/providers/twilio-function.ts'
+import { hoursSettings, SCRIPT, VOICE_FUNCTION } from '../server/providers/twilio-function.ts'
 import { changeState, getState, identityOf, timing, useFakeTwilio } from '../server/providers/twilio-api.ts'
 import { sendRingPlans } from '../server/providers/twilio-setup.ts'
 import { syncNow } from '../server/providers/twilio-sync.ts'
 import { releaseResults, setResult } from '../server/services/call-results.ts'
 import { eyesOf, memberOf, savePerson } from '../server/services/members.ts'
-import { byHand, numberFor, numberOf, personOf, ringPlan, setWhose, usualNumber } from '../server/services/phone-numbers.ts'
+import { byHand, numberFor, numberOf, personOf, keptHours, ringPlan, setWhose, usualNumber } from '../server/services/phone-numbers.ts'
 import { FIRST_ID, type Ring } from '../shared/team.ts'
 import type { PhoneStatus } from '../shared/views.ts'
 import { SID, startFakeTwilio, TOKEN } from './fake-twilio.ts'
@@ -38,6 +38,7 @@ function rang(from: string, to: string, browsers: string[], picked?: string) {
   for (const id of browsers) fake.calls.unshift({ ...parent, sid: `CA${crypto.randomUUID().replaceAll('-', '')}`, parent_call_sid: parent.sid, to: browser(id), status: id === picked ? 'completed' : 'no-answer', duration: id === picked ? '42' : '0' })
   return parent
 }
+const sent = (now?: number) => changeState(s => { s.sent = JSON.stringify(Object.fromEntries(Object.entries(keptHours(now)).map(([k, v]) => [hoursSettings(k), v]))) })
 const calls = (phone: string) => all('select c.status, c.member_id who, c.duration_sec sec, c.contact_id contact, p.assigned_id whose from calls c join contacts p on p.id = c.contact_id where ? in (c.from_number, c.to_number)', phone)
 
 beforeAll(() => { makeTeam(); removeSetting('practice_mode'); onEvent(e => { heard.push(e) }); Object.assign(timing, { buildPoll: 1, lookups: [5, 5], sendTimeout: 300, retry: 1 }) })
@@ -120,7 +121,7 @@ describe('whose a number is', () => {
 })
 
 describe('who rings', () => {
-  const plan = (ring: Ring | null, now?: number) => { setWhose(MAIN, { ring }); return ringPlan(MAIN, now) }
+  const plan = (ring: Ring | null, now?: number) => { setWhose(MAIN, { ring }); sent(now); return ringPlan(MAIN, now) }
   it('is the first person until somebody changes it, and then the person the number belongs to', () => {
     expect(ringPlan(MAIN)).toEqual({ groups: [[FIRST_ID]], address: null })
     setWhose(KIMS, { memberId: KIM })
@@ -153,6 +154,29 @@ describe('who rings', () => {
     const { groups, address } = plan(['everyone'])
     expect([groups.map(g => g.length), new Set(groups.flat()).size]).toEqual([[10, 10, 10, 10, 10], 50])
     expect(address!.split('-').map(g => g.split('_').length)).toEqual([10, 10, 10, 10, 10])
+  })
+  it('can end with a phone of nobody in the team, which never rings twice, and never instead of whoever has not joined yet', async () => {
+    const PHONE = '+14155550144'
+    expect(plan([[KIM], [PHONE]])).toEqual({ groups: [[KIM], [PHONE]], address: 'kim222-p14155550144' })
+    member(KIM, { phone: PHONE, ring_phone: 1 })
+    expect([plan([[KIM], [PHONE]]).address, plan([[KIM], [SAM, PHONE]]).address]).toEqual(['kim222-p14155550144', 'kim222-sam333_p14155550144'])
+    member(KIM, { status: 'invited' })
+    expect([plan([[KIM], [PHONE]]).address, plan([[KIM, PHONE]]).address, plan([[PHONE]]).address]).toEqual(['0-p14155550144', '0_p14155550144', 'p14155550144'])
+    expect((await say(ADA, 'PATCH', `/lines/${lineOf(KIMS).sid}`, { ring: [[SAM], [PHONE]] })).status).toBe(403)
+    expect((await say(FIRST_ID, 'PATCH', `/lines/${lineOf(KIMS).sid}`, { ring: [[SAM], [PHONE]] })).status).toBe(200)
+    expect((await say(ADA, 'PATCH', `/lines/${lineOf(KIMS).sid}`, { ring: [[SAM], [`${PHONE}@${SAM}`]] })).status).toBe(403)
+    for (const ring of [[[ADA], [PHONE]], [[ADA]]]) expect((await say(ADA, 'PATCH', `/lines/${lineOf(KIMS).sid}`, { ring })).status).toBe(200)
+  })
+  it('leaves somebody\'s own phone to Twilio when it knows their hours, except on a day that is not like the others', () => {
+    const PHONE = '+14155550144', night = new Date(NOW).setHours(23, 0, 0, 0), week = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(d => [d, [{ start: '09:00', end: '17:00' }]]))
+    member(KIM, { hours: week, timezone: 'America/Los_Angeles', ring_in_hours: 1, phone: PHONE, ring_phone: 1 })
+    expect([plan([[KIM], [SAM]], night), keptHours(night)]).toEqual([{ groups: [[SAM]], address: 'p14155550144hkim222-sam333' }, { kim222: 'America/Los_Angeles 09:00-17:00MonTueWedThuFriSatSun' }])
+    expect([plan([[KIM], ['+14155550145']], night).groups, plan([[SAM], [`+14155550145@${KIM}`]], night)]).toEqual([[['+14155550145']], { groups: [[SAM]], address: 'sam333-p14155550145hkim222' }])
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(night)
+    member(KIM, { days_off: [{ from: today, to: today, hours: [{ start: '10:00', end: '11:00' }] }] })
+    expect([plan([[KIM], [SAM]], night).address, keptHours(night)]).toEqual(['sam333', {}])
+    member(KIM, { days_off: [{ from: today, to: today }] })
+    expect(plan([[KIM], [SAM]], night).address).toBe('sam333')
   })
   it('stands in the address of the number at Twilio, and nowhere else', async () => {
     const plain = `https://${getState()!.domain}/voice`
@@ -264,6 +288,34 @@ describe('one person alone', () => {
     expect(await say(FIRST_ID, 'GET', '/token')).toMatchObject({ identity: getState()!.identity })
     expect(Object.keys(await say(FIRST_ID, 'GET', '/caller?phone=%2B14155550110')).sort()).toEqual(['companyName', 'contactId', 'name', 'status'])
     expect((await listed(FIRST_ID, '/calls')).some((c: object) => 'memberId' in c || 'of' in c)).toBe(false)
+  })
+  it('can say that a number is theirs, and nothing else changes: not who rings, nor what callers hear', async () => {
+    sqlite.exec("delete from members where id <> 'owner'")
+    await change(MAIN, { greeting: 'Hi, this is Robin.', ring: [[FIRST_ID], ['+14155550144']] }, FIRST_ID)
+    setSetting('phone_greetings', { [KIMS]: { fileId: 'f', seconds: 2, url: 'https://example.com/hi.wav', sid: 'ZS1' } })
+    const shown = async () => { const { lines, spoken } = await say(FIRST_ID, 'GET', '/status'); return [...[MAIN, KIMS].map(n => lines.find((l: any) => l.number === n)).map(l => [l.memberId ?? null, l.greeting, l.ring?.length ?? 0]), !!spoken[KIMS]] }, urls = [at(MAIN).voice_url, at(KIMS).voice_url]
+    for (const memberId of [FIRST_ID, null]) {
+      for (const n of [MAIN, KIMS]) expect((await change(n, { memberId }, FIRST_ID)).status).toBe(200)
+      expect(await shown()).toEqual([[memberId, 'Hi, this is Robin.', 2], [memberId, null, 0], true])
+      expect([at(MAIN).voice_url, at(KIMS).voice_url]).toEqual(urls)
+    }
+    expect((await change(MAIN, { memberId: KIM }, FIRST_ID)).status).toBe(404)
+  })
+  it('has a phone that goes by their hours quiet on a day off as well, also when it is the one that rings everywhere, and rings in the CRM all the same', () => {
+    const PHONE = '+14155550144', noon = new Date(NOW).setHours(12, 0, 0, 0), always = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(d => [d, [{ start: '00:00', end: '24:00' }]])), today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(noon)
+    sqlite.exec("delete from members where id <> 'owner'")
+    savePerson(FIRST_ID, { hours: always, timezone: 'America/New_York', phone: PHONE, ringPhone: true })
+    setWhose(MAIN, { ring: [[FIRST_ID], [`${PHONE}@${FIRST_ID}`]] }); sent(noon)
+    expect([ringPlan(MAIN, noon).address, ringPlan(KIMS, noon).address]).toEqual(['0-p14155550144h0', '0_p14155550144'])
+    savePerson(FIRST_ID, { daysOff: [{ from: today, to: today }] })
+    expect(ringPlan(MAIN, noon).address).toBeNull()
+  })
+  it('is still asked who rings once somebody joins, when another phone was all they had added', async () => {
+    const numbers = async () => (await (await ask(FIRST_ID, 'GET', '/team/settings')).json() as { ask: { ring: string[] } }).ask.ring
+    setWhose(MAIN, { ring: [[FIRST_ID], ['+14155550144']] }); setWhose(KIMS, { ring: [['+14155550144']] }); setWhose(SAMS, { memberId: FIRST_ID })
+    expect(await numbers()).toEqual([MAIN])
+    setWhose(MAIN, { ring: ['everyone', ['+14155550144']] })
+    expect(await numbers()).toEqual([])
   })
 })
 

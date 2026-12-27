@@ -88,8 +88,8 @@ describe('one mailbox', { timeout: 60_000 }, () => {
     for (let i = 0; i < most; i++) await back(mine()[i].id)
     expect(getMailbox('a')).toMatchObject({ paused: false, pausedReason: null })
     await back(mine()[most].id)
-    expect(getMailbox('a')).toMatchObject({ paused: true, pausedReason: `Paused itself, because ${most + 1} of its ${sent} emails came back. Check the addresses on your lists before you carry on.` })
-    expect(news()).toMatchObject([{ title: 'A mailbox paused itself', body: expect.stringMatching(/^a@send\.example\.com: \d of its \d+ emails came back\./), link: '/workflows?tab=mailboxes&box=a' }])
+    expect(getMailbox('a')).toMatchObject({ paused: true, pausedReason: `Paused itself, because ${most + 1} of its ${sent} emails bounced. Check the addresses on your lists before you carry on.` })
+    expect(news()).toMatchObject([{ title: 'A mailbox paused itself', body: expect.stringMatching(/^a@send\.example\.com: \d of its \d+ emails bounced\./), link: '/workflows?tab=mailboxes&box=a' }])
     await back(mine()[most + 1].id)
     expect(news()).toHaveLength(1)
     const [had, others] = [sent, world.sent.length - sent]
@@ -108,7 +108,7 @@ describe('one mailbox', { timeout: 60_000 }, () => {
     const c = make([step('one', 0)], people(90))
     await run(day(7, 10), MIN)
     for (const s of world.sent.slice(0, 5)) await back(s.id)
-    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: expect.stringMatching(/^Too many emails came back/) })
+    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: expect.stringMatching(/^Too many emails bounced/) })
     expect(getMailbox('a').paused).toBe(false)
     expect(news().map(n => n.title)).toEqual([`"${c.name}" was paused`])
     // You carry on anyway. One more that comes back does not stop the mailbox for the old ones.
@@ -231,7 +231,7 @@ describe('for everything', { timeout: 60_000 }, () => {
     expect(reload(c).status).toBe('active')
     setProtection({ bounceAfter: 40 })
     await back(world.sent[7].id)
-    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: `Too many emails came back, 8 of ${sent}. Check the addresses before you carry on` })
+    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: `Too many emails bounced, 8 of ${sent}. Check the addresses before you carry on` })
     expect(getMailbox('a').health).toBe('bad')
   })
   it('writes to no more people at one company a day than was set, over all automations', async () => {

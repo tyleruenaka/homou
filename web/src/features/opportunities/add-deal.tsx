@@ -10,13 +10,13 @@ import { toCents } from './inputs'
 
 const BLANK = { name: '', value: '', contactId: null as string | null, typed: '' }
 /** Quick add at the top of a board column: type a name and press Enter. It stays open for the next one. "More details" goes on in the sheet with what is typed. */
-export function QuickAddDeal({ stageId, assignedId, onAdded, onClose }: { stageId: string; /** Left out, it goes to whoever has the contact, or to you. */ assignedId?: string | null; onAdded: () => void; onClose: () => void }) {
+export function QuickAddDeal({ stageId, assignedId, onAdded, onClose }: { stageId: string; assignedId?: string | null; onAdded: (deal: OpportunityView) => void; onClose: () => void }) {
   const { add } = useSheet()
   const [{ name, value, contactId, typed }, setForm] = useState(BLANK), set = (patch: Partial<typeof BLANK>) => setForm(f => ({ ...f, ...patch }))
   const box = useRef<HTMLInputElement>(null)
   const create = useMutation({
     mutationFn: () => api.post<OpportunityView>('/opportunities', { stageId, assignedId, contactId, ...(typed ? { contactName: typed } : {}), name, valueCents: toCents(value) }),
-    onSuccess: () => { setForm(BLANK); box.current?.focus(); onAdded() },
+    onSuccess: deal => { setForm(BLANK); box.current?.focus(); onAdded(deal) },
   })
   const ready = !!contactId || !!typed || !!name.trim()
   return (

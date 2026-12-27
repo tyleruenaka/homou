@@ -5,6 +5,7 @@ import { hostAsk, moveIn } from '../host/cloudflare/tests/move-in.ts'
 import { here, start, tools, type Running } from '../host/cloudflare/tests/start.ts'
 import { world } from '../host/cloudflare/tests/world.ts'
 import { FILES_DIR } from '../server/lib/paths.ts'
+import { FREE } from '../shared/host.ts'
 
 /**
  * The whole CRM in Cloudflare's own runtime on this computer, with a made-up company that moves in like a real one. The runtime is not a part of this project, so without
@@ -47,6 +48,12 @@ describe.skipIf(!here)('the CRM as one object at Cloudflare', () => {
     me = await w.signIn(crm)
     expect((await me('GET', '/contacts?limit=2')).json.total).toBe(200)
   }, 120_000)
+
+  it('knows how much of the free day is gone, by what the runtime counts', async () => {
+    const { usage } = (await me('GET', '/host')).json, { read, written } = await crm.count(), share = Math.max(read / FREE.read, written / FREE.written)
+    expect(share).toBeGreaterThan(0.01)
+    expect(Math.abs(usage.share - share)).toBeLessThan(0.02)
+  })
 
   it('finds people the way the CRM on a computer does, with accents, numbers and long words', async () => {
     await me('POST', '/contacts', { firstName: 'Zoë', lastName: 'Åkesson', email: 'zoe@client.test' })

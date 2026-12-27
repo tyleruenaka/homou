@@ -131,7 +131,7 @@ describe('emails as steps', () => {
   })
   it('offers what became of the emails before it', () => {
     const g = graph(mail('e1'), step('if_else'), mail('e2'))
-    expect(emailFields(g, 'if_else_1').map(f => [f.path, f.label, f.kind])).toEqual([['emails.e1.opened', 'They opened Email 1', 'checkbox'], ['emails.e1.clicked', 'They clicked a link in Email 1', 'checkbox'], ['emails.e1.answered', 'They answered Email 1', 'checkbox'], ['emails.e1.sent', 'They got Email 1', 'checkbox']])
+    expect(emailFields(g, 'if_else_1').map(f => [f.path, f.label, f.kind])).toEqual([['emails.e1.opened', 'They opened Email 1', 'checkbox'], ['emails.e1.clicked', 'They clicked a link in Email 1', 'checkbox'], ['emails.e1.answered', 'They replied to Email 1', 'checkbox'], ['emails.e1.sent', 'They got Email 1', 'checkbox']])
     expect(emailFields(g, 'e1')).toEqual([])
   })
 })

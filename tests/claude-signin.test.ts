@@ -180,7 +180,7 @@ describe('the words on the card', async () => {
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
   const { queryClient } = await import('../web/src/lib/queries'), { MODELS_KEY } = await import('../web/src/features/models/data'), { AiCompany } = await import('../web/src/features/settings/ai-models')
   const card = (more: Partial<CompanyState>) => {
-    queryClient.setQueryData(MODELS_KEY, { companies: [{ key: 'claude', connected: false, mode: null, keyHint: null, signin: null, address: null, problem: null, spentThisMonthUsd: 0, listedAt: null, ...more }], models: [], uses: { smart: null, fast: null, best: null }, chosen: { smart: null, fast: null } } satisfies ModelsView)
+    queryClient.setQueryData(MODELS_KEY, { companies: [{ key: 'claude', connected: false, mode: null, keyHint: null, signin: null, address: null, problem: null, spentThisMonthUsd: 0, listedAt: null, ...more }], models: [], uses: { smart: null, fast: null, best: null }, chosen: { smart: null, fast: null }, listens: null } satisfies ModelsView)
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(MemoryRouter, null, createElement(AiCompany, { company: 'claude' })))).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
   }
   const NOT_THERE = 'This needs Claude Code'

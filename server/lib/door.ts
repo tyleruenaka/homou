@@ -60,7 +60,7 @@ export const door: MiddlewareHandler = async (c, next) => {
   const way = doorOf(c), free = way === 'home' && !teamAddress()
   if (way === 'home' && PASSED_ON.some(h => c.req.header(h))) return c.text('Forbidden', 403)
   // Just you, at your computer. Nothing below is looked at.
-  if (free && alone()) return next()
+  if (free && alone()) return runAs({ actor: 'me', by: null, alone: true, depth: 0 }, next)
   const rule = ruleFor(c)
   if (!rule) return c.json({ error: 'Not found', code: 'not_found' }, 404)
   if (rule.rights[0] === 'open') return next()

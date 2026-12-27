@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { PeopleImport, PeopleInput } from '@shared/campaigns'
+import { byFolder } from '@shared/fields'
 import type { CompanyView, ContactView, FileRow, SmartListView, WorkflowGraph } from '@shared/types'
 import type { WorkflowSummary } from '@shared/views'
 import { eachStep, emailSteps, wordingsOf, type Duration } from '@shared/workflows'
@@ -25,6 +26,7 @@ import { Switch } from '@/components/ui/switch'
 import { decodeCsv, readCsv, type Sheet, type Target } from '@/features/contacts/csv'
 import { useSmartLists } from '@/features/contacts/smart-lists'
 import { useExports } from '@/features/leads/data'
+import { useGoesTo } from '@/features/records/assign'
 import { api, qs, showError } from '@/lib/api'
 import { dateTime, phoneText, plural, shortWhen } from '@/lib/format'
 import { useAccount, useContactSearch, useFields } from '@/lib/queries'
@@ -130,15 +132,15 @@ const MANY = 11
 type Added = PeopleImport & { when?: string }
 const UNSURE = { catch_all: (n: number) => `${n.toLocaleString()} ${n === 1 ? 'is' : 'are'} catch-all: their server accepts everything, so some may bounce.`, unknown: (n: number) => `${n.toLocaleString()} could not be checked, so some may bounce.` }
 /** The bottom of every way in: when they start, whether the emails are spread out, and what to do with addresses nobody could check. */
-function Finish({ workflow: w, n, input, ready = true, hint, onBack, onDone }: { workflow: WorkflowSummary; n: number; input: () => PeopleInput; ready?: boolean; hint?: string; onBack?: () => void; onDone: (r: Added) => void }) {
-  const on = stateOf(w) === 'on', [editing, setEditing] = useState(false), [at, setAt] = useState<number | null>(null), [later, setLater] = useState(false), [few, setFew] = useState(false), [size, setSize] = useState(50), [every, setEvery] = useState<Duration>({ amount: 1, unit: 'days' }), [spread, setSpread] = useState(true)
+function Finish({ workflow: w, n, input, fresh, ready = true, hint, onBack, onDone }: { workflow: WorkflowSummary; n: number; input: () => PeopleInput; fresh?: boolean; ready?: boolean; hint?: string; onBack?: () => void; onDone: (r: Added) => void }) {
+  const goes = useGoesTo(), on = stateOf(w) === 'on', [editing, setEditing] = useState(false), [at, setAt] = useState<number | null>(null), [later, setLater] = useState(false), [few, setFew] = useState(false), [size, setSize] = useState(50), [every, setEvery] = useState<Duration>({ amount: 1, unit: 'days' }), [spread, setSpread] = useState(true)
   const [busy, setBusy] = useState(false), [sent, setSent] = useState(0), [ask, setAsk] = useState<{ who: Unsure; answer: (a: 'add' | 'leave_out' | null) => void } | null>(null)
   const asks = emailSteps(w.draft).length > 0 && !w.settings.sending && n >= MANY, now = on ? 'now' : 'when you turn it on', starts = later && at ? midSentence(dateTime(at)) : now, groups = few && size > 0 ? `, ${people(size)} every ${durationText(every).replace(/^1 /, '')}` : ''
   const add = async () => {
     setBusy(true); setSent(0)
     try {
       const start = { ...(later && at && { at }), ...(few && size > 0 && { size, every }) }
-      const r = await addPeople(w.id, { ...input(), ...(Object.keys(start).length && { start }), ...(asks ? { spread } : !w.settings.sending && { spread: false }) }, { onDone: setSent, onAsk: who => new Promise(answer => setAsk({ who, answer: a => { setAsk(null); answer(a) } })) })
+      const r = await addPeople(w.id, { ...input(), ...(fresh && goes.give && { to: goes.give }), ...(Object.keys(start).length && { start }), ...(asks ? { spread } : !w.settings.sending && { spread: false }) }, { onDone: setSent, onAsk: who => new Promise(answer => setAsk({ who, answer: a => { setAsk(null); answer(a) } })) })
       if (r) onDone(later || groups ? { ...r, when: starts + groups } : r)
     } catch (err) { showError(err) }
     setBusy(false)
@@ -155,6 +157,7 @@ function Finish({ workflow: w, n, input, ready = true, hint, onBack, onDone }: {
   return (
     <>
       <div className="space-y-3 border-t pt-3">
+        {fresh && goes.field('Assign new people to')}
         <div className="flex min-h-7 items-center gap-2"><p className="min-w-0 flex-1 text-pretty">They start <b className="font-medium">{starts}</b>{groups}</p>{!editing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setEditing(true)}>Change</Button>}</div>
         {editing && (
           <div className="space-y-3">
@@ -170,7 +173,7 @@ function Finish({ workflow: w, n, input, ready = true, hint, onBack, onDone }: {
       <DialogFooter className="sticky -bottom-6 -mb-6 items-center bg-background pt-1 pb-6">
         {hint ? <p className="mr-auto text-[13px] text-destructive">{hint}</p> : busy && n > 1000 && <p role="status" className="mr-auto text-[13px] text-muted-foreground tabular-nums">{sent.toLocaleString()} of {n.toLocaleString()}</p>}
         {onBack && <Button variant="outline" disabled={busy} onClick={onBack}>Back</Button>}
-        <Button disabled={!ready || !n || busy || (later && !at)} onClick={() => void add()}>{busy && <Spinner />}{n ? `Add ${people(n)}` : 'Add'}</Button>
+        <Button disabled={!ready || !n || busy || (later && !at) || (fresh && !goes.ready)} onClick={() => void add()}>{busy && <Spinner />}{n ? `Add ${people(n)}` : 'Add'}</Button>
       </DialogFooter>
     </>
   )
@@ -258,13 +261,13 @@ function Columns({ file, workflow, onBack, onDone }: { file: Loaded; workflow: W
       {own > 0 && <p className="text-[13px] text-pretty text-muted-foreground">{plural(own, 'column', 'columns')} without a place in contacts {own === 1 ? 'is' : 'are'} kept with each person. You can use {own === 1 ? 'it' : 'them'} in your messages, under "Insert a field".</p>}
       {broken > 0 && <p className="text-[13px] text-pretty text-muted-foreground">The file says that {plural(broken, 'address does', 'addresses do')} not work. Nobody is written to there.</p>}
       <FirstEmail graph={workflow.draft} record={rows[0] && asRecord(rows[0])} />
-      <Finish workflow={workflow} n={sheet.rows.length} ready={!missing} hint={missing ? `Say which column has ${missing}.` : undefined} input={() => ({ rows, source: file.name })} onBack={onBack} onDone={onDone} />
+      <Finish workflow={workflow} n={sheet.rows.length} fresh ready={!missing} hint={missing ? `Say which column has ${missing}.` : undefined} input={() => ({ rows, source: file.name })} onBack={onBack} onDone={onDone} />
     </>
   )
 }
 const Options = ({ targets }: { targets: Target[] }) => {
   const mine = targets.filter(t => t.id.startsWith('custom.'))
-  return <><SelectGroup>{targets.filter(t => !t.id.startsWith('custom.')).map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>{!!mine.length && <SelectGroup><SelectLabel>Your fields</SelectLabel>{mine.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>}</>
+  return <><SelectGroup>{targets.filter(t => !t.id.startsWith('custom.')).map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>{byFolder(mine).map(([folder, list]) => <SelectGroup key={folder}><SelectLabel>{folder || 'Your fields'}</SelectLabel>{list.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}</SelectGroup>)}</>
 }
 const FIRST = ['email', 'firstName', 'lastName', 'name', 'companyName', 'jobTitle']
 const rank = (goes: Goes) => (!goes ? 99 : goes.startsWith(VAR) ? 50 : FIRST.includes(goes) ? FIRST.indexOf(goes) : 20)

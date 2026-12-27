@@ -96,6 +96,35 @@ describe('the open list', () => {
   })
 })
 
+describe('the color of an entry', () => {
+  const paint: MultiOption[] = [{ value: 'cat', label: 'Cat', color: '#2563EB', recolor: true }, { value: 'dog', label: 'Dog', color: '#DC2626' }]
+  const dots = () => [...document.querySelectorAll<HTMLElement>('[role=option] button')], swatch = (name: string) => document.querySelector<HTMLElement>(`button[aria-label=${name}]`)
+  it('changes with a click on its dot, and ticks nothing', async () => {
+    const onColor = vi.fn(), saved = await show(paint, ['cat'], { onColor })
+    await press(field()); expect(dots().map(d => d.getAttribute('aria-label'))).toEqual(['Color of Cat'])
+    await press(dots()[0]); expect(swatch('Blue')!.getAttribute('aria-pressed')).toBe('true')
+    await press(swatch('Green')!)
+    expect(onColor.mock.calls).toEqual([['cat', '#059669']]); expect(swatch('Green')).toBeNull()
+    expect(saved).not.toHaveBeenCalled(); expect(ticked()).toEqual(['Cat'])
+    await press(entry('Dog')); expect(saved.mock.calls).toEqual([[['cat', 'dog']]])
+  })
+  it('leaves Enter and space on the dot and on a color to them', async () => {
+    const saved = await show(paint, [], { onColor: () => {} })
+    await press(field()); await press(dots()[0], 'Enter'); await press(dots()[0], ' ')
+    await press(dots()[0]); await press(swatch('Green')!, 'Enter'); await press(swatch('Green')!, ' ')
+    expect(saved).not.toHaveBeenCalled()
+  })
+  it('gives the keys back to the list with the arrows', async () => {
+    const saved = await show(paint, [], { onColor: () => {} })
+    await press(field()); dots()[0].focus(); await press(dots()[0], 'ArrowDown')
+    await press(document.activeElement!, ' '); expect(saved.mock.calls).toEqual([[['dog']]])
+  })
+  it('is only a dot where nobody asks for another one', async () => {
+    await show(paint, []); await press(field())
+    expect(dots()).toEqual([])
+  })
+})
+
 describe('the entry for everything', () => {
   it('ticks every one, takes them all out again, and goes off by itself when one is taken out', async () => {
     const all = { label: 'All pets', value: ['cat', 'dog', 'fish'] }, saved = await show(PETS, ['dog'], { all, placeholder: 'No pets' })

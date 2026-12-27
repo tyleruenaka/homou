@@ -4,7 +4,7 @@ import type { Whose } from '@shared/team'
 import type { ConversationView } from '@shared/types'
 import { ContactAvatar } from '@/components/app/contact'
 import { EmptyState } from '@/components/app/page'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { usePeople } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -43,19 +43,17 @@ export function ViewSwitch({ view, counts, onChange }: { view: View; counts: Par
   )
 }
 
-/** `picked`: whether it is one of several to change together. Undefined while you work alone, where there is nothing like it. */
-function Row({ c, active, draft, picked, picking, onPick, onOpen, onPatch, onDone }: { c: ConversationView; active: boolean; draft: string | null; picked: boolean | undefined; picking: boolean; onPick: () => void; onOpen: () => void; onPatch: (patch: ConversationPatch) => void; onDone: () => void }) {
+function Row({ c, active, draft, picked, picking, onPick, onOpen, onPatch, onDone }: { c: ConversationView; active: boolean; draft: string | null; picked: boolean; picking: boolean; onPick: () => void; onOpen: () => void; onPatch: (patch: ConversationPatch) => void; onDone: () => void }) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   const channel = CHANNEL[(c.lastChannel ?? 'sms') as keyof typeof CHANNEL]
   const unread = c.unread > 0, closed = c.status === 'closed'
-  // Yours needs no sign, only somebody else's and nobody's do. The words of a colleague are not yours either.
-  const { me, by, callIt } = usePeople(), whose = c.contact.assignedId, said = !me ? 'You: ' : c.lastMemberId ? `${callIt(c.lastMemberId)}: ` : ''
+  const { me, callIt } = usePeople(), said = !me ? 'You: ' : c.lastMemberId ? `${callIt(c.lastMemberId)}: ` : ''
   const row = (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <button ref={ref} type="button" data-thread aria-current={active || undefined} onClick={picking ? onPick : onOpen} className={cn('flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset', active && 'bg-accent hover:bg-accent')}>
-          <span className={cn('relative mt-0.5', picked !== undefined && 'pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible', picking && 'invisible')}>
+          <span className={cn('relative mt-0.5 pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible', picking && 'invisible')}>
             <ContactAvatar name={c.contact.name} className="size-9" />
             <span className="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full border bg-background text-muted-foreground" title={channel.label}><channel.icon className="size-2.5" /><span className="sr-only">{channel.label}</span></span>
           </span>
@@ -70,14 +68,13 @@ function Row({ c, active, draft, picked, picking, onPick, onOpen, onPatch, onDon
                 {draft != null ? <><span className="text-brand">Draft: </span>{draft}</> : <>{c.lastFailed && <span className="text-destructive">Not sent · </span>}{c.lastDirection === 'out' && c.lastChannel !== 'call' && said}{c.lastPreview}</>}
               </span>
               {c.campaign?.interest && <InterestBadge interest={c.campaign.interest} className="shrink-0 bg-background text-foreground" />}
-              {me && whose !== me.id && (!whose || by(whose)) && <PersonAvatar id={whose} alone className="size-4.5" />}
               {unread && <span className="size-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
             </span>
           </span>
         </button>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {picked !== undefined && <ContextMenuItem onSelect={onPick}><CircleCheck />{picked ? 'Take off the selection' : 'Select'}</ContextMenuItem>}
+        <ContextMenuItem onSelect={onPick}><CircleCheck />{picked ? 'Take off the selection' : 'Select'}</ContextMenuItem>
         <ContextMenuItem onSelect={() => onPatch({ unread: unread ? 0 : 1 })}>{unread ? <MailOpen /> : <Mail />}{unread ? 'Mark as read' : 'Mark as unread'}</ContextMenuItem>
         <ContextMenuItem onSelect={() => onPatch({ starred: !c.starred })}><Star />{c.starred ? 'Remove star' : 'Star'}</ContextMenuItem>
         {isSnoozed(c) && <ContextMenuItem onSelect={() => onPatch({ snoozedUntil: null })}><Clock />Stop snoozing</ContextMenuItem>}
@@ -86,7 +83,7 @@ function Row({ c, active, draft, picked, picking, onPick, onOpen, onPatch, onDon
     </ContextMenu>
   )
   // The picture becomes a tick on pointing. On a phone a long press has it.
-  return picked === undefined ? row : <div className="group/row relative">{row}<Checkbox checked={picked} aria-label={`Select ${c.contact.name}`} onCheckedChange={onPick} className={cn('absolute top-5 left-5.5 size-4.5 bg-background opacity-0 focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100', picking && 'opacity-100')} /></div>
+  return <div className="group/row relative">{row}<Checkbox checked={picked} aria-label={`Select ${c.contact.name}`} onCheckedChange={onPick} className={cn('absolute top-5 left-5.5 size-4.5 bg-background opacity-0 focus-visible:opacity-100 pointer-fine:group-hover/row:opacity-100', picking && 'opacity-100')} /></div>
 }
 /** Whose the last words were. Only in the list, and only in a team. */
 
@@ -112,7 +109,7 @@ type Props = {
   filtered: boolean
   activeId: string | undefined
   more: boolean
-  onMore: () => void
+  onMore?: () => void
   onOpen: (id: string) => void
   onPatch: (id: string, patch: ConversationPatch) => void
   onDone: (c: ConversationView) => void
@@ -122,17 +119,24 @@ type Props = {
   /** Whose they are, and the way to everyone's. */
   whose: Whose
   onEveryones?: () => void
-  /** Undefined while you work alone. */
-  picked?: string[]
+  picked: string[]
   onPick: (id: string) => void
   /** As long as no email has come in: whose would. */
   note?: ReactNode
 }
+const Grey = () => <div className="flex gap-3 px-2.5 py-2.5"><Skeleton className="size-9 rounded-full" /><div className="flex-1 space-y-2 py-0.5"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div></div>
 const NONE_OF: Record<string, string> = { me: 'Nothing assigned to you', both: 'Nothing of yours, and nothing unassigned', none: 'Nothing unassigned' }
 export function ConversationList({ rows, error, onRetry, view, filtered, activeId, more, onMore, onOpen, onPatch, onDone, onClearFilters, onSearchAll, onNew, whose, onEveryones, picked, onPick, note }: Props) {
-  const drafts = useDrafts(), { by, callIt } = usePeople()
+  const drafts = useDrafts(), { by, callIt } = usePeople(), near = useRef<HTMLDivElement>(null), next = useRef(onMore), ready = more && !!onMore
+  next.current = onMore
+  useEffect(() => {
+    if (!ready || !near.current) return
+    const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting) next.current?.() })
+    watch.observe(near.current)
+    return () => watch.disconnect()
+  }, [ready, rows?.length])
   if (error && !rows) return <EmptyState icon={MessagesSquare} title="Conversations did not load" description={error.message}><Button variant="outline" size="sm" onClick={onRetry}>Try again</Button></EmptyState>
-  if (!rows) return <div className="space-y-1 p-1.5">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex gap-3 px-2.5 py-2.5"><Skeleton className="size-9 rounded-full" /><div className="flex-1 space-y-2 py-0.5"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div></div>)}</div>
+  if (!rows) return <div className="space-y-1 p-1.5">{Array.from({ length: 8 }, (_, i) => <Grey key={i} />)}</div>
   const about = VIEWS.find(v => v.value === view)!, said = note && ['open', 'unread', 'all'].includes(view) && <span className="mt-2 block">{note}</span>
   if (!rows.length) return filtered
     ? <EmptyState icon={Search} title="Nothing matches" description={view === 'all' ? undefined : `Only looked in ${about.label}.`}><div className="flex flex-wrap justify-center gap-2">{view !== 'all' && <Button variant="outline" size="sm" onClick={onSearchAll}>Look in all</Button>}<Button variant="ghost" size="sm" onClick={onClearFilters}><X />Clear</Button></div></EmptyState>
@@ -140,8 +144,8 @@ export function ConversationList({ rows, error, onRetry, view, filtered, activeI
     : <EmptyState icon={MessagesSquare} title={about.empty} description={<>{about.hint}{said}</>}>{(view === 'open' || view === 'all') && <Button variant="outline" size="sm" onClick={onNew}>New message</Button>}</EmptyState>
   return (
     <div className="space-y-px p-1.5">
-      {rows.map(c => <Row key={c.id} c={c} active={c.id === activeId} draft={draftText(drafts[c.contactId])} picked={picked?.includes(c.id)} picking={!!picked?.length} onPick={() => onPick(c.id)} onOpen={() => onOpen(c.id)} onPatch={patch => onPatch(c.id, patch)} onDone={() => onDone(c)} />)}
-      {more && <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={onMore}>Show more</Button>}
+      {rows.map(c => <Row key={c.id} c={c} active={c.id === activeId} draft={draftText(drafts[c.contactId])} picked={picked.includes(c.id)} picking={!!picked.length} onPick={() => onPick(c.id)} onOpen={() => onOpen(c.id)} onPatch={patch => onPatch(c.id, patch)} onDone={() => onDone(c)} />)}
+      {more && <div aria-hidden className="relative"><div ref={near} className="pointer-events-none absolute bottom-0 h-[1000px] w-px" /><Grey /></div>}
     </div>
   )
 }

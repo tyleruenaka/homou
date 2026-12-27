@@ -208,7 +208,7 @@ function lineUp(values: Partial<Contact>, before?: Contact) {
   }
   return values
 }
-export function findOrCreateCompany(name: string) {
+export function findOrCreateCompany(name: string, assignedId = currentActor().depth < 99 ? adder() : null) {
   const find = () => db.select({ id: companies.id, assignedId: companies.assignedId }).from(companies).where(sql`lower(${companies.name}) = lower(${name})`).all(), all = find(), seen = (rows: typeof all) => rows.find(c => seesAll([c.id])), here = seen(all), found = here ?? seen(withDeleted(find))
   // One that was deleted comes back, or there would be two of them as soon as somebody brings it back.
   if (found && !here) bringBack([found.id])
@@ -217,7 +217,7 @@ export function findOrCreateCompany(name: string) {
   // A link to one they do not see would show it to them, and a word about it would give it away. So they get one of their own, and whoever has the other one can put the two together.
   if (hidden && depth < 99) notify(`${nameOf(by)} added a second "${name}"`, { to: hidden.assignedId ? [hidden.assignedId] : undefined, body: 'They do not see the one that is here already. Look whether the two belong together.', link: `/companies/${hidden.id}` })
   changed('companies')
-  return db.insert(companies).values({ name }).returning({ id: companies.id }).get().id
+  return db.insert(companies).values({ name, assignedId }).returning({ id: companies.id }).get().id
 }
 function assertUnique(emails: (string | null | undefined)[], phones: (string | null | undefined)[], selfId?: string) {
   for (const address of [...emails.map(email => ({ email })), ...phones.map(phone => ({ phone }))]) {

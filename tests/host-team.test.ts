@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query'
+import { like } from 'drizzle-orm'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../server/app.ts'
-import { sqlite } from '../server/db/index.ts'
+import { db, settings, sqlite } from '../server/db/index.ts'
 import { eventsSettled, onEvent } from '../server/lib/bus.ts'
 import { duty } from '../server/lib/duty.ts'
-import { getSetting, removeSetting, setSetting } from '../server/lib/settings.ts'
+import { removeSetting, setSetting } from '../server/lib/settings.ts'
 import { undoWindow } from '../server/lib/undo.ts'
 import { note } from '../server/services/audit.ts'
 import { releaseAppointments, tellAppointments } from '../server/services/calendars.ts'
@@ -117,16 +118,16 @@ it('tells somebody online whose connection drops about the connection, and not t
 })
 
 it('still knows who changed something when the program ended in the seconds for Undo', async () => {
-  const heard: [string, string | null][] = [], names = ['held_moves', 'held_appointments']
+  const heard: [string, string | null][] = []
   onEvent(e => { if (/^(opportunity|appointment)\./.test(e.type)) heard.push([e.type, e.by]) })
   undoWindow.ms = 60_000
   try {
     expect((await ask(KIM, 'PATCH', `/opportunities/${SETS.kim.deal}`, { stageId: SHARED.later })).status).toBe(200)
     expect((await ask(KIM, 'PATCH', `/appointments/${SETS.kim.meeting}`, { status: 'cancelled' })).status).toBe(200)
-    const written = names.map(n => getSetting(n))
+    const written = db.select().from(settings).where(like(settings.key, 'held_%')).all()
     releaseMoves(); releaseAppointments(); await eventsSettled(); heard.length = 0
     // All that the next start knows of it.
-    for (const [i, n] of names.entries()) setSetting(n, written[i])
+    db.insert(settings).values(written).run()
     tellMoves(); tellAppointments(); await eventsSettled()
     expect(heard).toEqual(expect.arrayContaining([['opportunity.stage_changed', KIM], ['appointment.status_changed', KIM]]))
     tellMoves(); tellAppointments(); await eventsSettled()

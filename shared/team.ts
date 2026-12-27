@@ -18,6 +18,7 @@ export const RIGHTS = {
   delete: 'Delete and merge', export: 'Export', import: 'Import', bulk: 'Write to many people at once', automations: 'Automations and AI agents', setup: 'Pipelines, fields, templates, calendars and website chat', leads: 'Find leads',
 } as const
 export type Right = keyof typeof RIGHTS
+export const MOST_WITHOUT_BULK = 25
 /** What a member may do until somebody changes it. Owners and admins may do all of it, always. */
 export const MEMBER_RIGHTS: readonly Right[] = ['write', 'calls', 'ai', 'reports', 'give']
 /** What is left for somebody without `write`, such as an accountant: they may look, and nothing they do changes anything. All other rights are off with it, whatever they say. */
@@ -34,7 +35,6 @@ export type MemberView = MemberLite & {
   lastSeenAt: number | null; joinedAt: number | null; leftAt: number | null; twoStep: boolean; todo: Todo[]
 }
 export type Me = MemberView & {
-  /** No second person. Then nothing of a team shows anywhere. */
   alone: boolean
   /** Everybody, yourself first and whoever left last. Empty while alone. */
   team: MemberLite[]
@@ -63,8 +63,10 @@ export type SendAs = { kind: 'usual' } | { kind: 'assigned'; otherwise: 'usual' 
  */
 export type Speaker = { memberId: string | null; mailboxId?: string; number?: string; name: string; signature: string; note: string | null; theirs?: string }
 export type SpeakerAnswer = Speaker | { skip: string } | { nothing: string }
-/** Who rings when somebody calls a number, one group after the other. `everyone`: all who may take calls. */
 export type Ring = (string[] | 'everyone')[]
+export const isPhone = (id: string) => id.startsWith('+')
+export const readPhone = (id: string) => { const [phone, hoursOf] = id.split('@') as [string, string?]; return { phone, hoursOf } }
+export const phonesIn = (ring: Ring | null | undefined) => (ring ?? []).flatMap(g => (g === 'everyone' ? [] : g.filter(isPhone)))
 export type CalendarTeam = {
   mode: 'one' | 'shared' | 'together'; people: (Share & { place?: string })[] | 'everyone'; shareBy: 'free' | 'even'
   /** The contact's own person first. */
@@ -76,7 +78,7 @@ export type CalendarTeam = {
   guestPicks: boolean
 }
 export type NoticeKind = 'given' | 'message' | 'task' | 'meeting' | 'mention' | 'question' | 'trouble' | 'summary'
-export type Notices = Partial<Record<NoticeKind, { crm?: boolean; email?: boolean; text?: boolean }>>
+export type Notices = Partial<Record<NoticeKind, { crm?: boolean; email?: boolean; text?: boolean; computer?: boolean }>>
 /** What comes by email as well until somebody changes it. Everything is under the bell, and nothing goes to a phone by itself. */
 export const MAILED: readonly NoticeKind[] = ['given', 'message', 'mention', 'meeting', 'summary']
 

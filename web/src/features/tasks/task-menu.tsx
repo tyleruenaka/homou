@@ -3,7 +3,7 @@ import { Building2, Ellipsis, KanbanSquare, Repeat, StickyNote, Trash2, UserRoun
 import { useState } from 'react'
 import type { ContactView, OpportunityView, TaskView } from '@shared/types'
 import { ContactSearch } from '@/components/app/contact'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { PersonAvatar, useAssignees } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -57,7 +57,7 @@ export function TaskMenu({ task: t, within, sheet, className }: Props) {
   )
 }
 function Items({ task: t, within, sheet, show }: Props & { show: (what: 'contact' | 'notes') => void }) {
-  const act = useTaskAction(), deals = useContactDeals(t.contactId), type = TASK_TYPES.find(x => x.value === t.type)!, { team, me } = usePeople(), give = useGive(), may = useMay()('give')
+  const act = useTaskAction(), deals = useContactDeals(t.contactId), type = TASK_TYPES.find(x => x.value === t.type)!, { team, me } = useAssignees(), give = useGive(), may = useMay()('give')
   const records = sheet ? [
     t.contactId && t.contactId !== within?.contactId && { icon: UserRound, label: `Open ${t.contactName}`, go: () => sheet('contact', t.contactId!) },
     t.opportunityId && t.opportunityId !== within?.opportunityId && { icon: KanbanSquare, label: 'Open opportunity', go: () => sheet('deal', t.opportunityId!) },
@@ -71,7 +71,7 @@ function Items({ task: t, within, sheet, show }: Props & { show: (what: 'contact
       {(can || records.length > 0) && <DropdownMenuSeparator />}
       <DropdownMenuItem onSelect={() => show('contact')}><UserRound />{t.contactId ? 'Change contact' : 'Choose a contact'}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => show('notes')}><StickyNote />{t.description ? 'Notes' : 'Add notes'}</DropdownMenuItem>
-      {team.length > 0 && may && (
+      {may && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><UserRoundCheck />Assign to</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-80 overflow-y-auto" collisionPadding={8}>

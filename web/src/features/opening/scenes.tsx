@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, Sparkles, Undo2 } from 'lucide-react'
 import { RadioGroup as Radio } from 'radix-ui'
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import TextareaAutosize from 'react-textarea-autosize'
 import { CARDS, type ConnectionCard, type ConnectionKey } from '@shared/connections'
+import { domainOf } from '@shared/registration'
 import type { AppointmentView } from '@shared/types'
 import type { SetupView } from '@shared/views'
 import { BrandLogo, CONNECTION_BRAND } from '@/components/app/brand-logo'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { AgentFace } from '@/features/ai/agent-face'
+import { useWriteAbout } from '@/features/ai/write-about'
 import { tellApp, useAppAbout } from '@/features/leads/app'
 import { Stored } from '@/features/needs/stored'
 import { Currency, TimeZone } from '@/features/settings/business'
@@ -16,6 +19,7 @@ import { useAsking } from '@/features/mailboxes/data'
 import { AskWhose } from '@/features/mailboxes/whose-mail'
 import { INSIDE } from '@/features/settings/connections'
 import { GoogleSettings } from '@/features/settings/google'
+import { usePlaces } from '@/features/settings/online-next'
 import { GetNumber } from '@/features/settings/phone-get'
 import { ConnectCards } from '@/features/setup/connect'
 import { usePickPipeline } from '@/features/setup/pipeline'
@@ -25,7 +29,7 @@ import { fade, tryLook } from '@/lib/look'
 import { useConnectionCards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { greeting } from '@/pages/home'
-import { about, AFTER_CONNECTIONS, choicesOf, GOALS, LOOKS, needOf, type Details, type GoalKey, type LookKey, type Progress, type SceneKey } from './list'
+import { about, AFTER_CONNECTIONS, AI, choicesOf, emailProblem, GOALS, LOOKS, needOf, optionalNote, websiteProblem, type Details, type GoalKey, type LookKey, type Progress, type SceneKey } from './list'
 import { bring, dim, enter, entry, land, light, over, place, run, send, spot, still, wait, WRITE, type Point, type Spot } from './stage'
 
 /** Where the words of Home begin and how wide they may be, measured on the real one. `big` is the size of what somebody types. */
@@ -99,7 +103,7 @@ function useCursor(ready: boolean, value: string) {
   }
   useEffect(() => {
     if (!ready) return
-    const el = mark.current!, r = el.getBoundingClientRect(), y = r.y + r.height / 2
+    const el = mark.current!, r = el.getBoundingClientRect(), y = standing(el).y + r.height / 2 - (box.current?.scrollTop ?? 0)
     const first = !came.current, far = Math.abs(point.now().x - r.x) + Math.abs(point.now().y - y), ms = !first ? 90 : far < 60 ? 260 : 900
     came.current = true
     void point.to(r.x + 1 - (box.current?.scrollLeft ?? 0), y, focused ? { ms, bar: r.height * 0.86, arc: first } : { ms, size: 6 })
@@ -130,7 +134,7 @@ function fit(text: string, width: number, big: number, small: number) {
 }
 
 /** Words on one row, or below each other, of which one is chosen. The light stands under it, and the arrow keys carry it along. */
-function Choice<K extends string>({ label, options, value, onChange, down, className }: { label: string; options: readonly { key: K; label: string; about?: string }[]; value: K; onChange: (key: K) => void; down?: boolean; className?: string }) {
+function Choice<K extends string>({ label, options, value, onChange, down, className }: { label: string; options: readonly { key: K; label: string; about?: string; icon?: ReactNode }[]; value: K; onChange: (key: K) => void; down?: boolean; className?: string }) {
   const { opened } = useFilm(), all = useRef<HTMLDivElement>(null), first = useRef(true)
   useAim(() => {
     const el = all.current!.querySelector<HTMLElement>(`[data-choice="${value}"] [data-word]`), r = el && standing(el)
@@ -138,7 +142,7 @@ function Choice<K extends string>({ label, options, value, onChange, down, class
     const slow = first.current
     first.current = false
     return down ? [r.x - 18, r.y + r.height / 2, { ms: slow ? 900 : 350, arc: slow }] : [r.x + r.width / 2, r.y + r.height + 12, { ms: slow ? 900 : 350, arc: slow }]
-  }, [value, down])
+  }, [value, down, options.map(o => o.about).join()])
   useEffect(() => { all.current!.querySelector<HTMLElement>('[data-state=checked]')?.focus({ preventScroll: true }) }, [opened])
   // Not every browser puts the cursor on what is clicked, and Enter goes by where it is.
   const pick = (key: K) => { onChange(key); all.current!.querySelector<HTMLElement>(`[data-choice="${key}"]`)?.focus({ preventScroll: true }) }
@@ -151,15 +155,15 @@ function Choice<K extends string>({ label, options, value, onChange, down, class
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit() }
         }}
           className="group/choice text-left outline-none">
-          <span data-word className="text-[22px] leading-tight font-semibold tracking-tight text-foreground/55 transition-colors duration-300 group-hover/choice:text-foreground/85 group-data-[state=checked]/choice:text-foreground sm:text-[28px]">{o.label}</span>
-          {o.about && <span className="mt-1.5 block max-w-xl text-[15px] leading-relaxed text-pretty text-muted-foreground">{o.about}</span>}
+          <span data-word className={cn('text-[22px] leading-tight font-semibold tracking-tight text-foreground/55 transition-colors duration-300 group-hover/choice:text-foreground/85 group-data-[state=checked]/choice:text-foreground sm:text-[28px]', o.icon && 'flex items-center gap-4')}>
+            {o.icon && <span className="grid size-11 shrink-0 place-items-center rounded-xl border bg-muted opacity-60 transition-opacity duration-300 group-hover/choice:opacity-85 group-data-[state=checked]/choice:opacity-100">{o.icon}</span>}{o.label}
+          </span>
+          {o.about && <span className={cn('block max-w-xl text-[15px] leading-relaxed text-pretty text-muted-foreground', o.icon ? 'mt-0.5 pl-15' : 'mt-1.5')}>{o.about}</span>}
         </Radio.Item>
       ))}
     </Radio.Root>
   )
 }
-
-// ---- 1. Your name, typed into the greeting ----
 
 function Name() {
   const { details, change, save, room, point, opened, layer, go } = useFilm(), app = useAppAbout()
@@ -213,7 +217,25 @@ function Name() {
   )
 }
 
-// ---- 2. Your business ----
+function Must({ of, title, hint, problem, none, ...line }: { of: 'ownerEmail' | 'website'; title: string; hint: string; problem: (value: string) => string | null; none?: string } & Pick<React.ComponentProps<'input'>, 'name' | 'autoComplete' | 'inputMode' | 'placeholder'>) {
+  const { details, change, save, room, go, calm } = useFilm(), [wrong, setWrong] = useState<string | null>(null), box = useRef<HTMLDivElement>(null), value = details[of]
+  const next = () => {
+    const found = problem(value)
+    if (found) { setWrong(found); box.current!.querySelector('input')!.focus({ preventScroll: true }); return }
+    void save()
+    go(1)
+  }
+  return (
+    <Scene low onNext={next}>
+      <Title>{title}</Title>
+      <div ref={box} data-in className="mt-5"><Line value={value} onChange={v => { setWrong(null); change({ [of]: v }) }} ready size={fit(value || line.placeholder!, room.width - 8, room.phone ? 26 : 40, 18)} maxLength={300} autoCapitalize="none" autoCorrect="off" aria-label={title} aria-invalid={!!wrong} aria-describedby="opening-hint" {...line} /></div>
+      <Hint><span id="opening-hint" role={wrong ? 'alert' : undefined} className={cn(wrong && 'text-destructive')}>{wrong ?? hint}</span></Hint>
+      <Next quiet={none && <Button data-in="plain" type="button" variant="ghost" size="lg" className="rounded-full text-muted-foreground" onClick={() => { if (calm()) { change({ [of]: '' }); go(1) } }}>{none}</Button>} />
+    </Scene>
+  )
+}
+const Email = () => <Must of="ownerEmail" title="What is your email?" hint="So people can reach you, and to sign in once your CRM runs online." problem={emailProblem} name="email" autoComplete="email" inputMode="email" placeholder="name@example.com" />
+const Website = () => <Must of="website" title="What is your website?" hint="AI can read it and write down what you do." problem={websiteProblem} none="I have no website" name="url" autoComplete="url" inputMode="url" placeholder="example.com" />
 
 const plural = (currency: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'name' }).formatToParts(2).find(p => p.type === 'currency')?.value ?? currency
 function Business() {
@@ -249,8 +271,6 @@ function Business() {
     </Scene>
   )
 }
-
-// ---- 3. Light, dark or glass: one steps back and sees the whole app ----
 
 /** Who asked the computer for less see-through gets no glass, so it is not offered. */
 const canGlass = () => !['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'].some(q => matchMedia(q).matches)
@@ -328,10 +348,11 @@ function LookScene() {
   )
 }
 
-// ---- 4. What you do, which wakes the robot ----
-
 function About() {
-  const { details, change, save, room, point, layer, go } = useFilm(), value = details.aboutBusiness, { box, mark, at, on, look } = useCursor(true, value)
+  const { details, change, save, setup, room, point, layer, go } = useFilm(), value = details.aboutBusiness, { box, mark, at, on, look } = useCursor(true, value)
+  const site = domainOf(details.website), ai = AI.some(c => setup.connected[c]), long = value.length > 160, [low] = useState(!long && !(site && ai))
+  const { write, busy, problem, mine, back } = useWriteAbout(details.website, value, aboutBusiness => { change({ aboutBusiness }); requestAnimationFrame(() => { const el = box.current; if (el) { el.setSelectionRange(0, 0); el.scrollTop = 0; look() } }) })
+  useEffect(() => { if (!site || !ai || value.trim()) return; const timer = setTimeout(write, 700); return () => clearTimeout(timer) }, [])
   useLayoutEffect(() => { box.current!.focus({ preventScroll: true }); box.current!.setSelectionRange(value.length, value.length) }, [])
   const next = async () => {
     const size = room.phone ? 64 : 104, x = Math.min(room.x + room.width, room.w - 24) - size, y = room.phone ? 62 : room.top - 14, lines = mark.current!.parentElement!
@@ -348,15 +369,19 @@ function About() {
     go(1)
   }
   return (
-    <Scene low onNext={() => void next()} start={300}>
+    <Scene low={low} onNext={() => void next()} start={300}>
       <Title>What do you do?</Title>
-      <div data-in className="relative mt-5 max-w-3xl text-[20px] leading-[1.4] sm:text-[28px]">
-        <TextareaAutosize ref={box} minRows={1} maxRows={6} maxLength={4000} aria-label="What do you do?" aria-describedby="opening-hint" placeholder="We do the books for small restaurants." value={value} {...on}
+      <div data-in className={cn('relative mt-5 max-w-3xl', long ? 'text-[17px] sm:text-[19px]' : 'text-[20px] sm:text-[28px]', 'leading-[1.4]')}>
+        <TextareaAutosize ref={box} minRows={1} maxRows={long ? 12 : 6} maxLength={4000} aria-label="What do you do?" aria-describedby="opening-hint" placeholder={busy ? `Reading ${site}` : 'We do the books for small restaurants.'} value={value} {...on}
           onChange={e => { change({ aboutBusiness: e.target.value }); requestAnimationFrame(look) }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} className={cn(typed, 'block resize-none p-0 leading-[1.4] font-medium')} />
         <div aria-hidden className="pointer-events-none invisible absolute inset-0 overflow-clip font-medium tracking-tight wrap-break-word whitespace-pre-wrap">{value.slice(0, at)}<i ref={mark} className="inline-block h-[1.4em] w-0 align-bottom" /></div>
       </div>
-      <Hint><span id="opening-hint">Your agents read this before they write a word.</span></Hint>
-      <Next />
+      <Hint><span id="opening-hint">Your agents read this before they write a word.</span>{site && !ai && <> <button type="button" className={textLink} onClick={() => go(-1, 'connect:ai')}>Connect an AI and it writes this for you</button></>}</Hint>
+      {problem && <p role="alert" className="mt-3 max-w-xl text-[15px] leading-relaxed text-pretty text-destructive">{problem.message}</p>}
+      <Next quiet={site && ai && <span data-in="plain" className="flex flex-wrap items-center">
+        <Button type="button" variant="ghost" size="lg" disabled={busy} className="rounded-full text-muted-foreground" onClick={write}>{busy ? <Spinner /> : <Sparkles className="text-brand" />}Write with AI</Button>
+        {mine && !busy && <Button type="button" variant="ghost" size="lg" className="rounded-full text-muted-foreground" onClick={back}><Undo2 />Back to mine</Button>}
+      </span>} />
     </Scene>
   )
 }
@@ -384,8 +409,6 @@ export function Robot({ layer }: { layer: () => HTMLElement }) {
 }
 /** The entries of the menu that something is about are a little brighter. */
 function near(...to: string[]) { document.querySelectorAll('[data-near]').forEach(el => el.removeAttribute('data-near')); for (const t of to) entry(t)?.closest('[data-slot=sidebar-menu-item]')?.setAttribute('data-near', '') }
-
-// ---- 5. What to keep track of, with its stages ----
 
 const CARDS_IN = [3, 2, 2, 1, 2, 1, 1]
 function Pipeline() {
@@ -416,8 +439,6 @@ function Pipeline() {
   )
 }
 
-// ---- 6. What to do with it, from which it follows what is needed ----
-
 function Goals() {
   const { s, set, room, go, point } = useFilm(), all = useRef<HTMLDivElement>(null), [on, setOn] = useState<GoalKey>(s.goals.at(-1) ?? 'customers')
   const toggle = (key: GoalKey) => { setOn(key); set({ all: false, goals: s.goals.includes(key) ? s.goals.filter(g => g !== key) : [...s.goals, key] }) }
@@ -445,18 +466,28 @@ function Goals() {
           )
         })}
       </div>
-      <Next quiet={<Button data-in="plain" type="button" variant="ghost" size="lg" className="rounded-full text-muted-foreground" onClick={() => { set({ all: true }); go(1, 'all') }}>Show me everything</Button>} />
+      <Next quiet={<Button data-in="plain" type="button" variant="ghost" size="lg" className="rounded-full text-muted-foreground" onClick={() => { set({ all: true }); go(1) }}>Show me everything</Button>} />
     </Scene>
   )
 }
 
-// ---- 7. One scene for each connection ----
+function Host() {
+  const { s, set, go } = useFilm(), places = usePlaces()
+  return (
+    <Scene onNext={() => go(1)}>
+      <Title>Where should it run?</Title>
+      <Choice label="Where should it run?" down className="mt-8 pl-6" options={places} value={s.host} onChange={host => set({ host })} />
+      <Hint className="mt-8 pl-6">You can change this at any time. It moves as it is, and comes back the same way.</Hint>
+      <Next className="mt-8" />
+    </Scene>
+  )
+}
 
 const works = (card: ConnectionCard | undefined) => card?.state === 'on' || card?.state === 'busy'
 function Connect() {
   const { s, room, point, go, layer, calm } = useFilm(), at = s.at.slice('connect:'.length), need = needOf(at), choices = choicesOf(at), cards = useConnectionCards().data
   const [picked, setPicked] = useState<ConnectionKey>(), key = choices.find(c => works(cards?.find(x => x.key === c))) ?? picked ?? choices[0]
-  const { name, gives, costs } = CARDS.find(c => c.key === key)!, { why, takes, note } = about(need), card = cards?.find(c => c.key === key), on = works(card), half = key === 'phone' && card?.state === 'started'
+  const { name, gives, costs } = CARDS.find(c => c.key === key)!, { why, takes, note } = about(need, s.host), card = cards?.find(c => c.key === key), on = works(card), half = key === 'phone' && card?.state === 'started'
   const [open, setOpen] = useState(false), [picking, setPicking] = useState(false), tile = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), was = useRef<boolean | undefined>(undefined), Inside = INSIDE[key]
   useLayoutEffect(() => {
     // It comes up from the row at the bottom, where it waits its turn.
@@ -545,7 +576,7 @@ function Alive({ connection, card }: { connection: ConnectionKey; card: Connecti
 }
 /** Every connection there is. One of them opens as a scene of its own and comes back here. */
 function Everything() {
-  const { setup, go, room } = useFilm(), box = useRef<HTMLDivElement>(null)
+  const { s, setup, go, room } = useFilm(), box = useRef<HTMLDivElement>(null)
   useAim(() => { const r = standing(box.current!.closest('form')!.querySelector('h1')!); return [r.x - 16, r.y + r.height / 2, { arc: true }] }, [])
   const pick = (e: React.MouseEvent) => {
     const key = (e.target as Element).closest('a')?.dataset.connection
@@ -557,15 +588,13 @@ function Everything() {
   return (
     <Scene onNext={() => go(1)}>
       <Title>Everything it can work with</Title>
-      <Hint>All of it is optional. The CRM tells you when something needs one of these.</Hint>
+      <Hint>{optionalNote(s.host)}</Hint>
       <div ref={box} data-in="plain" className="mt-8 max-w-3xl [&_ul]:bg-card/60" onClickCapture={pick}><ConnectCards connected={setup.connected} /><Stored className="mt-6" /></div>
       {/* The list is longer than most windows, and the way on stays in view. */}
       <div data-foot={room.phone ? undefined : ''} className={room.phone ? 'mt-9' : 'fixed bottom-3 z-1'} style={{ left: room.x }}><On /></div>
     </Scene>
   )
 }
-
-// ---- 8. Who is there ----
 
 const WHO = [
   { key: 'sample', label: 'Made-up people to look around', about: 'With conversations, opportunities and automations. They never get a real message, and one click takes them out again.' },
@@ -592,5 +621,5 @@ export const Circles = ({ full }: { full: boolean }) => (
   </div>
 )
 
-export const VIEWS: Record<Exclude<SceneKey, 'last'>, ComponentType> = { name: Name, business: Business, look: LookScene, about: About, pipeline: Pipeline, goals: Goals, connect: Connect, all: Everything, people: People }
+export const VIEWS: Record<Exclude<SceneKey, 'last'>, ComponentType> = { name: Name, email: Email, business: Business, website: Website, look: LookScene, pipeline: Pipeline, goals: Goals, host: Host, connect: Connect, all: Everything, about: About, people: People }
 export { frame }

@@ -127,6 +127,13 @@ describe('Ask AI', () => {
     expect(said).toContain('the CRM online: not connected. Everything going on')
     expect(lookAt('/settings/connections').text).toContain(NEEDS.cloud.why)
   })
+  it('does not ask for Supabase where the CRM runs online with a database of its own', async () => {
+    vi.stubEnv('CRM_HOST', 'cloudflare')
+    const tool = getTool('check_setup'), said = await tool.run(parseArgs(tool, {}))
+    vi.unstubAllEnvs()
+    expect(said).not.toContain('Supabase: not connected')
+    expect(said).not.toContain(NEEDS.supabase.why)
+  })
 })
 
 describe('the sentence about a sleeping computer', () => {

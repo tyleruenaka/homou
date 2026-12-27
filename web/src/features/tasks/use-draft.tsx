@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { ContactView, TaskView } from '@shared/types'
 import { newPerson } from '@/components/app/contact'
 import { api, qs } from '@/lib/api'
-import { queryClient, useTeam } from '@/lib/queries'
+import { queryClient, useTeamOrMe } from '@/lib/queries'
 import { named, understand, type Filled } from './parse'
 import { addTask, type Links } from './tasks'
 
@@ -30,7 +30,7 @@ export function useDraft({ open, links = {}, start, onAdded, onClose }: { /** Wh
   const box = useRef<Box>(BLANK), [, draw] = useReducer((n: number) => n + 1, 0)
   const put = (next: Partial<Box>) => { box.current = { ...box.current, ...next }; draw() }
   const begin = { ...start, contactId: links.contactId ?? start?.contactId }
-  const team = useTeam(), now = understand(box.current.text, box.current.hand, begin, undefined, team)
+  const team = useTeamOrMe(), now = understand(box.current.text, box.current.hand, begin, undefined, team)
   const { data: found } = useQuery(search(now.who)), people = now.who ? named(found?.rows ?? [], now.who) : []
   const guess = people.length === 1 ? person(people[0]) : {}
 
@@ -76,7 +76,6 @@ export function useDraft({ open, links = {}, start, onAdded, onClose }: { /** Wh
 
   const task = {
     id: NEW, companyId: null, opportunityId: null, opportunityName: null, contactName: null, companyName: null, description: null, completedAt: null, workflowId: null, stepId: null, assignedId: null, memberId: null, source: 'me', createdAt: 0, updatedAt: 0,
-    // It is yours, unless you pick somebody or the screen shows somebody else's.
     ...(team.length > 0 && { assignedId: team[0].id }),
     ...now, ...guess, contactId: guess.contactId ?? now.contactId ?? null,
   } as TaskView

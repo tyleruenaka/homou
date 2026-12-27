@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { FIRST_ID } from '../../shared/team.ts'
+import { FIRST_ID, phonesIn, readPhone } from '../../shared/team.ts'
 import type { PhoneStatus } from '../../shared/views.ts'
 import { visitorOf } from '../lib/door.ts'
 import { currentActor } from '../lib/bus.ts'
@@ -20,7 +20,7 @@ import { ringInput } from '../../shared/inputs.ts'
 import { addCalls, checkCalls, holdLine, listCalls } from '../services/call-list.ts'
 import { addResult, listResults, saveResults } from '../services/call-results.ts'
 import { alone, isAdmin, noRight } from '../services/members.ts'
-import { byHand, personOf, usualNumber, usesOf } from '../services/phone-numbers.ts'
+import { byHand, cannotRing, personOf, usualNumber, usesOf, whoseNumber } from '../services/phone-numbers.ts'
 import { lookNow, numberBought } from '../services/registration.ts'
 
 export const phoneRoutes = new Hono()
@@ -52,6 +52,9 @@ const line = z.object({ label: z.string().trim().max(40).nullable(), greeting: g
 phoneRoutes.patch('/lines/:sid', async c => {
   const b = await body(c, line), sid = sidOf(c.req.param('sid')), { person } = visitorOf(c)
   if (!isAdmin(person) && (personOf(lineOf(sid).number) !== person.id || Object.keys(b).some(k => !['greeting', 'toVoicemail', 'ring'].includes(k)))) throw noRight('admin')
+  const was = phonesIn(whoseNumber(lineOf(sid).number).ring), added = phonesIn(b.ring).filter(p => !was.includes(p)), why = added.map(p => cannotRing(readPhone(p).phone)).find(Boolean)
+  if (added.length && person.role !== 'owner') throw noRight('owner')
+  if (why) throw new AppError(why)
   await saveLine(sid, b)
   return c.json(forWhom(c, await phoneStatus()))
 })

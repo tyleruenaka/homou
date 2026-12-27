@@ -25,7 +25,7 @@ import { AddPeopleDialog } from './add-people'
 import { AskAi, useAskAi, type Review } from './ask-ai'
 import { Canvas, ListTools } from './canvas'
 import { BuilderContext, CardsContext, type Builder as BuilderValue, type PeopleStart } from './context'
-import { copiedStep, copyToClipboard, copyWorkflow, deleteWorkflow, patchWorkflow, show, useCheck, useCounts, useNames } from './data'
+import { copiedStep, copyToClipboard, copyWorkflow, deleteWorkflow, lastList, patchWorkflow, show, useCheck, useCounts, useNames } from './data'
 import { stepTitle, withEmails } from './describe'
 import { Draft, type Patch } from './draft'
 import { goesPlain } from './email-text'
@@ -139,7 +139,7 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
       const email = { ...DEFAULT_EMAIL, ...latest.current.settings.email }, plain = goesPlain(email.textOnly, !emailsBefore(draft.graph, asked).ids.length)
       if (email.trackOpens && !plain) return
       void patchWorkflow(id, { settings: { email: { trackOpens: true, ...(plain && { textOnly: 'off' }) } } })
-      toast('Opens are counted from now on', { description: plain ? `${emailSteps(draft.graph).find(e => e.step.id === asked)?.name} keeps its formatting for that.` : undefined, action: { label: 'Undo', onClick: () => void patchWorkflow(id, { settings: { email: { trackOpens: email.trackOpens, textOnly: email.textOnly } } }) } })
+      toast('Opens are tracked from now on', { description: plain ? `${emailSteps(draft.graph).find(e => e.step.id === asked)?.name} keeps its formatting for that.` : undefined, action: { label: 'Undo', onClick: () => void patchWorkflow(id, { settings: { email: { trackOpens: email.trackOpens, textOnly: email.textOnly } } }) } })
     }
     const title = (step: WorkflowStep) => stepTitle(step, draft.graph, withEmails(base, draft.graph))
     return {
@@ -188,7 +188,7 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
   const power = useSwitch({ before: draft.flush, onGo: go, onFixStep: async step => { draft.edit(g => fixStep(g, step)); await draft.flush() }, extra: own.filter(p => /no longer here$/.test(p.message)) })
   const removeAll = async () => {
     if (!(await confirm({ title: `Delete "${name}"?`, description: `${workflow.people.going ? 'The people in it are taken out, and its' : 'Its'} history goes too. This cannot be undone.`, action: 'Delete', destructive: true }))) return
-    await deleteWorkflow(id, async () => { await navigate('/workflows') })
+    await deleteWorkflow(id, async () => { await navigate(lastList.url) })
   }
   const duplicate = async () => { try { await draft.flush(); const made = await copyWorkflow(id); void navigate(`/workflows/${made.id}`) } catch (err) { showError(err) } }
   const openTest = () => { setParam({ tab: null, run: null }); if (test.open) test.close(); else test.show() }
@@ -264,7 +264,7 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
   )
   return (
     <BuilderContext value={value}><CardsContext value={cards}>
-      <Page title={title} back={{ to: '/workflows', label: 'Automations' }} actions={actionsBar} bar={bar} flush>
+      <Page title={title} back={{ to: lastList.url, label: 'Automations' }} actions={actionsBar} bar={bar} flush>
         <div className="flex h-full flex-col">
           <div className="@container flex shrink-0 items-center border-b">
             <TabBar aria-label="Automation" className="min-w-0 flex-1 border-b-0 @2xl:flex-none">

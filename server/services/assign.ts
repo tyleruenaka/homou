@@ -113,7 +113,7 @@ function unseenBy(id: string, contactIds: string[]) {
 function hand(moves: Item[], undoId: string, automations?: boolean, quiet?: boolean) {
   for (const what of ASSIGNABLE) for (const [to, some] of Map.groupBy(moves.filter(i => i.what === what), i => i.now!)) db.update(TABLES[what] as typeof contacts).set({ assignedId: to }).where(sql`id in ${oneOf(some.map(i => i.id))}`).run()
   settle(moves.flatMap(i => i.contactId ?? []))
-  logMany(moves.map(i => ({ type: 'assigned', title: `${i.what === 'contacts' || i.what === 'companies' ? '' : `${titleOf(i)}: `}${i.now ? `given to ${nameOf(i.now)}` : 'unassigned'}`.replace(/^./, c => c.toUpperCase()), contactId: i.contactId, companyId: i.companyId, opportunityId: i.opportunityId, meta: { assignId: undoId, what: i.what, from: i.was, to: i.now } })))
+  logMany(moves.map(i => ({ type: 'assigned', title: `${i.what === 'contacts' || i.what === 'companies' ? '' : `${titleOf(i)}: `}${i.now ? `given to ${nameOf(i.now) || 'you'}` : 'unassigned'}`.replace(/^./, c => c.toUpperCase()), contactId: i.contactId, companyId: i.companyId, opportunityId: i.opportunityId, meta: { assignId: undoId, what: i.what, from: i.was, to: i.now } })))
   for (const [to, some] of Map.groupBy(moves.filter(i => !i.along), i => i.now!)) if (to) tell(to, some)
   const { actor, by, depth } = currentActor()
   runAs({ actor, by, depth: automations ? depth : 99 }, () => {
@@ -126,8 +126,7 @@ function hand(moves: Item[], undoId: string, automations?: boolean, quiet?: bool
   })
   changed(...SEEN_IN)
 }
-/** Google moves it into the other calendar, and the guest hears of it. */
-export const meetingGiven = (link: { contactId: string | null; opportunityId: string | null; appointmentId: string }, from: string | null, to: string | null) => emit('appointment.updated', { ...link, data: { from, to, moved: false, given: true } })
+export const meetingGiven = (link: { contactId: string | null; opportunityId: string | null; appointmentId: string }, from: string | null, to: string | null) => (from ?? FIRST_ID) !== (to ?? FIRST_ID) && emit('appointment.updated', { ...link, data: { from, to, moved: false, given: true } })
 /** What somebody sees goes by their contacts, so everything can look different for them now. */
 const SEEN_IN = ['contacts', 'companies', 'opportunities', 'tasks', 'appointments', 'conversations', 'messages', 'calls', 'notes', 'files', 'approvals', 'workflow-runs', 'ai-runs']
 /** What it is called. For contacts and companies, their name. */
@@ -137,10 +136,10 @@ function titleOf({ what, id }: Pick<Item, 'what' | 'id'>): string {
   return db.get<{ name: string }>(sql`select ${sql.raw(column)} name from ${sql.raw(what)} where id = ${id}`)?.name ?? ''
 }
 const OPENS: Record<AssignWhat, string> = { contacts: '/contacts/', companies: '/companies/', opportunities: '/opportunities?deal=', tasks: '/tasks?open=', appointments: '/calendar?appointment=' }
-/** Whoever adds something by hand, or has AI do it. Null: an automation did, or somebody from outside, or there is no team. */
-export const adder = () => { const { actor, by } = currentActor(); return actor === 'me' || actor === 'agent' ? by : null }
+export const adder = () => { const { actor, by, alone: single } = currentActor(); return actor === 'me' || actor === 'agent' ? by ?? (single ? FIRST_ID : null) : null }
 /** One line in the bell of whoever got something, however much it is. Also for what is new and theirs from the start. */
 export function tell(to: string, things: Pick<Item, 'what' | 'id' | 'contactId'>[]) {
+  if (alone()) return
   const [one] = things, by = adder(), { actor } = currentActor()
   // Nobody gave it, somebody wrote or booked by themselves. That is news already.
   if (!by && actor !== 'workflow' && actor !== 'agent') return
@@ -149,6 +148,10 @@ export function tell(to: string, things: Pick<Item, 'what' | 'id' | 'contactId'>
   notify(from ? `${from} gave you ${what}` : `${what[0].toUpperCase()}${what.slice(1)} ${things.length > 1 ? 'are' : 'is'} yours now`, { to: [to], kind: 'given', about: things.length > 1 ? null : one.contactId, link: things.length > 1 ? OPENS[one.what].replace(/(\/|\?.*)$/, '') : `${OPENS[one.what]}${one.id}` })
 }
 
+export function tellNew(ids: string[]) {
+  const me = acting()
+  if (me) for (const [id, some] of Map.groupBy(db.select({ id: contacts.id, to: contacts.assignedId }).from(contacts).where(sql`${contacts.id} in ${oneOf(ids)}`).all(), c => c.to)) if (id && id !== me.id) tell(id, some.map(c => ({ what: 'contacts', id: c.id, contactId: c.id })))
+}
 /** What it would mean, for the window: how many each would get, and how many people an automation would start for. Changes nothing. */
 export function checkAssign(input: AssignInput): { given: Record<string, number>; automations: { id: string; name: string; people: number }[] } {
   const items = plan(input), people = items.filter(i => i.what === 'contacts' && i.now !== undefined && i.now !== i.was).length

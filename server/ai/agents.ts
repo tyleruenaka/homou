@@ -270,8 +270,8 @@ const EVENTS: Partial<Record<EventType, [(typeof AGENT_EVENTS)[number], string]>
   'contact.created': ['contact_created', 'This contact was just added.'], 'contact.tag_added': ['tag_added', 'A tag was just added to this contact.'], 'message.received': ['customer_replied', 'This contact just sent a message. It is the last one in the conversation.'],
   'call.completed': ['call_ended', 'A call with this contact just ended.'], 'opportunity.created': ['opportunity_created', 'This opportunity was just created.'], 'opportunity.stage_changed': ['stage_changed', 'This opportunity just moved to another stage.'],
   'opportunity.status_changed': ['status_changed', 'This opportunity was just marked open, won or lost.'], 'appointment.booked': ['appointment_booked', 'This appointment was just booked.'], 'appointment.status_changed': ['appointment_status', 'The status of this appointment just changed.'],
-  'campaign.labelled': ['campaign_interested', 'This contact just answered one of your email campaigns, and is interested, wants to meet or has a question. Their answer is the last message in the conversation.'],
-  'campaign.finished': ['campaign_finished', 'This contact got every email of an email campaign and never answered.'],
+  'campaign.labelled': ['campaign_interested', 'This contact just replied to one of your email campaigns, and is interested, wants to meet or has a question. Their reply is the last message in the conversation.'],
+  'campaign.finished': ['campaign_finished', 'This contact got every email of an email campaign and never replied.'],
 }
 /** Automations can set each other off. Past this many in a row nothing new starts. */
 const MAX_DEPTH = 5
@@ -279,7 +279,7 @@ const MAX_DEPTH = 5
 export async function onAgentEvent(e: CrmEvent) {
   // Out-of-office mails never count as a message from them. They only reach agents that were told to take them.
   const automatic = e.type === 'email.replied' && !!e.data.automatic
-  const known = automatic ? ['customer_replied', 'Their mailbox just sent an automatic answer, such as an out-of-office. It is the last one in the conversation. No person wrote it.'] as const : EVENTS[e.type]
+  const known = automatic ? ['customer_replied', 'Their mailbox just sent an automatic reply, such as an out-of-office. It is the last one in the conversation. No person wrote it.'] as const : EVENTS[e.type]
   // Syncing copies in things that already happened. Only a message or a call is news, whoever reports it. The same rule as workflows.
   // Good news once: rules label an answer first, and Claude may say it better a moment later.
   if (e.type === 'campaign.labelled' && (!POSITIVE.includes(e.data.interest) || POSITIVE.includes(e.data.before))) return
@@ -302,6 +302,7 @@ const campaignsOf = (contactId: string | null | undefined) => (!contactId || fin
   .where(and(eq(workflowPeople.contactId, contactId), sql`json_type(${workflows.settings}, '$.sending') = 'object'`, or(isNotNull(workflowPeople.firstEmailAt), isNotNull(workflowPeople.lastAnswerAt)))).all().map(w => w.id))
 /** Asked for every single event, so only the ones that start on it are read. */
 const startingOn = db.select().from(agents).where(and(eq(agents.enabled, true), sql`json_extract(${agents.trigger}, '$.type') = 'event' and json_extract(${agents.trigger}, '$.event') = ${sql.placeholder('event')}`)).prepare()
+const agentsHearing = (type: EventType) => (EVENTS[type] ? startingOn.all({ event: EVENTS[type][0] }) : [])
 async function startFor(event: (typeof AGENT_EVENTS)[number], why: string, { contactId, opportunityId, appointmentId, messageId, depth }: Pick<CrmEvent, 'contactId' | 'opportunityId' | 'appointmentId' | 'messageId'> & { depth: number }, allowed: (a: Agent) => boolean, data: Record<string, any> = {}) {
   const listening = startingOn.all({ event }).filter(allowed)
   if (!listening.length) return
@@ -398,6 +399,7 @@ export function lastDue(s: Schedule, now: number, timezone: string): number {
   return 0
 }
 ai.lastDue = lastDue
+ai.hearing = agentsHearing
 const LATE = 24 * 3_600_000
 /** Catches up after the Mac was asleep, unless it has been more than a day. */
 export async function runScheduled(now = Date.now()) {
@@ -426,8 +428,8 @@ If they only say thanks, do nothing.`,
     tools: [...looks, { name: 'send_sms', mode: 'ask' }, { name: 'send_email', mode: 'ask' }, { name: 'add_comment', mode: 'auto' }, { name: 'add_tag', mode: 'auto' }, { name: 'set_do_not_disturb', mode: 'auto' }, { name: 'notify_owner', mode: 'auto' }],
   },
   {
-    key: 'campaign_replies', name: 'Answers to email campaigns', description: 'Answers people who wrote back to an email campaign, sends them your booking link, and labels the rest.', model: 'smart', trigger: { type: 'event', event: 'customer_replied' }, tone: 'friendly', length: 'short', scope: { workflowIds: [] }, monthlyCapUsd: BUSY,
-    instructions: `They got an email from one of our email campaigns and wrote back. Work out what their answer means and label it.
+    key: 'campaign_replies', name: 'Replies to email campaigns', description: 'Answers people who wrote back to an email campaign, sends them your booking link, and labels the rest.', model: 'smart', trigger: { type: 'event', event: 'customer_replied' }, tone: 'friendly', length: 'short', scope: { workflowIds: [] }, monthlyCapUsd: BUSY,
+    instructions: `They got an email from one of our email campaigns and wrote back. Work out what their reply means and label it.
 If they are interested or ask something: answer in one or two short sentences, then offer a short call and give them the booking link. If they named a time, check that it is open and say so.
 If they say "not now": thank them, say when you will write again, and create a task for that day.
 If they are the wrong person: thank them and ask who is the right one.

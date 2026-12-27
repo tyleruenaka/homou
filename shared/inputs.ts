@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isWebLink } from './booking.ts'
 import { EMAIL_STATUSES, INTERESTS } from './campaigns.ts'
-import { RIGHTS, type Right } from './team.ts'
+import { RIGHTS, isPhone, type Right } from './team.ts'
 
 /** Input rules shared by the API routes and the AI tools, so both accept exactly the same thing. */
 const text = z.string().max(20_000)
@@ -48,6 +48,7 @@ export const tagInput = z.object({ name: short.min(1), color, description: maybe
 export const fieldInput = z.object({
   object: z.enum(['contact', 'company', 'opportunity']), name: short.min(1),
   type: z.enum(['text', 'longtext', 'number', 'money', 'date', 'select', 'multiselect', 'checkbox', 'url', 'email', 'phone', 'member']), options: z.array(short.min(1)).max(200), position: z.number().int(), key: short.optional(),
+  folder: z.string().trim().max(80).transform(v => v || null).nullish(),
 })
 export const valueInput = z.object({ name: short.min(1), value: text, key: short.optional() })
 
@@ -68,9 +69,14 @@ export const taskInput = z.object({
 }).partial()
 /** Several at once, each with its own values, so Undo can put every one of them back. */
 export const taskChanges = z.object({ changes: z.array(taskInput.extend({ id })).min(1).max(5000) })
+const many = <T extends z.ZodType>(own: T) => z.object({ ids: z.array(id).max(100_000), values: z.record(short, z.unknown()), changes: z.array(own).max(100_000), automations: z.boolean() }).partial()
+export const manyContacts = many(contactInput.pick({ companyId: true, jobTitle: true, type: true, source: true, website: true, address1: true, city: true, state: true, postalCode: true, country: true, timezone: true, dateOfBirth: true, custom: true }).extend({ id }))
+export const manyCompanies = many(companyInput.pick({ website: true, industry: true, city: true, state: true, custom: true }).extend({ id }))
+export const manyOpportunities = many(opportunityInput.pick({ stageId: true, position: true, status: true, lostReason: true, valueCents: true, source: true, expectedCloseAt: true, custom: true }).extend({ id, dates: short.optional() }))
 /** Whom it names with @. They hear of it, if they see what it is about. */
 const mentionIds = z.array(id).max(20)
 export const noteInput = z.object({ body: text, pinned: z.boolean(), mentionIds, contactId: maybeId, companyId: maybeId, opportunityId: maybeId }).partial()
+export const folderNames = z.array(short.trim().min(1)).max(1000)
 export const fileInput = z.object({ name: short.min(1), folder: maybe, contactId: maybeId, companyId: maybeId, opportunityId: maybeId }).partial()
 
 export const sendInput = z.object({
@@ -141,6 +147,7 @@ export const accountInput = z.object({
   businessName: short, ownerName: short, ownerEmail: short, ownerPhone: short, website: short, address: short,
   timezone: short.refine(tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true } catch { return false } }, 'Unknown timezone'),
   currency: z.string().length(3), emailSignature: text, aboutBusiness: text, aiVoice: text,
+  logo: z.string().max(80_000, 'This picture is too large').regex(/^($|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$)/, 'That is not a picture'),
 }).partial()
 
 // ---- Automations ----
@@ -168,7 +175,7 @@ export const settingsPatchInput = z.object({
 const duration = z.object({ amount: z.number().positive().max(10_000), unit: z.enum(['minutes', 'hours', 'days', 'weeks']) })
 export const peopleInput = z.object({
   contactIds: z.array(id).max(100_000), rows: z.array(contactInput.extend({ vars: z.record(z.string().max(200), z.string().max(20_000)).optional() })).max(50_000), source: z.string().max(200),
-  start: z.object({ at: ms, size: z.number().int().min(1).max(100_000), every: duration }).partial(), spread: z.boolean(), unsure: z.enum(['add', 'leave_out']),
+  start: z.object({ at: ms, size: z.number().int().min(1).max(100_000), every: duration }).partial(), spread: z.boolean(), unsure: z.enum(['add', 'leave_out']), to: giveInput,
 }).partial()
 export const peoplePatch = z.object({ ids: z.array(id).min(1).max(100_000), action: z.enum(['pause', 'resume', 'stop', 'skip']).optional(), interest: z.enum(INTERESTS).nullable().optional() })
 /** Emails with days between them, for whoever makes an automation out of them. */
@@ -180,7 +187,7 @@ export const emailsInput = z.array(z.object({
 
 const email = z.string().trim().toLowerCase().max(320).pipe(z.email('That is not an email address'))
 const role = z.enum(['owner', 'admin', 'member']), sees = z.enum(['all', 'open', 'own']), rights = z.partialRecord(z.enum(Object.keys(RIGHTS) as [Right, ...Right[]]), z.boolean())
-const notice = z.object({ crm: z.boolean(), email: z.boolean(), text: z.boolean() }).partial()
+const notice = z.object({ crm: z.boolean(), email: z.boolean(), text: z.boolean(), computer: z.boolean() }).partial()
 /** What somebody changes about themselves. */
 export const meInput = z.object({
   name: z.string().trim().min(1, 'A name is needed').max(200), email: email.nullable(), phone: maybe, title: maybe, color, photoId: id.nullable(), signature: text.nullable(), timezone: zone.nullable(), locale: z.string().max(35).nullable(),
@@ -209,4 +216,4 @@ export const assignInput = z.object({
   awayId: id.optional(),
 })
 /** Who rings on a number, one group after the other. */
-export const ringInput = z.array(z.union([z.literal('everyone'), z.array(id).min(1).max(10)])).min(1).max(5).nullable()
+export const ringInput = z.array(z.union([z.literal('everyone'), z.array(id.refine(v => !isPhone(v) || /^\+[1-9]\d{7,14}(@[\w-]+)?$/.test(v), 'Write the whole phone number')).min(1).max(10)])).min(1).max(5).nullable()

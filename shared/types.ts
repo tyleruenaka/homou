@@ -164,7 +164,7 @@ export type Notification = typeof notifications.$inferSelect
 /** What list and detail endpoints return: the row plus the related names the UI always needs. */
 export type ContactView = Contact & { name: string; companyName: string | null; tags: Tag[] }
 export type CompanyView = Company & { contactCount: number; openValueCents: number }
-export type OpportunityView = Opportunity & { contactName: string | null; contactEmail: string | null; contactPhone: string | null; companyName: string | null; stageName: string; stageColor: string; pipelineName: string }
+export type OpportunityView = Opportunity & { contactName: string | null; contactEmail: string | null; contactPhone: string | null; contactAssignedId: string | null; companyName: string | null; stageName: string; stageColor: string; pipelineName: string }
 /** `staleDays`: an open deal that sits in the stage this long is marked as stale. Null means never. */
 export type PipelineView = Pipeline & { stages: (Stage & { staleDays?: number | null })[]; /** Who of the team sees it, besides owners and admins. Left out: everybody. */ people?: string[] }
 /** `lastFailed` is only filled in by the inbox list. */

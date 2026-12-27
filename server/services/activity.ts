@@ -23,7 +23,8 @@ export function logChanges(entry: Entry, was: Record<string, unknown>, now: Reco
   if (!Object.keys(fresh).length) return
   const { id } = logActivity({ ...entry, meta: { changes: fresh } }), line = db.select().from(activities).where(eq(activities.id, id)).get()!
   const on = entry.opportunityId ? eq(activities.opportunityId, entry.opportunityId) : entry.contactId ? eq(activities.contactId, entry.contactId) : eq(activities.companyId, entry.companyId!)
-  const before = db.select().from(activities).where(and(eq(activities.type, entry.type), gt(activities.createdAt, Date.now() - QUICK), eq(activities.actor, line.actor), sql`${activities.memberId} is ${line.memberId}`, sql`${activities.id} <> ${id}`, on)).orderBy(desc(activities.createdAt)).limit(1).get()
+  const type = entry.opportunityId || entry.contactId ? sql`+${activities.type} = ${entry.type}` : eq(activities.type, entry.type)
+  const before = db.select().from(activities).where(and(type, gt(activities.createdAt, Date.now() - QUICK), eq(activities.actor, line.actor), sql`${activities.memberId} is ${line.memberId}`, sql`${activities.id} <> ${id}`, on)).orderBy(desc(activities.createdAt)).limit(1).get()
   if (!before || before.meta.agentId !== line.meta.agentId) return
   const all = { ...before.meta.changes as typeof fresh }
   for (const [k, c] of Object.entries(fresh)) all[k] = { from: all[k] ? all[k].from : c.from, to: c.to }
@@ -49,7 +50,7 @@ export function forgetActivity(types: string[], key: 'noteId' | 'appointmentId' 
 /** What can come in by the dozen, such as everything that happened during a night asleep. Past a few, one line stands for all of them. */
 const GROUPS = {
   messages: { say: (n: number) => `${n} people wrote to you`, link: '/conversations?view=unread' },
-  answers: { say: (n: number) => `${n} good answers to your emails`, link: '/conversations?channel=campaign' },
+  answers: { say: (n: number) => `${n} good replies to your emails`, link: '/conversations?channel=campaign' },
   sign_ups: { say: (n: number) => `${n} people signed up for texts`, link: '/contacts' },
   bookings: { say: (n: number) => `${n} changes to your bookings`, link: '/calendar' },
   calls: { say: (n: number) => `${n} missed calls`, link: '/conversations?channel=call' },
@@ -88,7 +89,7 @@ type Notice = {
 const NOT_OWN: NoticeKind[] = ['given', 'message', 'task', 'meeting', 'mention']
 /** One line in the bell of everybody it is for. Alone it is one line, as always. */
 export function notify(title: string, { to, kind = 'trouble', about, mail, ...opts }: Notice = {}) {
-  if (alone()) add(null, title, opts)
+  if (alone()) add(null, title, { ...opts, kind })
   else {
     const { actor, by } = currentActor(), meant = !to ? null : Array.isArray(to) ? whom({ kind: 'members', ids: to }) : whom(to, { contactId: about })
     // With nobody there to hear it, whoever looks after the team does.

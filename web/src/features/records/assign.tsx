@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { FIRST_ID, type Give, type Right, type Shares, type Whose } from '@shared/team'
 import { EmptyState } from '@/components/app/page'
-import { PeopleSelect, PeopleShare, PersonAvatar, PersonName, PersonPicker, sharesAddUp, usePeople } from '@/components/app/person'
+import { PeopleSelect, PeopleShare, PersonAvatar, PersonName, PersonPicker, sharesAddUp, useAssignees, usePeople } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -16,10 +16,8 @@ import { plural } from '@/lib/format'
 import { useMe, useWhose } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-/** Giving things to teammates, the same on every screen. Nothing in here draws anything while you work alone. */
-
 export type What = 'contacts' | 'companies' | 'opportunities' | 'tasks' | 'appointments' | 'conversations'
-const WORDS: Record<What, [string, string]> = { contacts: ['contact', 'contacts'], companies: ['company', 'companies'], opportunities: ['opportunity', 'opportunities'], tasks: ['task', 'tasks'], appointments: ['appointment', 'appointments'], conversations: ['conversation', 'conversations'] }
+export const WORDS: Record<What, [string, string]> = { contacts: ['contact', 'contacts'], companies: ['company', 'companies'], opportunities: ['opportunity', 'opportunities'], tasks: ['task', 'tasks'], appointments: ['appointment', 'appointments'], conversations: ['conversation', 'conversations'] }
 /** `name`: what to call it when it is only one. `about`: the contact a deal, a task or an appointment is with. */
 export type Things = { what: What; ids: string[]; name?: string; about?: string | null }
 type Assigned = { given: Record<string, number>; undoId: string | null; opened: Record<string, number>; gone: boolean }
@@ -28,7 +26,7 @@ type More = { also?: boolean; automations?: boolean; onlyFree?: boolean }
 const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0])
 /** Gives something away, says so, and offers Undo. True when it worked. */
 export function useGive() {
-  const { callIt } = usePeople()
+  const { callIt } = useAssignees()
   return async ({ what, ids, name, about }: Things, to: Give, more: More = {}): Promise<boolean> => {
     const [one, many] = WORDS[what], it = ids.length === 1 ? name || `The ${one}` : `${ids.length.toLocaleString()} ${many}`, is = ids.length === 1 ? 'is' : 'are'
     try {
@@ -57,14 +55,13 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isCo
 const busy = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || typing(e.target) || [...document.querySelectorAll('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')].some(el => !el.matches('[data-slot=sheet-content]'))
 /** A opens the picker for what is open or has the focus. `name` says which that is, or null. */
 export function useAssignKey(name: () => string | null) {
-  const latest = useRef(name), alone = !usePeople().team.length
+  const latest = useRef(name)
   latest.current = name
   useEffect(() => {
-    if (alone) return
     const onKey = (e: KeyboardEvent) => { if (e.key !== 'a' || busy(e)) return; const which = latest.current(); if (which) { e.preventDefault(); openAssign(which) } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [alone])
+  }, [])
 }
 
 // ---- Picking ----
@@ -82,7 +79,7 @@ function useMore({ what, ids }: Things, open: boolean) {
 }
 /** The list of teammates for one or many things. A click on a name saves for all of them. `name` lets the key A open it. */
 export function AssignPicker({ things, value, name, onDone, children, align, side, defaultOpen = false }: { things: Things; value?: string | null; name?: string; onDone?: () => void; defaultOpen?: boolean; children: ReactNode; align?: 'start' | 'center' | 'end'; side?: 'top' | 'bottom' }) {
-  const give = useGive(), byKey = useAsked(name), [clicked, setClicked] = useState(defaultOpen), [sharing, setSharing] = useState(false), open = byKey || clicked, { more, ticks } = useMore(things, open || sharing), several = things.ids.length > 1
+  const give = useGive(), byKey = useAsked(name), [clicked, setClicked] = useState(defaultOpen), [sharing, setSharing] = useState(false), open = byKey || clicked, { more, ticks } = useMore(things, open || sharing), several = usePeople().team.length > 0 && things.ids.length > 1
   const setOpen = (o: boolean) => { setClicked(o); if (!o && byKey) openAssign(null) }
   const pick = (to: Give) => give(things, to, more).then(ok => { if (ok) onDone?.(); return ok })
   return (
@@ -112,7 +109,7 @@ function ShareOut({ things, open, onOpenChange, onShare, ticks }: { things: Thin
 
 /** In a table: face and first name, a click changes it. Nobody's says so only on pointing. */
 export function AssignedCell({ things, value, name }: { things: Things; value: string | null; name?: string }) {
-  const me = useMe(), { by } = usePeople(), may = me?.rights.give || value === null
+  const me = useMe(), { by } = useAssignees(), may = me?.rights.give || value === null
   if (!may) return <PersonName id={value} />
   return (
     <AssignPicker things={things} value={value} name={name}>
@@ -123,21 +120,20 @@ export function AssignedCell({ things, value, name }: { things: Things; value: s
   )
 }
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
-/** The face on a card, which can be dragged and opened itself. A click on it opens the picker. Nobody's only shows on pointing. Nothing but the button is there until then, so a board with hundreds of cards stays light. */
-export function AssignFace({ things, value, name }: { things: Things; value: string | null; name: string }) {
-  const { team, by } = usePeople(), may = useMay()('give'), asked = useAsked(name), [used, setUsed] = useState(false)
-  if (!team.length) return null
-  if (!may) return value ? <PersonAvatar id={value} alone className="size-6" /> : null
-  const face = <button type="button" aria-label={by(value) ? `Assigned to ${by(value)!.name}. Change` : 'Unassigned. Assign'} title={by(value)?.name ?? 'Unassigned'} onClick={() => setUsed(true)} className={cn('shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', !value && 'opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-60')}><PersonAvatar id={value} className="size-6" /></button>
+export function AssignFace({ things, value, contacts, name }: { things: Things; value: string | null; contacts?: string | null; name: string }) {
+  const { by } = useAssignees(), may = useMay()('give'), asked = useAsked(name), [used, setUsed] = useState(false), theirs = value ? undefined : by(contacts), said = by(value)?.name ?? (theirs ? `The contact is assigned to ${theirs.name}, this ${WORDS[things.what][0]} to nobody` : 'Unassigned')
+  if (!may) return <span title={said} className={cn('shrink-0', !value && 'opacity-50')}><PersonAvatar id={value ?? theirs?.id} className="size-6" /><span className="sr-only">{said}</span></span>
+  if (asked && !used) setUsed(true)
+  const face = <button type="button" aria-label={by(value) ? `Assigned to ${said}. Change` : `${said}. Assign`} title={said} onClick={() => setUsed(true)} className={cn('shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', !value && 'opacity-50 hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100')}><PersonAvatar id={value ?? theirs?.id} className="size-6" /></button>
   return <span className="contents" onClick={stop} onMouseDown={stop} onTouchStart={stop} onKeyDown={stop}>{used || asked ? <AssignPicker things={things} value={value} name={name} defaultOpen align="end">{face}</AssignPicker> : face}</span>
 }
 /** What the empty draft of a record has as its person: yours, until somebody else is picked. Null is nobody, and is meant. */
 export const NOT_SAID = ''
 /** The line in the details of anything that has a person. `draft` is for one that is not saved yet. */
-export function AssignedRow({ things, value, draft, usual, name }: { things: Things; value: string | null; draft?: (id: string | null) => void; /** Whose it will be when nobody is picked, if not yours. */ usual?: string | null; name?: string }) {
-  const give = useGive(), full = useMe(), { team, me } = usePeople()
-  if (!team.length || !full) return null
-  if (draft) return <DetailRow label="Assigned to">{full.rights.give ? <PersonPicker aria-label="Assigned to" value={value === NOT_SAID ? usual ?? me.id : value} onChange={draft} nobody="Nobody" /> : <Still id={usual ?? me.id} />}</DetailRow>
+export function AssignedRow({ things, value, draft, name }: { things: Things; value: string | null; draft?: (id: string | null) => void; name?: string }) {
+  const give = useGive(), full = useMe(), { me } = useAssignees()
+  if (!full) return null
+  if (draft) return <DetailRow label="Assigned to">{full.rights.give ? <PersonPicker aria-label="Assigned to" value={value === NOT_SAID ? me.id : value} onChange={draft} nobody="Nobody" /> : <Still id={me.id} />}</DetailRow>
   return (
     <DetailRow label="Assigned to" empty={!value}>
       <div className="flex items-center gap-1">
@@ -227,11 +223,25 @@ export function useWhoseHere(screen: string, preset: Whose) {
   const me = useMe(), limited = me?.sees === 'open', whose = useWhose(screen, limited && preset === 'all' ? 'both' : preset), { by } = usePeople()
   // All that somebody limited sees is theirs, nobody's, or something they follow. Asked for the first two, they would never find what they follow. What they have to do is only theirs.
   const who = (limited || me?.sees === 'own') && ['both', 'all'].includes(whose.value) ? undefined : whose.who
-  return { ...whose, value: limited && whose.value === 'all' ? 'both' as Whose : whose.value, who, person: by(whose.value) ? whose.value : undefined }
+  return { ...whose, value: limited && whose.value === 'all' ? 'both' as Whose : whose.value, who, person: me?.alone && whose.value === 'me' ? me.id : by(whose.value) ? whose.value : undefined }
 }
 /** An empty list says whose it is, and has the way out. */
 export function NothingHere({ icon, what, whose }: { icon: ComponentProps<typeof EmptyState>['icon']; what: string; whose: Pick<ReturnType<typeof useWhoseHere>, 'value' | 'setValue'> }) {
   const { callIt } = usePeople(), sees = useMe()?.sees, limited = sees !== 'all', { value } = whose
   const title = value === 'me' ? `No ${what} are assigned to you` : value === 'none' ? `No ${what} are unassigned` : value === 'both' ? `No ${what} are yours or unassigned` : `${callIt(value)} has no ${what}`
   return <EmptyState icon={icon} title={title}>{sees !== 'own' && (!limited || value !== 'both') && <Button variant="outline" onClick={() => whose.setValue(limited ? 'both' : 'all')}>{limited ? 'Show mine and unassigned' : "Show everyone's"}</Button>}</EmptyState>
+}
+
+export function useGoesTo() {
+  const { team, me } = useAssignees(), full = useMe(), asks = !!full?.rights.give && full.sees === 'all', [picked, setTo] = useState<Give>(), to = picked ?? { kind: 'member' as const, id: me.id }, shared = to.kind === 'shared'
+  return {
+    give: asks && !(to.kind === 'member' && to.id === me.id) ? to : undefined, ready: !shared || (to.people.length > 0 && sharesAddUp(to.people)),
+    field: (label: string, n?: number) => asks && (
+      <div className="space-y-2">
+        <div className="flex items-center gap-2"><span className="shrink-0">{label}</span>{shared ? <span className="flex min-w-0 flex-1 items-center gap-1">several<Button variant="link" size="sm" className="h-auto p-0 px-1 text-[13px]" onClick={() => setTo(undefined)}>Only one person</Button></span>
+          : <PersonPicker value={to.kind === 'member' ? to.id : null} nobody="Leave unassigned" onChange={id => setTo(id ? { kind: 'member', id } : { kind: 'nobody' })} onShare={team.length < 2 ? undefined : () => setTo({ kind: 'shared', people: [], skipAway: false })} className="w-52 min-w-0 shrink" aria-label={label} />}</div>
+        {shared && <PeopleShare value={to.people} onChange={people => setTo({ ...to, people })} total={n} />}
+      </div>
+    ),
+  }
 }

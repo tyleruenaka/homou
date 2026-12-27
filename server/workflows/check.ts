@@ -103,14 +103,14 @@ function emailProblems(w: Workflow, practice: boolean, bad: (p: Problem) => void
     for (const x of String(step.config.cc ?? '').split(',').map(x => (/<([^<>]+)>/.exec(x)?.[1] ?? x).trim())) if (x && !x.includes('{{') && !isAddress(x)) bad({ stepId, message: `${name}: "${x}" in Cc is not an email address` })
     if (step.config.approve && w.settings.sending && !practice && crowd > 10) bad({ stepId, message: `${name} asks you before each email. For this list that is ${crowd.toLocaleString('en-US')} questions`, fix: { label: 'Switch it off', step: { id: stepId, config: { approve: false } } } })
     const { always, without } = emailsBefore(graph, stepId)
-    if (reply && !always && !startsWithEmail(graph)) note({ stepId, message: `${name} answers the email before it. ${without.length ? `People who come by ${without.map(x => `"${x}"`).join(' or ')} have had none` : 'Some people have had none'}, so they skip it`, fix: { label: 'Start a new email', step: { id: stepId, config: { thread: 'new' } } } })
+    if (reply && !always && !startsWithEmail(graph)) note({ stepId, message: `${name} replies to the email before it. ${without.length ? `People who come by ${without.map(x => `"${x}"`).join(' or ')} have had none` : 'Some people have had none'}, so they skip it`, fix: { label: 'Start a new email', step: { id: stepId, config: { thread: 'new' } } } })
   })
   for (const { step, emailId, what } of asksAbout(graph)) {
     const email = nameOf(emailId), title = `"${stepTitle(step, graph, all)}"`, stepId = step.id
     if (!email || !emailsBefore(graph, stepId).ids.includes(emailId)) { bad({ stepId, message: `${title} asks about an email that ${email ? 'comes later' : 'was deleted'}` }); continue }
     if (what !== 'opened' && what !== 'clicked') continue
     const first = !emailsBefore(graph, emailId).ids.length, isPlain = what === 'opened' && (look.textOnly === 'all' || (first && (look.textOnly === 'first' || protection().firstPlain))), counts = what === 'opened' ? look.trackOpens : look.trackClicks, things = what === 'opened' ? 'opens' : 'clicks'
-    if (!counts || (isPlain && look.textOnly !== 'off')) bad({ stepId, message: `${title} can never be ${step.type === 'if_else' ? 'Yes' : 'true'}, because ${things} of ${email} are not counted`, fix: { label: `Count ${things}`, settings: { email: what === 'opened' ? { trackOpens: true, ...(isPlain && { textOnly: 'off' }) } : { trackClicks: true } } } })
+    if (!counts || (isPlain && look.textOnly !== 'off')) bad({ stepId, message: `${title} can never be ${step.type === 'if_else' ? 'Yes' : 'true'}, because ${things} of ${email} are not tracked`, fix: { label: `Track ${things}`, settings: { email: what === 'opened' ? { trackOpens: true, ...(isPlain && { textOnly: 'off' }) } : { trackClicks: true } } } })
     else if (isPlain) bad({ stepId, message: `${title} can never be ${step.type === 'if_else' ? 'Yes' : 'true'}, because first emails always go out as plain text. That is set under Mailboxes, Protection`, tab: 'mailboxes' })
     if (!practice && !isThere('opens_clicks')) bad({ stepId, tab: 'settings', at: 'tracking', need: 'opens_clicks', message: `${lookUp('opens_clicks')!.title}, and ${title} asks about that` })
     if (step.type !== 'wait_until' && !timeBetween(graph, emailId, stepId)) bad({ stepId, message: `Nobody can have ${what === 'opened' ? 'opened' : 'clicked in'} ${email} yet. Put a wait before ${title}` })
@@ -285,7 +285,7 @@ export function checkWorkflow(id: string, practice = false): Check {
       for (const m of mine) if (m.why) note({ tab: 'mailboxes', message: `${m.email} ${m.why}. ${look.shares || as ? 'Its people wait for it' : `The other ${able.length === 1 ? 'one does' : `${able.length} do`} the work`}` })
       for (const m of boxes.filter(m => mine.some(x => x.id === m.id))) {
         if (m.health === 'bad' && m.healthNote) note({ tab: 'mailboxes', message: `${m.email}: ${m.healthNote}` })
-        if (m.answersLost) note({ tab: 'mailboxes', message: `Answers to ${m.email} go to ${m.replyTo}, which is not connected here. Nobody counts them, and people who answer still get the follow-ups` })
+        if (m.answersLost) note({ tab: 'mailboxes', message: `Replies to ${m.email} go to ${m.replyTo}, which is not connected here. Nobody counts them, and people who reply still get the follow-ups` })
       }
     }
     // New lists take every mailbox there is. Whoever has some just for this rarely wants the everyday one among them.

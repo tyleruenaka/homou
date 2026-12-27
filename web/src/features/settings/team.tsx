@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Copy, Plus, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { MemberView, NewContacts, Shares, TeamSettings as Settings } from '@shared/team'
 import { ROLES } from '@shared/people'
@@ -47,7 +46,7 @@ export function TeamSettings() {
       <Face person={p} className="size-8" />
       <span className="min-w-0 flex-1">
         <span className="flex h-5 items-center gap-2">
-          {p.id === me.id ? <Link to="/settings/profile" className={called}>{p.name || 'You'}</Link> : <button type="button" onClick={() => show(p.id)} className={called}>{p.name}</button>}
+          <button type="button" onClick={() => show(p.id)} className={called}>{p.name || 'You'}</button>
           {p.id === me.id && p.name && <Badge variant="secondary">You</Badge>}{p.role !== 'member' && <Badge variant="outline" className="font-normal text-muted-foreground">{ROLES[p.role]}</Badge>}
         </span>
         <span className="block truncate text-[13px] text-muted-foreground tabular-nums">{p.email}{p.number && <span className={cn(more && 'max-sm:hidden')}>{p.email && ' · '}{phoneText(p.number)}</span>}</span>
@@ -61,6 +60,7 @@ export function TeamSettings() {
     <div className="space-y-3">
       <div className="flex items-center gap-4"><p className="mr-auto text-[13px] text-pretty text-muted-foreground">Give contacts, tasks and phone numbers to teammates. As many as you like, for free.</p>{add}</div>
       <ul className="rounded-lg border">{line({ ...me, email: mail?.email || me.email, number: phone?.number ?? null })}</ul>
+      <PersonSheet me={me} p={params.get('person') === me.id ? me : undefined} settings={settings} onClose={() => show(null)} {...makes} />
     </div>,
   )
   if (!people || !settings) return withAdd(<Skeleton className="h-64" />)

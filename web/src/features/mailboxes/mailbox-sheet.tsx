@@ -65,13 +65,13 @@ function Editor({ mailbox: m, onClose }: { mailbox: MailboxView; onClose: () => 
       <div className="space-y-8 px-5 py-5">
         {signIn?.account === m.id && <SignInStatus />}
         <dl className="grid grid-cols-3 divide-x rounded-lg border">
-          <Count label="Sent in 30 days">{sent.toLocaleString()}</Count><Count label="Answered">{replied.toLocaleString()}</Count><Count label="Came back">{bounced.toLocaleString()}</Count>
+          <Count label="Sent in 30 days">{sent.toLocaleString()}</Count><Count label="Replied">{replied.toLocaleString()}</Count><Count label="Bounced">{bounced.toLocaleString()}</Count>
         </dl>
         {toFix && <Delivery mailbox={m} />}
         <Block title="Sender" note="What people see when an email comes from here.">
           <Field label="Name">{id => <FieldInput id={id} kind="text" value={m.name} placeholder={person?.name || account?.ownerName || 'Your name'} onChange={v => set({ name: (v ?? '').trim() })} />}</Field>
           <SignatureField mailbox={m} set={set} />
-          <Field label="Answers go to" hint={m.answersLost ? <span className="text-warning">This address is not connected here, so its answers cannot be counted. People who answer still get your follow-ups.</span> : m.replyTo ? 'Answers are read there and counted for this mailbox.' : 'Leave it empty to get them right here.'}>{id => <FieldInput id={id} kind="email" value={m.replyTo} placeholder={m.email} onChange={v => set({ replyTo: v?.trim().toLowerCase() || null, answersLost: false })} />}</Field>
+          <Field label="Replies go to" hint={m.answersLost ? <span className="text-warning">This address is not connected here, so its replies cannot be counted. People who reply still get your follow-ups.</span> : m.replyTo ? 'Replies are read there and counted for this mailbox.' : 'Leave it empty to get them right here.'}>{id => <FieldInput id={id} kind="email" value={m.replyTo} placeholder={m.email} onChange={v => set({ replyTo: v?.trim().toLowerCase() || null, answersLost: false })} />}</Field>
         </Block>
         <Block title="Emails from automations" note={`Emails you write by hand are not limited.${m.otherToday ? ` ${plural(m.otherToday, 'other email')} went out from here today.` : ''}`}>
           <Toggle label="Automations send from here" checked={!m.paused} onChange={on => set({ paused: !on, pausedReason: null, ...(on && { restUntil: null }) })} hint={<>{m.automations ? `${plural(m.automations, 'automation uses', 'automations use')} it.` : 'No automation uses it yet. You pick mailboxes in its settings.'}<span className="mt-1 block">{offText(m)}</span></>} />
@@ -88,7 +88,7 @@ function Editor({ mailbox: m, onClose }: { mailbox: MailboxView; onClose: () => 
         <Block title="Tags" note="To find mailboxes again, and to pick them for an automation together."><Words label="Add a tag" value={m.tags} placeholder="Add a tag, such as sales" ideas={tagsOf(all)} onChange={tags => set({ tags })} /></Block>
         <InboxCheck mailbox={m} all={all} />
         {!toFix && <Delivery mailbox={m} />}
-        <Block title="In the CRM" note={m.main ? 'Everyday email to someone new goes out from here.' : 'Answers always go out from the address people wrote to.'} action={!m.main && (!m.memberId || m.memberId === FIRST_ID) && <Button variant="outline" size="sm" title="Everyday email to someone new goes out from the main one" onClick={() => void patchMailbox(m.id, { main: true })}>Make it the main one</Button>}><MailboxPeople account={m} /><AccountUses account={m} />
+        <Block title="In the CRM" note={m.main ? 'Everyday email to someone new goes out from here.' : 'Replies always go out from the address people wrote to.'} action={!m.main && (!m.memberId || m.memberId === FIRST_ID) && <Button variant="outline" size="sm" title="Everyday email to someone new goes out from the main one" onClick={() => void patchMailbox(m.id, { main: true })}>Make it the main one</Button>}><MailboxPeople account={m} /><AccountUses account={m} />
           {m.syncMail && (
             <Collapsible open={more} onOpenChange={setMore}>
               <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground"><ChevronDown className={cn('transition-transform', more && 'rotate-180')} />More options</Button></CollapsibleTrigger>
@@ -183,7 +183,7 @@ function Many({ mailboxes: all, onClose }: { mailboxes: MailboxView[]; onClose: 
         </Block>
         <Block title="Sender">
           <Field label="Name">{id => <FieldInput id={id} kind="text" value={shared('name')} placeholder={shared('name') === null ? 'Differs' : 'Your name'} onChange={v => set({ name: (v ?? '').trim() })} />}</Field>
-          <Field label="Answers go to" hint={shared('replyTo') === null && all.some(m => m.replyTo) ? undefined : 'Empty means each one gets its own.'}>{id => <FieldInput id={id} kind="email" value={shared('replyTo')} placeholder={all.some(m => m.replyTo) && !shared('replyTo') ? 'Differs' : 'The mailbox itself'} onChange={v => set({ replyTo: v?.trim().toLowerCase() || null })} />}</Field>
+          <Field label="Replies go to" hint={shared('replyTo') === null && all.some(m => m.replyTo) ? undefined : 'Empty means each one gets its own.'}>{id => <FieldInput id={id} kind="email" value={shared('replyTo')} placeholder={all.some(m => m.replyTo) && !shared('replyTo') ? 'Differs' : 'The mailbox itself'} onChange={v => set({ replyTo: v?.trim().toLowerCase() || null })} />}</Field>
         </Block>
       </div>
       <footer className="mt-auto flex justify-end border-t px-5 py-3"><Button size="sm" variant="outline" onClick={onClose}>Done</Button></footer>
@@ -215,7 +215,7 @@ function InboxCheck({ mailbox: m, all }: { mailbox: MailboxView; all: MailboxVie
             <Button variant="outline" disabled={start.isPending || going || !m.connected || m.fix === 'sign_in'} onClick={() => start.mutate()}>{start.isPending && <Spinner />}{`Send to ${plural(Math.min(others.length, 10), 'mailbox', 'mailboxes')}`}</Button>
           </div>
         )}
-      {chosen && (chosen.look.trackOpens || chosen.look.trackClicks) && <p className="text-[13px] text-pretty text-muted-foreground">It goes without counting opens and clicks. With them, emails end up in Promotions more often.</p>}
+      {chosen && (chosen.look.trackOpens || chosen.look.trackClicks) && <p className="text-[13px] text-pretty text-muted-foreground">It goes without tracking opens and clicks. With them, emails end up in Promotions more often.</p>}
       {check && (
         <div className="space-y-1.5">
           <ul aria-label="Where it landed" className="divide-y rounded-lg border">
@@ -243,7 +243,7 @@ function Delivery({ mailbox: { id, email, dns } }: { mailbox: MailboxView }) {
     [dns?.spf, 'Google may send for this domain', 'Nothing says that Google may send for this domain', <>Where you bought {domain}, add a TXT record for the domain itself. If one starts with v=spf1 already, only add the part with Google to it. (SPF)<CopyLine text="v=spf1 include:_spf.google.com ~all" label="Copy the record" /></>],
     [dns?.dkim, 'Emails are signed', 'Emails are not signed', <>In <Out href="https://admin.google.com/ac/apps/gmail/authenticateemail">Google Admin</Out> choose {domain}, make a new record, add it where you bought the domain, then choose Start authentication. (DKIM)</>],
     [dns?.dmarc, 'There is a rule for fake emails', 'There is no rule for fake emails', <>Add a TXT record named _dmarc. Gmail and Outlook ask for one. (DMARC)<CopyLine text="v=DMARC1; p=none" label="Copy the record" /></>],
-    [dns?.mx, 'Answers arrive', 'Answers cannot arrive', <>Add an MX record for {domain} that points to Google.<CopyLine text="smtp.google.com" label="Copy the address" /></>],
+    [dns?.mx, 'Replies arrive', 'Replies cannot arrive', <>Add an MX record for {domain} that points to Google.<CopyLine text="smtp.google.com" label="Copy the address" /></>],
   ]
   return (
     <Block title="Getting into the inbox" note={dns ? `What other mail servers check about ${domain}. Looked up ${ago(dns.checkedAt)}.` : `What other mail servers check about ${domain}.`} action={<Button variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending && <Spinner />}Check now</Button>}>

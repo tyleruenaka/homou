@@ -7,6 +7,7 @@ import { asCrm, changed, currentActor, emit, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { formatPhone } from '../lib/phone.ts'
 import { toolLacks } from '../lib/rights.ts'
+import { getSetting } from '../lib/settings.ts'
 import { markSeen, notify } from '../services/activity.ts'
 import { contactsById } from '../services/contacts.ts'
 import { mailboxEmails } from '../services/mailboxes.ts'
@@ -96,6 +97,7 @@ export function editApproval(id: string, args: Record<string, unknown>): Approva
   return approvalView(id)
 }
 
+export const heldKey = (runId: string) => `ai_held:${runId}`
 /** Moves it out of pending in one step, so only the first of two clicks ever gets to act on it. */
 const claim = (id: string, status: Approval['status'], decidedId: string | null = null) => db.update(approvals).set({ status, decidedAt: Date.now(), decidedId }).where(and(eq(approvals.id, id), eq(approvals.status, 'pending'))).run().changes > 0
 
@@ -125,7 +127,7 @@ export async function approve(id: string, opts: { always?: boolean } = {}): Prom
   // The message gets the id of the yes, so an answer you approved can be told from one that went out by itself.
   const args = ['send_sms', 'send_email'].includes(a.tool) ? { ...a.args, id } : a.args
   const runId = a.runId ?? asCrm(() => askers([id])).get(id)?.runId
-  try { result = await inTheirName(askerOf(a), false, () => runAs({ actor: a.runId || a.agentId ? 'agent' : 'workflow', runId, depth: 1 }, () => useAs(tool, args, { agentId: a.agentId, runId: a.runId }))) }
+  try { result = await inTheirName(askerOf(a), false, () => runAs({ actor: a.runId || a.agentId ? 'agent' : 'workflow', runId, depth: 1, ...(a.agentId && !getSetting<{ byHand?: boolean }>(heldKey(a.runId!))?.byHand && { alone: false }) }, () => useAs(tool, args, { agentId: a.agentId, runId: a.runId }))) }
   catch (err) { status = 'failed'; result = err instanceof Error ? err.message : String(err) }
   settle(a, status, result)
   return approvalView(id)

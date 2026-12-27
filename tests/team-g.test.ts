@@ -454,21 +454,24 @@ describe('questions about the team', () => {
 
 describe('alone', () => {
   beforeEach(() => { sqlite.exec("delete from sessions; delete from members; update contacts set assigned_id = null; update ai_runs set member_id = null") })
-  it('nothing is different', async () => {
+  it('nothing is different, except that things can be yours', async () => {
     saveAiSettings({ mode: 'signin' })
     let seen: string[] = [], more = ''
     brain(async t => { seen = t.offered; more = await t.use('more_tools', { topics: ['history', 'setup'] }); await t.use('send_sms', { contactId: SETS.kim.contact, body: 'Hi' }) })
-    const { finished } = startChat({ message: 'Who is Kimmarker, and assign it to somebody in my team?' })
+    const { finished } = startChat({ message: 'Who is Kimmarker, and assign it to me?' })
     const run = await finished
     expect(run.memberId).toBeNull()
-    expect([...seen, more].join()).not.toMatch(/list_team|\bassign\b/)
-    expect(`${asked[0].system}${asked[0].prompt}`).not.toMatch(/assigned_id|Who works here|This is for/)
+    expect([...seen, more].join()).not.toMatch(/list_team/); expect([...seen, more].join()).toMatch(/\bassign\b/)
+    expect(`${asked[0].system}${asked[0].prompt}`).not.toMatch(/list_team|Who works here|This is for/)
     const [q] = all<{ args: string; asked_id: string | null; id: string }>("select * from approvals where run_id = ?", run.id)
     expect([JSON.parse(q.args), q.asked_id]).toEqual([{ contactId: SETS.kim.contact, body: 'Hi' }, null])
     stopRun(run.id)
     expect(one('select decided_id from approvals where id = ?', q.id)).toEqual({ decided_id: null })
     requestApproval({ tool: 'send_sms', args: { contactId: SETS.kim.contact, body: 'Hi' }, title: 'Text them', contactId: SETS.kim.contact, agentId: SHARED.agent })
-    expect(all('select title, member_id, kind from notifications where created_at >= ?', start)).toEqual([{ title: 'Your OK is needed', member_id: null, kind: null }])
-    expect(String(await TOOLS.find(t => t.name === 'find_contacts')!.run({}))).not.toMatch(/assigned/)
+    expect(all('select title, member_id, kind from notifications where created_at >= ?', start)).toEqual([{ title: 'Your OK is needed', member_id: null, kind: 'question' }])
+    const find = TOOLS.find(t => t.name === 'find_contacts')!, give = TOOLS.find(t => t.name === 'assign')!
+    expect(String(await find.run({}))).not.toMatch(/assigned/)
+    await give.run({ what: 'contacts', ids: [SETS.kim.contact], to: ['me'] }); expect(one('select assigned_id from contacts where id = ?', SETS.kim.contact)).toEqual({ assigned_id: FIRST_ID })
+    expect(String(await find.run({}))).toMatch(/, assigned to /)
   })
 })

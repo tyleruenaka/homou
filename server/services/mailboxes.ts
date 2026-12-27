@@ -69,13 +69,13 @@ const domainOf = (email: string) => email.split('@')[1]
 function healthOf({ email, dns }: Mailbox, n: Numbers): Pick<MailboxView, 'health' | 'healthNote'> {
   const domain = domainOf(email), back = n.bounced >= 3 ? n.bounced / n.sent : 0, percent = `${Math.round(back * 100)}%`, most = protection().bounceLimit / 100
   const found: [MailboxView['health'], unknown, string][] = [
-    ['bad', back > most, `${percent} of its emails came back. Pause it and check the addresses on your lists.`],
-    ['bad', dns && !dns.mx, `Answers cannot reach ${domain}, because it is not set up to receive email.`],
+    ['bad', back > most, `${percent} of its emails bounced. Pause it and check the addresses on your lists.`],
+    ['bad', dns && !dns.mx, `Replies cannot reach ${domain}, because it is not set up to receive email.`],
     ['bad', dns && !dns.spf, `${domain} does not say yet that Google may send its email, so a lot of it lands in spam.`],
     ['bad', dns && !dns.dkim, `Emails from ${domain} are not signed yet, so a lot of them land in spam.`],
-    ['watch', back > Math.min(0.02, most / 2), `${percent} of its emails came back. Under ${Math.min(2, protection().bounceLimit / 2)}% is healthy.`],
+    ['watch', back > Math.min(0.02, most / 2), `${percent} of its emails bounced. Under ${Math.min(2, protection().bounceLimit / 2)}% is healthy.`],
     ['watch', dns && !dns.dmarc, `${domain} has no DMARC record. Gmail and Outlook expect one from senders like you.`],
-    ['watch', n.contacted >= 100 && n.replied / n.contacted < 0.01, 'Hardly anyone answers. The emails may be landing in spam, or need another wording.'],
+    ['watch', n.contacted >= 100 && n.replied / n.contacted < 0.01, 'Hardly anyone replies. The emails may be landing in spam, or need another wording.'],
   ]
   const [health, , healthNote] = found.find(([, is]) => is) ?? ['good', true, null]
   return { health, healthNote }
@@ -163,7 +163,7 @@ export function checkBounces(id: string) {
   if (!db.select({ settings: workflows.settings }).from(workflows).where(and(eq(workflows.status, 'published'), eq(workflows.practice, false))).all().some(w => usedBy(w, all).includes(id))) return
   const n = db.select({ sent: sql<number>`count(*)`, back: sql<number>`count(${emailSends.bouncedAt})` }).from(emailSends).where(and(eq(emailSends.mailboxId, id), REAL, gt(emailSends.sentAt, Math.max(m.bouncesFrom ?? 0, Date.now() - 30 * DAY)))).get()!
   if (!tooManyBack(n)) return
-  const said = `${n.back} of its ${n.sent} emails came back`
+  const said = `${n.back} of its ${n.sent} emails bounced`
   db.update(mailboxes).set({ paused: true, pausedReason: `Paused itself, because ${said}. Check the addresses on your lists before you carry on.` }).where(eq(mailboxes.id, id)).run()
   changed('mailboxes', 'workflows')
   notify('A mailbox paused itself', { body: `${m.email}: ${said}. More of them would hurt its name as a sender. Check the addresses on your lists, then switch it on again.`, link: link(id), ...toPerson(id) })

@@ -27,7 +27,7 @@ export function UseInstead({ code, data, onSwitch, onRetry }: { code: string; da
     setBusy(false)
     if (done) onRetry?.()
   }
-  if (others.length === 1) return <Button size="xs" variant="outline" disabled={busy} onClick={() => void use(others[0])}>{busy ? <Spinner /> : <BrandLogo brand={others[0].company} className="size-3.5" />}Use {near ? shortName(near) : COMPANY[others[0].company].name} instead</Button>
+  if (others.length === 1) return <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void use(others[0])}>{busy ? <Spinner /> : <BrandLogo brand={others[0].company} className="size-3.5" />}Use {near ? shortName(near) : COMPANY[others[0].company].name} instead</Button>
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button size="xs" variant="outline" disabled={busy}>{busy ? <Spinner /> : <ArrowLeftRight />}Use another AI<ChevronDown className="opacity-60" /></Button></DropdownMenuTrigger>

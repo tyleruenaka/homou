@@ -2,7 +2,7 @@ import { setTimeout as later } from 'node:timers'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { isMeetLink, MEET } from '../../shared/booking.ts'
 import { clashText, firstName, itemsText, namedText } from '../../shared/people.ts'
-import { FIRST_ID, type AssignWhat, type Has, type LeaveKind, type Leaving, type Ring, type RowChange, type Share, type StillLeaving } from '../../shared/team.ts'
+import { FIRST_ID, isPhone, type AssignWhat, type Has, type LeaveKind, type Leaving, type Ring, type RowChange, type Share, type StillLeaving } from '../../shared/team.ts'
 import { aiRuns, appointments, approvals, assignLog, db, mailboxes, messages, sqlite, withDeleted } from '../db/index.ts'
 import { ai } from '../lib/ai-hooks.ts'
 import { asCrm, changed, currentActor, emit, eventsSettled, runAs } from '../lib/bus.ts'
@@ -121,11 +121,12 @@ export const HOLDS: { places: string[]; move: (m: Move) => void }[] = [
     }
   } },
   { places: ['numbers.member_id', 'numbers.ring'], move: m => {
-    const to = m.to('numbers'), one = only(to), first = one && !numberOf(one)
-    each(m, 'numbers', ['member_id', 'ring'], ({ member_id, ring }) => {
-      const theirs = member_id === m.from, groups = ring && (inPlaceOf(ring, m.from, to) as Ring).filter(g => g.length)
+    const to = m.to('numbers'), one = only(to), first = one && !numberOf(one), hours = (ring: Ring): Ring => ring.map(g => (g === 'everyone' ? g : g.map(x => x.replace(`@${m.from}`, `@${one ?? FIRST_ID}`))))
+    each(m, 'numbers', ['member_id', 'ring'], ({ member_id, ring: before }) => {
+      const theirs = member_id === m.from, ring = before && hours(before), without = (by: string[]) => (inPlaceOf(ring, m.from, by) as Ring).filter(g => g.length)
+      const left = ring && without(to), groups = left?.length && left.every((g: Ring[number]) => g !== 'everyone' && g.every(isPhone)) ? without([FIRST_ID]) : left
       // Nobody in particular: then all of them ring who share the rest.
-      return { member_id: theirs ? one : member_id, ring: ring ? (groups.length ? groups : null) : theirs && to.length > 1 ? [to.slice(0, 10)] : null }
+      return { member_id: theirs ? one : member_id, ring: groups ? (groups.length ? groups : null) : theirs && to.length > 1 ? [to.slice(0, 10)] : null }
     }, { key: 'number' })
     if (first) savePerson(one, { number: numberOf(one) })
   } },

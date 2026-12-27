@@ -16,8 +16,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Switch } from '@/components/ui/switch'
 import { patchMailbox } from '@/features/mailboxes/data'
 import { usePhoneStatus } from '@/features/settings/phone'
-import { numbersFor, PickNumbers } from '@/features/settings/phone-number'
-import { SECOND_CALL } from '@/features/settings/phone-numbers'
+import { numbersToGive, PickNumbers } from '@/features/settings/phone-number'
+import { SECOND_CALL } from '@/features/settings/who-rings'
 import { api, ApiError, showError } from '@/lib/api'
 import { dayLabel, phoneText, plural } from '@/lib/format'
 import { putBack, queryClient, useMailboxes } from '@/lib/queries'
@@ -68,10 +68,14 @@ function Own({ label, kind = 'text', value, note, onSave }: { label: string; kin
   return <Row label={label} htmlFor={id} note={note}><FieldInput id={id} kind={kind} value={value} placeholder="Add" onChange={v => onSave(v?.trim() || null)} className={BARE} /></Row>
 }
 /** Their numbers. */
-function Numbers({ p, change }: { p: MemberView; change: boolean }) {
-  const { data } = usePhoneStatus()
-  if (!change || !data || !numbersFor(p.id, data).length) return p.numbers.length ? <Said>{p.numbers.map(phoneText).join(', ')}</Said> : <Said quiet>Uses everybody's.{data && <> <Link to="/settings/phone" className="text-foreground underline-offset-4 hover:underline">Phone numbers</Link></>}</Said>
-  return <PickNumbers id={p.id} status={data} className={BARE} />
+function Numbers({ me, p, change }: { me: Me; p: MemberView; change: boolean }) {
+  const { data } = usePhoneStatus(), pick = change && data && numbersToGive(data).length > 0
+  return (
+    <Row label="Assigned number" note={pick && !p.numbers.length ? `Until ${p.id === me.id ? 'you have' : `${firstName(p.name)} has`} one, calls and texts go out from a number that is everybody's.` : undefined}>
+      {pick ? <PickNumbers id={p.id} status={data} className={BARE} /> : p.numbers.length ? <Said>{p.numbers.map(phoneText).join(', ')}</Said>
+        : <Said quiet>{!change || !data ? "Uses everybody's" : <>There is no phone number yet. {me.role === 'owner' ? <Link to="/settings/phone" className="text-foreground underline underline-offset-4">Get one</Link> : 'An owner can get one.'}</>}</Said>}
+    </Row>
+  )
 }
 
 /** Everything about one teammate, on one page. */
@@ -91,27 +95,28 @@ function Inside({ me, p, settings, onClose, ...makes }: Makes & { me: Me; p: Mem
   const things = has && itemsText(has)
   return (
     <>
-      <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center border-b bg-background pr-3 pl-4"><SheetTitle className="text-[15px]">Teammate</SheetTitle><SheetDescription className="sr-only">Everything about {p.name}</SheetDescription><div className="ml-auto flex text-muted-foreground">{here && <PersonMore me={me} p={p} online={!!settings?.online} {...makes} />}<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X /></Button></div></div>
+      <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center border-b bg-background pr-3 pl-4"><SheetTitle className="text-[15px]">{self ? 'You' : 'Teammate'}</SheetTitle><SheetDescription className="sr-only">Everything about {p.name}</SheetDescription><div className="ml-auto flex text-muted-foreground">{here && <PersonMore me={me} p={p} online={!!settings?.online} {...makes} />}<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X /></Button></div></div>
       <div className="flex items-center gap-3 p-4 pb-3"><PersonAvatar id={p.id} className="size-11 text-base" /><div className="min-w-0 flex-1">{edit ? <><label htmlFor="teammate" className="sr-only">Name</label><FieldInput id="teammate" kind="text" value={p.name} onChange={v => { if (v?.trim()) save({ name: v.trim() }) }} className={cn(BARE, '-mx-2 text-[15px] font-semibold md:text-[15px]')} /></> : <><p className="truncate text-[15px] font-semibold">{p.name}</p><p className="truncate text-[13px] text-muted-foreground tabular-nums">{[p.title, p.email, p.phone && phoneText(p.phone)].filter(Boolean).join(' · ')}</p></>}</div></div>
       <Joined p={p} first={first} show={change && !self && p.id !== FIRST_ID} {...makes} />
       {here && !self && <Away p={p} first={first} save={save} />}
+      {self && <p className="px-4 pb-3 text-[13px] text-muted-foreground">Your signature, picture and notices are under <Link to="/settings/profile" className="text-foreground underline underline-offset-4">My profile</Link>.</p>}
       {edit && <div className="space-y-0.5 px-4 pb-4">
         <Own label="Title" value={p.title} onSave={title => save({ title })} />
         {p.id === FIRST_ID && !self ? <Row label="Email" note={`Only ${first} changes it.`}><Said>{p.email ?? 'None'}</Said></Row> : <Own label="Email" kind="email" value={p.email} note={p.joinedAt ? `${first} signs in with it.` : undefined} onSave={email => save({ email })} />}
         <Own label="Phone" kind="phone" value={p.phone && phoneText(p.phone)} onSave={phone => save({ phone })} />
       </div>}
-      <div className={cn('space-y-0.5 px-4 pb-4', edit && 'border-t pt-4')}>
+      {!me.alone && <div className={cn('space-y-0.5 px-4 pb-4', edit && 'border-t pt-4')}>
         <Row label="Role" note={boss ? 'Always sees everything and may do everything.' : undefined}>{fixed || (me.role !== 'owner') ? <Said>{ROLES[p.role]}</Said> : <RoleSelect me={me} value={p.role} onChange={role => save({ role })} className={BARE} />}</Row>
         {!boss && <Row label="Sees">{<SeesSelect value={p.sees} onChange={sees => save({ sees })} className={BARE} />}</Row>}
         {!boss && <Row label="Can"><div className="flex flex-wrap items-center"><RightsSelect value={rightsOf(p)} onChange={list => save({ rights: changedRights(p, list) })} className={cn(BARE, 'w-auto min-w-48 flex-1')} /><SameAs without={p.id} onPick={like => save({ sees: like.sees, rights: asRights(like.rights) })} /></div></Row>}
-      </div>
+      </div>}
       <div className="space-y-0.5 border-t p-4">
-        <Row label="Number"><Numbers p={p} change={edit} /></Row>
+        <Numbers me={me} p={p} change={edit && me.role !== 'member'} />
         <Row label="Mailbox" note={!p.mailboxes.length && here ? <>{self ? <Link to={MY_ACCOUNT} className="text-foreground underline-offset-4 hover:underline">Connect yours</Link> : `${first} connects one under My profile.`}{main && !main.othersSend && (main.memberId === me.id || main.memberId === null) && !self && <> <button type="button" className="rounded-sm text-left text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => void patchMailbox(main.id, { othersSend: true })}>Let teammates use {main.email}</button></>}</> : undefined}>
           {p.mailboxes.length ? <Said>{theirs?.map(b => b.email).join(', ') || plural(p.mailboxes.length, 'mailbox', 'mailboxes')}</Said> : <Said quiet>{main?.othersSend ? `Uses ${main.email}` : 'None yet'}</Said>}
         </Row>
       </div>
-      {me.role === 'owner' && here && p.phone && p.rights.calls && (
+      {!me.alone && me.role === 'owner' && here && p.phone && p.rights.calls && (
         <div className="border-t p-4">
           <Row label="Own phone" htmlFor="own-phone" note={`Calls for ${self ? 'you' : first} ring ${phoneText(p.phone)} as well, also while the CRM is closed. ${self ? 'You press' : `${first} presses`} 1 there to take one. ${SECOND_CALL}`}><div className="px-2 py-1.5"><Switch id="own-phone" checked={p.ringPhone} onCheckedChange={ringPhone => save({ ringPhone })} /></div></Row>
         </div>

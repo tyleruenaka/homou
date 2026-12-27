@@ -2,7 +2,9 @@ import { DurableObject } from 'cloudflare:workers'
 import brought from 'crm:files'
 import program from 'crm:program'
 import type { Online } from '../../server/host/online.ts'
-import { isUsedUp, USED_UP } from './limits.ts'
+import { page } from '../../server/host/page.ts'
+import { backAt, CAPPED, isCapped, isUsedUp, USED_UP } from './limits.ts'
+import type { Place } from './place.ts'
 
 type Stub = { fetch(request: Request): Promise<Response> }
 type Names<T> = { getByName(name: string): T }
@@ -17,6 +19,7 @@ const FROM = 'x-homou-from'
 export class Crm extends DurableObject<Env> {
   protected parts!: ReturnType<typeof program>
   private crm!: Online
+  private here!: Place
   private alarmed = false
   private next: { promise: Promise<void>; come: () => void } | null = null
 
@@ -27,12 +30,12 @@ export class Crm extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(() => this.start())
   }
   /** What the program gets. The tests add to it. */
-  protected place() {
+  protected place(): Place {
     const { ctx, env } = this
     return { storage: ctx.storage, env, brought, read: (job: unknown) => env.READER.getByName('reader').read(job), breathe: () => this.breathe(), restart: () => void this.restart() }
   }
   private async start() {
-    this.parts = program(this.place())
+    this.parts = program(this.here = this.place())
     await this.parts.mark()
     this.parts.goBack()
     // The same answer comes again when the CRM opens its data, and then it says so on screen.
@@ -70,7 +73,7 @@ export class Crm extends DurableObject<Env> {
   }
   /** While the CRM runs, its own timers do the work. This only makes sure that it runs. */
   async alarm() {
-    this.parts.again()
+    this.parts.again(1)
     this.alarmed = false
     const waiting = this.next
     this.next = null
@@ -79,8 +82,10 @@ export class Crm extends DurableObject<Env> {
   }
   async fetch(request: Request): Promise<Response> {
     this.parts.again()
+    const forHost = new URL(request.url).pathname.startsWith('/api/host/')
+    if (!forHost && Date.now() - (this.here.usedUpAt ?? 0) < 60_000) throw new Error(USED_UP)
     // While a copy comes in, a row may arrive before the one it belongs to.
-    if (request.method === 'POST' && new URL(request.url).pathname.startsWith('/api/host/')) await this.checks(!request.url.endsWith('/api/host/take'))
+    if (request.method === 'POST' && forHost) await this.checks(!request.url.endsWith('/api/host/take'))
     const answer = await this.crm.fetch(request, {})
     // It may have started just now, or stopped.
     await this.stayAwake()
@@ -91,6 +96,13 @@ export class Crm extends DurableObject<Env> {
 export class Reader extends DurableObject<Env> {
   async read(job: unknown) { return (await import('crm:reader')).read(job) }
 }
+
+const usedUp = (until: number) => page('Your CRM is back <span id="at">at midnight UTC</span>', 'It has used up what Cloudflare gives away for free in a day. Nothing in it is lost, and this page opens it again by itself.', {
+  small: 'On Cloudflare\'s plan for $5 a month this does not happen.', headers: { 'retry-after': String(Math.max(60, Math.ceil((until - Date.now()) / 1000))) },
+  script: `const at=document.getElementById('at'),day=new Date(${until}),go=Math.max(${until},Date.now())+5e3+Math.random()*6e4
+function look(){at.textContent=(day.toDateString()===new Date().toDateString()?'':'tomorrow ')+'at '+day.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});document.title='Your CRM is back '+at.textContent;if(Date.now()>go&&navigator.onLine)location.reload()}
+look();setInterval(look,15e3)`,
+})
 
 export default {
   /** Every 15 minutes, in case the alarm is gone: Cloudflare tries one that fails six times and then gives up, and after a used-up day all of them have failed. */
@@ -110,8 +122,9 @@ export default {
       return out
     } catch (err) {
       console.error(err)
-      const error = isUsedUp(err) ? USED_UP : 'Your CRM is starting. Try again in a moment.'
-      return api ? Response.json({ error, code: 'host_away' }, { status: 503 }) : new Response(error, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' } })
+      if (isUsedUp(err)) return api ? Response.json({ error: USED_UP, code: 'used_up', data: { until: backAt() } }, { status: 503 }) : usedUp(backAt())
+      if (api) return Response.json({ error: isCapped(err) ? CAPPED : 'Your CRM is starting. Try again in a moment.', code: 'host_away' }, { status: 503 })
+      return isCapped(err) ? page('Your CRM has stopped', CAPPED) : page('Your CRM is starting', 'This page opens it by itself in a moment.', { again: 5 })
     }
   },
 }

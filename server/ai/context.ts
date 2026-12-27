@@ -20,8 +20,7 @@ export type ContextParts = { conversation?: boolean; notes?: boolean; knowledge?
 export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: getAccount().currency, maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 export const contactLink = (c: { id: string; name: string }) => `[${inline(c.name).replace(/[[\]]/g, '')}](/contacts/${c.id})`
 
-/** Whose it is, at the end of a line. Nothing while you work alone. */
-export const assignedTo = (id: string | null) => (alone() ? '' : id ? `, assigned to ${inline(nameOf(id))}` : ', unassigned')
+export const assignedTo = (id: string | null) => (id ? `, assigned to ${inline(nameOf(id)) || 'you'}` : alone() ? '' : ', unassigned')
 
 /** One line per message, oldest first. What they wrote is fenced, what the business wrote is not. */
 export function conversationText(messages: MessageView[], name: string) {

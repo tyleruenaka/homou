@@ -135,15 +135,14 @@ function Timeline({ contact }: { contact: ContactView }) {
   )
 }
 
-/** Opening a conversation reads it. Marking it unread again holds until something new arrives or it is opened again. */
 function useMarkRead(conversation: ConversationView | undefined) {
   const unread = !!conversation?.unread, patch = usePatchConversation()
   useEffect(() => {
     if (!conversation || !unread) return
-    const read = () => { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', read); patch({ id: conversation.id, patch: { unread: 0 } }) } }
-    document.addEventListener('visibilitychange', read)
+    const read = () => { if (document.hasFocus()) { window.removeEventListener('focus', read); patch({ id: conversation.id, patch: { unread: 0 } }) } }
+    window.addEventListener('focus', read)
     read()
-    return () => document.removeEventListener('visibilitychange', read)
+    return () => window.removeEventListener('focus', read)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     // STOP and automatic answers wait for nothing, so they only show in the second one.
   }, [conversation?.id, conversation?.lastInboundAt, conversation?.lastMessageAt])

@@ -49,7 +49,7 @@ export function TestPanel({ test }: { test: Test }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b py-2.5 pr-2.5 pl-4"><FlaskConical className="size-4 text-muted-foreground" /><p className="flex-1 font-medium">Test</p><Button variant="ghost" size="icon-xs" aria-label="Close" className="text-muted-foreground" onClick={test.close}><X /></Button></div>
       <div className="shrink-0 space-y-3 border-b p-4">
-        <p className="text-[13px] text-pretty text-muted-foreground">Walks one person through every step and shows what would happen. Waits are skipped, as if nobody answers. Nothing is sent or changed.</p>
+        <p className="text-[13px] text-pretty text-muted-foreground">Walks one person through every step and shows what would happen. Waits are skipped, as if nobody replies. Nothing is sent or changed.</p>
         <div className="flex gap-2"><div className="min-w-0 flex-1"><ContactPicker value={contact?.id} onChange={id => { setPicked(id); choose(id) }} allowCreate={false} /></div><Button variant="outline" disabled={!contact || busy || empty} onClick={() => contact && void test.start(contact.id)}>{busy && <Spinner />}{run ? 'Run again' : 'Run test'}</Button></div>
         {empty && <p className="text-[13px] text-warning">Add a step first.</p>}
       </div>

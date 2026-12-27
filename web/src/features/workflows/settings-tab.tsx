@@ -38,16 +38,16 @@ export function SettingsTab({ workflow: w }: { workflow: WorkflowSummary }) {
   const coming = !!list && (check.isPending || boxes.isPending)
   useEffect(() => { if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' }) }, [hash, coming])
   const rules = (
-    <Group title="When someone answers">
+    <Group title="When someone replies">
       <div className={FIELDS}>
-        <Toggle label="Stop when they answer" note="Takes someone out as soon as they answer a message from it." checked={s.stopOnResponse} onChange={stopOnResponse => save({ stopOnResponse })} />
-        {list && <Toggle label="Also stop for their colleagues" note="One answer is enough for everyone at the same company." checked={list.stopForCompany} onChange={stopForCompany => set({ stopForCompany })} disabled={!s.stopOnResponse} />}
-        {list && <Toggle label="Automatic answers count too" note="Such as out of office. Off, they keep getting follow-ups." checked={list.stopOnAutoReply} onChange={stopOnAutoReply => set({ stopOnAutoReply })} disabled={!s.stopOnResponse} />}
+        <Toggle label="Stop when they reply" note="Takes someone out as soon as they reply to a message from it." checked={s.stopOnResponse} onChange={stopOnResponse => save({ stopOnResponse })} />
+        {list && <Toggle label="Also stop for their colleagues" note="One reply is enough for everyone at the same company." checked={list.stopForCompany} onChange={stopForCompany => set({ stopForCompany })} disabled={!s.stopOnResponse} />}
+        {list && <Toggle label="Automatic replies count too" note="Such as out of office. Off, they keep getting follow-ups." checked={list.stopOnAutoReply} onChange={stopOnAutoReply => set({ stopOnAutoReply })} disabled={!s.stopOnResponse} />}
       </div>
     </Group>
   )
   const again = <Toggle label="Let people go through it again" note="Never twice at once, unless it is about another opportunity." checked={s.allowReentry} onChange={allowReentry => save({ allowReentry })} />
-  const tracking = emails && <Group id="tracking" title="Tracking" description="Answers are always counted. These two add a small picture or change your links, which can cost you a place in the inbox."><Tracking email={protection?.firstPlain && email.textOnly === 'off' ? { ...email, textOnly: 'first' } : email} onChange={setEmail} /></Group>
+  const tracking = emails && <Group id="tracking" title="Tracking" description="Replies are always counted. These two add a small picture or change your links, which can cost you a place in the inbox."><Tracking email={protection?.firstPlain && email.textOnly === 'off' ? { ...email, textOnly: 'first' } : email} onChange={setEmail} /></Group>
   const spread = emails && <Group id="spread" title="People you add" description={sending && w.draft.triggers.length ? 'People who start by themselves get everything right away, a list goes a little each day.' : undefined}><Toggle label="Spread their emails over the day" note="Emails go out a few at a time in the hours you choose, not all at once." checked={!!sending} onChange={on => save({ sending: on ? { ...DEFAULT_SENDING, ...SPREAD_ONLY, timezone: account?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone } : null })} /></Group>
   if (coming) return null
   return (
@@ -59,7 +59,7 @@ export function SettingsTab({ workflow: w }: { workflow: WorkflowSummary }) {
       {writes && (!list || w.draft.triggers.length > 0) && <Hours s={s} mixed={!!list} save={save} />}
       {!list && <Group title="Going through it again">{again}</Group>}
       {tracking}
-      {list && <Group title="How they can say no" description="Cold emails need a way out. A line that asks them to answer reads the most natural."><OptOut email={email} onChange={setEmail} /></Group>}
+      {list && <Group title="How they can say no" description="Cold emails need a way out. A line that asks them to reply reads the most natural."><OptOut email={email} onChange={setEmail} /></Group>}
       {emails && (
         <Collapsible open={more} onOpenChange={setMore}>
           <CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground"><ChevronDown className={cn('transition-transform', more && 'rotate-180')} />More options</Button></CollapsibleTrigger>
@@ -87,10 +87,10 @@ export function SettingsTab({ workflow: w }: { workflow: WorkflowSummary }) {
             </Group>
             <Group title="Testing wordings" description="With several wordings of an email, each person gets one of them.">
               <Line label="Keep the better one" note={email.autoPick ? 'The weaker wordings are switched off by themselves once the difference is clear.' : 'You decide. The stats show which one is ahead.'}>{id => (
-                <Select value={email.autoPick ?? 'off'} onValueChange={v => setEmail({ autoPick: v === 'off' ? null : v as EmailSettings['autoPick'] })}><SelectTrigger id={id} className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">I decide myself</SelectItem><SelectItem value="replies">By answers</SelectItem><SelectItem value="opens" disabled={!email.trackOpens}>By opens</SelectItem><SelectItem value="clicks" disabled={!email.trackClicks}>By clicks</SelectItem></SelectContent></Select>
+                <Select value={email.autoPick ?? 'off'} onValueChange={v => setEmail({ autoPick: v === 'off' ? null : v as EmailSettings['autoPick'] })}><SelectTrigger id={id} className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">I decide myself</SelectItem><SelectItem value="replies">By replies</SelectItem><SelectItem value="opens" disabled={!email.trackOpens}>By opens</SelectItem><SelectItem value="clicks" disabled={!email.trackClicks}>By clicks</SelectItem></SelectContent></Select>
               )}</Line>
             </Group>
-            {list && <Group title="When someone is interested" description="Adds an opportunity as soon as an answer is labelled Interested, Wants to meet or Has a question."><Interested s={list} set={set} /></Group>}
+            {list && <Group title="When someone is interested" description="Adds an opportunity as soon as a reply is labelled Interested, Wants to meet or Has a question."><Interested s={list} set={set} /></Group>}
             {list && (
               <Group title="Who is left out">
                 <div className={FIELDS}>
@@ -193,8 +193,8 @@ function Hours({ s, mixed, save }: { s: WorkflowSummary['settings']; mixed: bool
 function Tracking({ email: e, onChange }: { email: EmailSettings; onChange: (patch: Partial<EmailSettings>) => void }) {
   return (
     <div className="space-y-3">
-      <Toggle label="Count opens" note={e.trackOpens && e.textOnly !== 'off' ? `Only for emails with formatting. ${e.textOnly === 'all' ? 'All of yours go out' : 'The first one goes out'} as plain text, which cannot be counted.` : undefined} checked={e.trackOpens} onChange={trackOpens => onChange({ trackOpens, ...(!trackOpens && e.autoPick === 'opens' && { autoPick: null }) })} />
-      <Toggle label="Count clicks on links" checked={e.trackClicks} onChange={trackClicks => onChange({ trackClicks, ...(!trackClicks && e.autoPick === 'clicks' && { autoPick: null }) })} />
+      <Toggle label="Track opens" note={e.trackOpens && e.textOnly !== 'off' ? `Only for emails with formatting. ${e.textOnly === 'all' ? 'All of yours go out' : 'The first one goes out'} as plain text, which cannot be tracked.` : undefined} checked={e.trackOpens} onChange={trackOpens => onChange({ trackOpens, ...(!trackOpens && e.autoPick === 'opens' && { autoPick: null }) })} />
+      <Toggle label="Track clicks on links" checked={e.trackClicks} onChange={trackClicks => onChange({ trackClicks, ...(!trackClicks && e.autoPick === 'clicks' && { autoPick: null }) })} />
       {(e.trackOpens || e.trackClicks) && <NeedNote name="opens_clicks" />}
     </div>
   )

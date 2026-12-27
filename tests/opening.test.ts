@@ -4,39 +4,52 @@ import vm from 'node:vm'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CONNECTIONS } from '../shared/connections.ts'
 import { COMPANIES } from '../shared/models.ts'
-import { NEEDS } from '../shared/needs.ts'
+import { NEEDS, USES } from '../shared/needs.ts'
 import { app } from '../server/app.ts'
 import { seed } from '../server/db/seed.ts'
 import { finishSetup } from '../server/services/setup.ts'
-import { about, AI, choicesOf, GOALS, LOOKS, needed, needOf, START, step, steps } from '../web/src/features/opening/list.ts'
+import { about, AI, sceneToOpen, changesTo, choicesOf, emailProblem, GOALS, LOOKS, needed, needOf, optionalNote, START, step, steps, websiteProblem, type Details } from '../web/src/features/opening/list.ts'
 import { makeSound } from '../web/src/features/opening/sound.ts'
 
 const root = path.resolve(import.meta.dirname, '..'), read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8')
 
 describe('the scenes of the opening', () => {
-  it('asks one thing after the other and leaves out connections nobody needs', () => {
-    expect(steps(START)).toEqual(['name', 'business', 'look', 'about', 'pipeline', 'goals', 'people'])
-    expect(steps({ goals: ['customers'], all: false })).toEqual(steps(START))
+  it('asks one thing after the other and leaves out connections nobody needs, except the AI that writes what comes after it', () => {
+    expect(steps(START)).toEqual(['name', 'email', 'business', 'website', 'look', 'pipeline', 'goals', 'host', 'connect:ai', 'about', 'people'])
+    expect(steps({ ...START, goals: ['customers'] })).toEqual(steps(START))
   })
   it('offers what the goals need, AI first and nothing twice', () => {
-    expect(needed(['cold', 'texts', 'email', 'agents'])).toEqual(['ai', 'google', 'phone', 'cloud'])
-    expect(needed(GOALS.map(g => g.key))).toEqual(['ai', 'google', 'phone', 'cloud', 'supabase'])
+    expect(needed({ goals: ['texts'], host: 'here' })).toEqual(['ai', 'phone'])
+    expect(needed({ goals: ['cold', 'texts', 'email', 'agents'], host: 'here' })).toEqual(['ai', 'google', 'phone', 'cloud'])
+    expect(needed({ goals: GOALS.map(g => g.key), host: 'here' })).toEqual(['ai', 'google', 'phone', 'cloud', 'supabase'])
+  })
+  it('offers what the place it should run at needs, and says what it is for there', () => {
+    expect(needed({ goals: [], host: 'cloudflare' })).toEqual(['ai', 'cloud'])
+    expect(needed({ goals: ['booking', 'computers'], host: 'cloudflare' })).toEqual(['ai', 'cloud'])
+    expect(needed({ goals: ['agents'], host: 'vercel' })).toEqual(['ai', 'supabase', 'vercel'])
+    expect(about('cloud', 'cloudflare').why).toBe('Your whole CRM moves to your own account there, right after this setup.')
+    expect(about('supabase', 'vercel').why).toBe(USES.vercel_store.why)
+    expect(about('cloud', 'vercel').why).toContain('also when the CRM runs at Vercel')
+    expect(about('cloud').why).toBe(NEEDS.cloud.why)
+    expect(optionalNote('here')).toMatch(/^All of it is optional/)
+    expect(optionalNote('vercel')).toMatch(/^Connect Vercel and Supabase here/)
   })
   it('goes forward and back through the same scenes', () => {
     const s = { ...START, goals: ['texts', 'agents'] as const }, seen: string[] = []
-    for (let at: string | null = s.at; at; at = step({ at, goals: [...s.goals], all: false }, 1)) seen.push(at)
-    expect(seen).toEqual(['name', 'business', 'look', 'about', 'pipeline', 'goals', 'connect:ai', 'connect:phone', 'people'])
-    for (let at: string | null = seen.at(-1)!; at; at = step({ at, goals: [...s.goals], all: false }, -1)) expect(at).toBe(seen.pop())
+    for (let at: string | null = s.at; at; at = step({ ...s, at, goals: [...s.goals] }, 1)) seen.push(at)
+    expect(seen).toEqual(['name', 'email', 'business', 'website', 'look', 'pipeline', 'goals', 'host', 'connect:ai', 'connect:phone', 'about', 'people'])
+    for (let at: string | null = seen.at(-1)!; at; at = step({ ...s, at, goals: [...s.goals] }, -1)) expect(at).toBe(seen.pop())
     expect(seen).toEqual([])
   })
   it('comes back to the whole list from any connection in it', () => {
-    expect(step({ at: 'connect:github', goals: [], all: true }, 1)).toBe('all')
-    expect(step({ at: 'connect:github', goals: [], all: true }, -1)).toBe('all')
-    expect(step({ at: 'all', goals: [], all: true }, 1)).toBe('people')
-    expect(step({ at: 'all', goals: [], all: true }, -1)).toBe('goals')
+    const s = { ...START, all: true }
+    expect(step({ ...s, at: 'connect:github' }, 1)).toBe('all')
+    expect(step({ ...s, at: 'connect:github' }, -1)).toBe('all')
+    expect(step({ ...s, at: 'all' }, 1)).toBe('about')
+    expect(step({ ...s, at: 'all' }, -1)).toBe('host')
   })
   it('finds its way when a connection is not needed any more', () => {
-    expect(step({ at: 'connect:phone', goals: [], all: false }, 1)).toBe('goals')
+    expect(step({ ...START, at: 'connect:phone' }, 1)).toBe('goals')
   })
   it('can say something about every connection there is', () => {
     for (const key of CONNECTIONS) expect(about(needOf(key))).toMatchObject({ why: expect.stringMatching(/\.$/), takes: expect.any(String) })
@@ -44,6 +57,33 @@ describe('the scenes of the opening', () => {
     expect(about('google').why).toBe(NEEDS.google.why)
     expect(about('phone').note).toContain(NEEDS.us_texts.takes)
     expect(LOOKS.map(l => l.key)).toEqual(['dark', 'light', 'glass'])
+  })
+})
+
+it('has the sound at the right where the menu is shown, because Settings stands in the corner at the left', () => {
+  const [bar] = read('web/src/features/opening/opening.tsx').split("'Turn the sound off'")[0].split('<div ').slice(-1)
+  expect(bar).toMatch(/className="absolute inset-x-0 bottom-0 [^"]*md:justify-end/)
+  expect(bar).toMatch(/<Button [^>]*className="[^"]*md:order-last/)
+})
+
+describe('what has to be there', () => {
+  it('is a real address, or a real website', () => {
+    expect(['robin@example.com', ' robin@example.com ', "Robin.O'Reed+crm@mail.example.com"].map(emailProblem)).toEqual([null, null, null])
+    for (const typed of ['robin', 'robin@', 'robin@example', 'robin reed@example.com', 'robin@example.com,', 'robin@example.com.', 'robin..reed@example.com', 'robin@example..com']) expect(emailProblem(typed)).toBe('That is not an email address')
+    expect(emailProblem(' ')).toBe('Add your email to go on')
+    expect(['example.com', 'https://www.example.com/shop'].map(websiteProblem)).toEqual([null, null])
+    for (const typed of ['northwind', 'robin@example.com', 'my shop.com', 'https://']) expect(websiteProblem(typed)).toBe('That is not a web address')
+  })
+  it('is not saved while it is half typed, and everything else is', () => {
+    const was: Details = { ownerName: '', ownerEmail: '', businessName: '', website: 'example.com', aboutBusiness: '', timezone: 'UTC', currency: 'USD' }
+    expect(changesTo({ ...was, ownerName: 'Robin Reed ', ownerEmail: 'robin@', website: 'exam' }, was)).toEqual({ ownerName: 'Robin Reed' })
+    expect(changesTo({ ...was, ownerEmail: ' robin@example.com', website: '' }, was)).toEqual({ ownerEmail: 'robin@example.com', website: '' })
+  })
+  it('is asked for before the setup can be skipped or finished', () => {
+    for (const typed of ['', 'robin@']) expect(sceneToOpen('last', typed, false)).toBe('email')
+    expect(sceneToOpen('last', 'robin@example.com', false)).toBe('last')
+    expect(sceneToOpen('people', '', false)).toBe('people')
+    expect(sceneToOpen('last', '', true)).toBe('last')
   })
 })
 

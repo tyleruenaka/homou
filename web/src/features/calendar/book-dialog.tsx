@@ -21,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useNeed } from '@/features/needs/use-need'
 import { api, qs } from '@/lib/api'
 import { dayLabel, timeLabel } from '@/lib/format'
-import { useAccount, useCalendars, useContact, useMe } from '@/lib/queries'
+import { useAccount, useCalendars, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { longDay, timeRange, useAppointment, useAppointments, useBookingRules, useGoogleEvents } from './data'
 import { findConflicts, openHours } from './hours'
@@ -80,12 +80,11 @@ function BookForm({ calendars, defaultId, timezone, appt, contactId: givenContac
   const [details, setDetails] = useState(!!appt)
   const [tried, setTried] = useState(false)
   const invitations = useNeed('invitations')
-  // Whose time it is. Until somebody is chosen it follows the type and the contact, and one that is shared out leaves it to whoever is free.
-  const { team, me, by, callIt } = usePeople(), { data: contact } = useContact(team.length && withPerson ? contactId : null), [chosen, setHost] = useState(appt ? appt.assignedId : givenHost)
+  const { team, me, by, callIt } = usePeople(), [chosen, setHost] = useState(appt ? appt.assignedId : givenHost)
   const [mates, setMates] = useState(appt?.withIds ?? []), [adding, setAdding] = useState(false), t = type.team, together = !appt && withPerson && t?.mode === 'together' && !chosen
   // Without the right to give things to teammates it is theirs, or as the type says.
-  const mayGive = !!useMe()?.rights.give, here = (id: string | null | undefined) => (id && ['active', 'invited'].includes(by(id)?.status ?? '') ? id : null)
-  const preset = !me || appt ? null : !withPerson ? me.id : t?.mode === 'one' && t.people !== 'everyone' ? here(t.people[0]?.id) : t ? null : (mayGive && here(contact?.assignedId)) || me.id
+  const self = useMe(), mayGive = !!self?.rights.give, here = (id: string | null | undefined) => (id && ['active', 'invited'].includes(by(id)?.status ?? '') ? id : null)
+  const preset = !me || appt ? null : !withPerson ? me.id : t?.mode === 'one' && t.people !== 'everyone' ? here(t.people[0]?.id) : t ? null : me.id
   const host = chosen ?? preset, all = host ? [host, ...mates.filter(id => id !== host)] : null
 
   // Until somebody chooses, it is where the type says, or whoever it is with. The link of one that is booked can still arrive while this is open.
@@ -118,7 +117,7 @@ function BookForm({ calendars, defaultId, timezone, appt, contactId: givenContac
   const saying = moving && news ? (tell?.at === startAt ? tell.tell : startTell(news)) : null
   const save = useMutation({
     mutationFn: () => {
-      const body = { calendarId: type.id, contactId: withPerson ? contactId : null, startAt: startAt!, endAt: endAt!, location, notes: notes.trim() ? notes : null, title: title.trim() || (withPerson ? undefined : 'Busy'), ...(me && { ...(host && (mayGive || host === me.id) && { assignedId: host }), withIds: all?.slice(1) ?? mates }) }
+      const body = { calendarId: type.id, contactId: withPerson ? contactId : null, startAt: startAt!, endAt: endAt!, location, notes: notes.trim() ? notes : null, title: title.trim() || (withPerson ? undefined : 'Busy'), ...(me && { ...(host && (mayGive || host === me.id) && { assignedId: host }), withIds: all?.slice(1) ?? mates }), ...(self?.alone && { assignedId: chosen }) }
       return appt ? api.patch<AppointmentView>(`/appointments/${appt.id}`, body) : api.post<AppointmentView>('/appointments', body)
     },
     onSuccess: a => { if (news && saying?.on && saying.body.trim()) void sendNews(a, news, saying); else said(a); onBooked?.(a); onDone() },
@@ -146,6 +145,7 @@ function BookForm({ calendars, defaultId, timezone, appt, contactId: givenContac
         </div>
       ) : <Row label="What for" htmlFor="book-title"><Input id="book-title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Busy" /></Row>}
 
+      {self?.alone && withPerson && <div className="grid gap-4 sm:grid-cols-2"><Row label="Assigned to"><PersonPicker aria-label="Assigned to" value={chosen === undefined ? self.id : chosen} onChange={setHost} /></Row></div>}
       {team.length > 0 && mayGive && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Row label="Teammate">

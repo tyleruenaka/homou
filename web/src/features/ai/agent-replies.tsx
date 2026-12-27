@@ -72,7 +72,7 @@ function InTheTeam({ agent, onChange }: { agent: AgentView; onChange: (patch: Ag
 }
 
 const CHANNELS = [{ value: 'all', label: 'Texts and emails' }, { value: 'sms', label: 'Only texts' }, { value: 'email', label: 'Only emails' }] as const
-const PEOPLE = [{ value: 'all', label: 'Everyone' }, { value: 'only', label: 'Only answers to email campaigns' }, { value: 'skip', label: 'No answers to email campaigns' }] as const
+const PEOPLE = [{ value: 'all', label: 'Everyone' }, { value: 'only', label: 'Only replies to email campaigns' }, { value: 'skip', label: 'No replies to email campaigns' }] as const
 /** Which messages it takes on. */
 export function AgentAnswers({ agent, onChange }: { agent: AgentView; onChange: (patch: AgentPatch) => unknown }) {
   const campaigns = useWorkflows().data?.filter(w => w.campaign), { scope } = agent

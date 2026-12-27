@@ -7,7 +7,7 @@ import { phoneText, readNumber } from '@/lib/format'
 import { valueText } from './data'
 
 /** A place a spreadsheet column can go. `names` are the headings other apps use for it. */
-export type Target = { id: string; label: string; kind: FieldKind | 'tags' | 'dnd' | 'type' | 'agreed' | 'moment'; names: string[]; options?: string[] }
+export type Target = { id: string; label: string; kind: FieldKind | 'tags' | 'dnd' | 'type' | 'agreed' | 'moment'; names: string[]; options?: string[]; folder?: string | null }
 const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const t = (id: string, label: string, names: string, kind: Target['kind'] = 'text'): Target => ({ id, label, kind, names: [squash(label), ...names.split(' ').filter(Boolean)] })
 export const importTargets = (fields: CustomField[]): Target[] => [
@@ -18,7 +18,7 @@ export const importTargets = (fields: CustomField[]): Target[] => [
   t('tags', 'Tags', 'tag labels label groups categories', 'tags'), t('type', 'Type (lead or customer)', 'type contacttype', 'type'), t('source', 'Source', 'leadsource contactsource'), t('website', 'Website', 'url web site companywebsite website1value websiteurl webpage', 'url'),
   t('address1', 'Street address', 'address street address1 address1street streetaddress1 addressline1'), t('city', 'City', 'town address1city'), t('state', 'State', 'province region address1region st'), t('postalCode', 'Postal code', 'zip zipcode postcode address1postalcode'), t('country', 'Country', 'address1country'),
   t('timezone', 'Timezone', ''), t('dateOfBirth', 'Birthday', 'dateofbirth dob birthdate', 'date'), t('dnd', 'Do not contact', 'dnd donotdisturb donotcontact unsubscribed optedout optout', 'dnd'),
-  ...fields.filter(f => f.object === 'contact').map((f): Target => ({ id: `custom.${f.key}`, label: f.name, kind: f.type, names: [squash(f.name), squash(f.key)], options: f.options })),
+  ...fields.filter(f => f.object === 'contact').map((f): Target => ({ id: `custom.${f.key}`, label: f.name, kind: f.type, names: [squash(f.name), squash(f.key)], options: f.options, folder: f.folder })),
 ]
 /** A column with names or email addresses of teammates. The import turns them into ids. */
 export const ASSIGNED = 'assignedTo'

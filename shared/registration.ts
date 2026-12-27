@@ -286,7 +286,7 @@ const CODES: Entry[] = [
   e([30978, 30979, 30982, 30983], 'There is no proof for texting a word, the phone script or the paper form', 'Add a picture of it, or the whole script.', 'formUrl'),
   e(30546, 'How people agree was not changed the way reviewers asked', 'Make the changes, and say in the text how people agree now.', 'flow'),
   e(30553, 'People can only get their codes by text', 'Offer another way too, such as email, and write that down.', 'flow'),
-  e(30554, 'People donate by answering a text', 'Send them to a page with https to pay, and write that down.', 'flow'),
+  e(30554, 'People donate by replying to a text', 'Send them to a page with https to pay, and write that down.', 'flow'),
   e(30517, 'Reminders about a full cart have rules of their own', 'Ask for the yes once more by text, name these reminders in your form and terms, and send one for each cart.', 'flow'),
   e(30913, 'One yes stands for offers and for other texts', 'Give each its own box.', 'form'),
   e([30556, 30548], 'One yes stands for texts and for something else', 'Give texts a box of their own.', 'form'),

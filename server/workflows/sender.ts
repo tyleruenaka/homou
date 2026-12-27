@@ -115,7 +115,7 @@ function closeFinished(now = Date.now()) {
     if (db.get<{ n: number }>(sql`select exists (select 1 from workflow_people p left join workflow_runs r on r.id = p.run_id where p.workflow_id = ${id} and ((p.run_id is null and p.left_out is null) or r.status in ('active', 'waiting'))) n`).n) continue
     setWorkflow(id, { finishedAt: now })
     const n = db.get<{ got: number; answered: number }>(sql`select count(first_email_at) got, count(first_answer_at) answered from workflow_people where workflow_id = ${id}`)
-    if (n.got && s) notify(`"${w.name}" is finished`, { body: `${n.got.toLocaleString('en-US')} ${n.got === 1 ? 'person' : 'people'} got it and ${n.answered.toLocaleString('en-US')} answered so far.`, link: `/workflows/${id}`, to: keepers(w) })
+    if (n.got && s) notify(`"${w.name}" is finished`, { body: `${n.got.toLocaleString('en-US')} ${n.got === 1 ? 'person' : 'people'} got it and ${n.answered.toLocaleString('en-US')} replied so far.`, link: `/workflows/${id}`, to: keepers(w) })
   }
 }
 
@@ -144,7 +144,7 @@ const ENOUGH = 60
 export function pickWinners() {
   for (const { id } of db.all<{ id: string }>(sql`select id from workflows where status = 'published' and not practice and json_extract(settings, '$.email.autoPick') is not null`)) {
     const w = getWorkflow(id), autoPick = w.settings.email!.autoPick!, stats = statsByVariant(id), off: string[] = []
-    const rate = (x: { n: number; hits: number }) => x.hits / x.n, percent = (x: { n: number; hits: number }) => `${Math.round(rate(x) * 1000) / 10}%`, what = { replies: 'answered', opens: 'opened it', clicks: 'clicked' }[autoPick]
+    const rate = (x: { n: number; hits: number }) => x.hits / x.n, percent = (x: { n: number; hits: number }) => `${Math.round(rate(x) * 1000) / 10}%`, what = { replies: 'replied', opens: 'opened it', clicks: 'clicked' }[autoPick]
     for (const { step, name } of emailSteps(liveGraph(w))) {
       const words = wordingsOf(step), key = (id: string) => `${step.id}/${id}`
       const all = words.filter(x => usable(x) && !w.wordingsOff.includes(key(x.id))).map(x => { const s = stats.get(key(x.id)); return { x, n: s?.contacted ?? 0, hits: (autoPick === 'replies' ? s?.replied : autoPick === 'opens' ? s?.opened : s?.clicked) ?? 0 } })

@@ -373,7 +373,7 @@ describe('0006, campaigns and workflows are one thing', () => {
     expect(await there(`select count(*)::int n from crm.workflow_people where id = 'lead-fresh'`)).toEqual([{ n: 0 }])
     expect(await there(`select id, name, status, paused_reason from crm.workflows order by id`)).toEqual([
       { id: 'draft', name: 'Summer outreach', status: 'draft', paused_reason: null }, { id: 'over', name: 'Finished one', status: 'published', paused_reason: null }, { id: 'played', name: 'Only practice', status: 'paused', paused_reason: 'Updated. Look it over and carry on' },
-      { id: 'running', name: 'Agencies', status: 'paused', paused_reason: 'Updated. Look it over and carry on' }, { id: 'stopped', name: 'Too many bounces', status: 'paused', paused_reason: 'Too many emails came back, 5 of 50. Check the addresses before you carry on' },
+      { id: 'running', name: 'Agencies', status: 'paused', paused_reason: 'Updated. Look it over and carry on' }, { id: 'stopped', name: 'Too many bounces', status: 'paused', paused_reason: 'Too many emails bounced, 5 of 50. Check the addresses before you carry on' },
     ])
   })
 })

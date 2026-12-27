@@ -369,7 +369,7 @@ describe('answers', () => {
     await reply(world.sent.find(s => s.contactId === maya.id)!, 'Hi Sam,\n\nSounds interesting, tell me more.\n\nBest,\nMaya')
     expect(leadOf(c.id, maya.id)).toMatchObject({ status: 'replied', interest: 'interested', repliedAt: Date.now() })
     expect(getContact(maya.id).type).toBe('lead')
-    expect([bob, kim].map(x => status(c, x))).toEqual(Array(2).fill(['stopped', 'Maya Test at the same company answered']))
+    expect([bob, kim].map(x => status(c, x))).toEqual(Array(2).fill(['stopped', 'Maya Test at the same company replied']))
     expect(status(c, ann)[0]).toBe('active')
     expect(alerts()).toContain('Maya Test is interested')
     expect(alerts().filter(a => a.startsWith('Maya'))).toHaveLength(1)
@@ -389,7 +389,7 @@ describe('answers', () => {
     expect(leadOf(c.id, p.id).interest).toBe('not_interested')
     expect(getContact(p.id)).toMatchObject({ type: 'cold', dnd: { email: true } })
     expect(db.select().from(blocklist).all()).toMatchObject([{ value: p.email, reason: 'unsubscribed' }])
-    expect(status(c2, p)).toEqual(['stopped', `Answered "${reload(c).name}"`])
+    expect(status(c2, p)).toEqual(['stopped', `Replied to "${reload(c).name}"`])
     store.removeLeads(c2.id, { ids: [leadOf(c2.id, p.id).id] })
     expect(store.addPeople(c2.id, { contactIds: [p.id] }).skipped).toEqual([{ reason: 'Asked not to get emails', count: 1 }])
     // The link in an email does the same.
@@ -455,7 +455,7 @@ describe('answers', () => {
     expect(leadOf(c.id, world.sent[1].contactId).status).toBe('bounced')
     expect(reload(c).status).toBe('active')
     await back(2)
-    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: `Too many emails came back, 3 of ${world.sent.length}. Check the addresses before you carry on` })
+    expect(reload(c)).toMatchObject({ status: 'paused', pausedReason: `Too many emails bounced, 3 of ${world.sent.length}. Check the addresses before you carry on` })
     expect(alerts()).toContain(`"${c.name}" was paused`)
     // You carry on anyway: it counts from here.
     store.launchCampaign(c.id)
@@ -731,7 +731,7 @@ describe('changes while it runs', () => {
     db.insert(emailSends).values({ messageId: 'a-more', token: 'a-more', contactId: 'a-more', workflowId: c.id, stepId: 'one', variantId: 'one-a', sentAt: now }).run()
     pickWinners()
     expect(reload(c).steps[0].variants.map(v => !!v.off)).toEqual([false, true, true])
-    expect(store.listActivity(c.id, { type: 'note' }).map(a => a.detail)).toEqual(expect.arrayContaining(['Switched off wording B of Email 1. 3.3% answered, against 19.7% for wording A']))
+    expect(store.listActivity(c.id, { type: 'note' }).map(a => a.detail)).toEqual(expect.arrayContaining(['Switched off wording B of Email 1. 3.3% replied, against 19.7% for wording A']))
   })
 })
 

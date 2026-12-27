@@ -25,7 +25,7 @@ export default function ReportsPage() {
   const making = params.get('new') === '1', setMaking = (on: boolean) => setParams(p => { if (on) p.set('new', '1'); else p.delete('new'); return p }, { replace: true })
   const dates = new URLSearchParams([...params].filter(([k]) => ['range', 'from', 'to'].includes(k)))
   return (
-    <Page title="Reports" whose={<PersonFilter value={shown} onChange={v => whose.setValue(limited && v === 'both' ? 'all' : v)} />} flush actions={<RangePicker range={range} allTime={!!id} onPick={r => { if (r.includes('..')) { const [from, to] = r.split('..'); range.setCustom(from, to) } else range.choose(r) }} />}>
+    <Page title="Reports" whose={me && !me.alone && <PersonFilter value={shown} onChange={v => whose.setValue(limited && v === 'both' ? 'all' : v)} />} flush actions={<RangePicker range={range} allTime={!!id} onPick={r => { if (r.includes('..')) { const [from, to] = r.split('..'); range.setCustom(from, to) } else range.choose(r) }} />}>
       <div data-report-page className="flex h-full min-h-0 flex-col">
         <DashboardTabs dashboards={dashboards ?? []} active={id} search={dates.size ? `?${dates}` : ''} who={whose.who} onNew={() => setMaking(true)} />
         <div key={id} data-report-scroll className="min-h-0 flex-1 overflow-auto p-4 md:p-6">

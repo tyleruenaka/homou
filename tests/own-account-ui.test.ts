@@ -10,9 +10,11 @@ import type { Me } from '../shared/team'
 
 /** Where one's own account stands on screen, the question right after connecting, and what the inbox and the switch say. */
 const patched = vi.hoisted(() => [] as { path: string; body: any }[])
-vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: { get: () => new Promise(() => {}), put: async () => ({}), post: async () => ({}), del: async () => ({}), patch: async (path: string, body: any) => { patched.push({ path, body }); return new Promise(() => {}) } } }))
+const server = vi.hoisted(() => ({ answers: () => new Promise(() => {}) as Promise<any>, deleted: [] as string[] }))
+vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: { get: () => new Promise(() => {}), put: async () => ({}), post: async () => ({}), del: async (path: string) => { server.deleted.push(path); return {} }, patch: async (path: string, body: any) => { patched.push({ path, body }); return server.answers() } } }))
 const { queryClient } = await import('../web/src/lib/queries'), { GoogleSettings } = await import('../web/src/features/settings/google'), { ProfileSettings } = await import('../web/src/features/settings/profile'), { BusinessSettings } = await import('../web/src/features/settings/business')
 const { sectionsFor } = await import('../web/src/features/settings/sections'), { AskWhose, ComesIn } = await import('../web/src/features/mailboxes/whose-mail'), { offText, stateOf } = await import('../web/src/features/mailboxes/mailbox-state'), { WaitingNotes, WayBack } = await import('../web/src/features/needs/line'), { setTrip } = await import('../web/src/features/needs/ask'), { ConnectCards } = await import('../web/src/features/setup/connect'), { MessageItem } = await import('../web/src/features/conversations/message-item')
+const { ConversationList, PickedBar } = await import('../web/src/features/conversations/conversation-list'), { PersonMenu } = await import('../web/src/features/team/menu'), { SidebarProvider } = await import('../web/src/components/ui/sidebar')
 
 let root: Root
 beforeAll(() => {
@@ -33,12 +35,54 @@ async function show(what: ReactElement, { me = person(), boxes = [] as MailboxVi
 const text = () => document.body.textContent!, link = (name: string) => [...document.querySelectorAll('a')].find(a => a.textContent === name)?.getAttribute('href')
 const press = (name: RegExp) => act(async () => { [...document.querySelectorAll<HTMLElement>('button')].find(b => name.test(b.textContent!))!.click(); await new Promise(r => setTimeout(r, 20)) })
 
+it('opens yourself from the Team page while you work alone, with every number to pick from', async () => {
+  const { TeamSettings } = await import('../web/src/features/settings/team'), { ConfirmProvider } = await import('../web/src/components/app/confirm')
+  const line = (sid: string, number: string, memberId?: string) => ({ sid, number, label: null, sms: true, voice: true, gone: false, isDefault: sid === 'a', memberId, texting: { state: 'registered' }, usedBy: [] })
+  queryClient.setQueryData(['connections', 'phone'], { connected: true, spoken: {}, lines: [line('a', '+14155550100', 'owner'), line('b', '+14155550101')] })
+  await show(createElement(ConfirmProvider, null, createElement(TeamSettings)), { me: person({ status: 'active', numbers: ['+14155550100'], mailboxes: [], rights: { calls: true } as Me['rights'] }) })
+  await press(/^Robin Reed$/)
+  const field = document.querySelector<HTMLElement>('[role=dialog] [aria-label="Assigned number"]')!; expect(field.title).toBe('(415) 555-0100')
+  expect(document.querySelector('[role=dialog]')!.textContent).not.toContain('Always sees everything')
+  await act(async () => { field.click(); await new Promise(r => setTimeout(r, 20)) })
+  await act(async () => { [...document.querySelectorAll<HTMLElement>('[role=option]')].find(o => o.textContent!.includes('0101'))!.click(); await new Promise(r => setTimeout(r, 20)) })
+  expect(patched).toEqual([{ path: '/phone/lines/b', body: { memberId: 'owner' } }])
+})
+
 describe('My profile of somebody alone', () => {
   it('is in the menu, with what is about them and nothing of a team', async () => {
     expect(sectionsFor(person())[0]).toMatchObject({ key: 'profile', description: 'Your name and signature, and your own email and calendar.' })
     await show(createElement(ProfileSettings))
-    for (const said of ['Name', 'Signature', 'My email and calendar']) expect(text()).toContain(said)
-    for (const said of ['Title', 'Working hours', 'Notices', 'Signing in', 'teammates', 'Nobody else']) expect(text()).not.toContain(said)
+    for (const said of ['Add a picture', 'Name', 'Signature', 'My email and calendar', 'Show on my computer']) expect(text()).toContain(said)
+    for (const said of ['Title', 'Working hours', 'Email me about', 'Signing in', 'teammates', 'Nobody else']) expect(text()).not.toContain(said)
+  })
+  it('has their picture, and their initials where it is gone', async () => {
+    await show(createElement(ProfileSettings), { me: person({ photoId: 'p1' }) })
+    const img = document.querySelector('img')!; expect(img.getAttribute('src')).toBe('/api/files/p1/content'); expect(text()).toContain('Change picture')
+    await act(async () => { img.dispatchEvent(new Event('error')) }); expect(img.isConnected).toBe(false); expect(text()).toContain('RR')
+  })
+  it('leaves deleting the picture to the server, so it stays when taking it away could not be saved', async () => {
+    const answers = server.answers, remove = async (answer: () => Promise<any>) => { server.answers = answer; await show(createElement(ProfileSettings), { me: person({ photoId: 'p1' }) }); await act(async () => { document.querySelector<HTMLElement>('[aria-label="Remove the picture"]')!.click(); await new Promise(r => setTimeout(r, 20)) }); await act(async () => root.unmount()); return server.deleted.splice(0) }
+    expect(await remove(async () => { throw new Error('The CRM is not running') })).toEqual([]); expect(await remove(async () => person())).toEqual([])
+    server.answers = answers
+  })
+  it('is at the bottom of the menu once there is a picture', async () => {
+    const menu = (me: Me) => show(createElement(SidebarProvider, null, createElement(PersonMenu)), { me }), shown = () => document.querySelector('button')
+    await menu(person()); expect(shown()).toBeNull()
+    await act(async () => root.unmount()); document.body.innerHTML = ''
+    await menu(person({ photoId: 'p1' })); expect(shown()!.textContent).toBe('Robin Reed'); expect(shown()!.querySelector('img')!.getAttribute('src')).toBe('/api/files/p1/content')
+  })
+  it('changes several conversations at once, and gives them to you or to nobody', async () => {
+    const pick = vi.fn(), row = (id: string, name: string) => ({ id, contactId: id, contact: { id, name, assignedId: null }, unread: 1, status: 'open', starred: false, lastChannel: 'sms', lastDirection: 'in', lastPreview: 'Hello', lastMessageAt: 1 })
+    await show(createElement('div', null, createElement(PickedBar, { ids: ['c1'], onAssigned() {}, onRead() {}, onClose() {}, onClear() {} }), createElement(ConversationList, { rows: [row('c1', 'Maya Chen'), row('c2', 'Daniel Okafor')], picked: ['c1'], onPick: pick, view: 'open', whose: 'all', error: null, more: false } as never)), { me: person({ rights: { give: true } as Me['rights'] }) })
+    expect([...document.querySelectorAll('[role=checkbox]')].map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Select Maya Chen', 'true'], ['Select Daniel Okafor', 'false']])
+    await act(async () => { document.querySelectorAll<HTMLElement>('[role=checkbox]')[1].click() }); expect(pick).toHaveBeenCalledWith('c2')
+    expect(text()).toContain('1 selected'); expect(document.querySelector('[aria-label="Mark as read"]')).toBeTruthy(); expect(text()).toContain('Assign')
+  })
+  it('has the logo in Your business, and takes it away again', async () => {
+    await show(createElement(BusinessSettings)); expect(text()).toContain('Add a logo')
+    await act(async () => { queryClient.setQueryData(['settings', 'account'], (a: object) => ({ ...a, logo: 'data:image/png;base64,AAAA' })); await new Promise(r => setTimeout(r, 20)) })
+    expect(text()).toContain('Change logo'); expect(document.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Remove the logo"]')!.click() }); expect(patched).toEqual([{ path: '/account', body: { logo: '' } }])
   })
   it('has it alone: Your business says nothing about them any more', async () => {
     await show(createElement(BusinessSettings))

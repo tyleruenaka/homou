@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CircleUserRound, Eye, LogOut, UserRound } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import type { Me, MemberView } from '@shared/team'
-import { PersonAvatar } from '@/components/app/person'
+import { Face, PersonAvatar } from '@/components/app/person'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useSidebar } from '@/components/ui/sidebar'
 import { signsIn } from '@/features/settings/sections'
@@ -16,15 +16,14 @@ export const usePeopleInTeam = () => { const me = useMe(); return useQuery({ que
 /** Only towards a smaller role, so nobody ever sees more than they do anyway. */
 export const canSeeAs = (me: Pick<Me, 'role'>, p: MemberView) => p.status !== 'left' && p.status !== 'leaving' && ((me.role === 'owner' && p.role !== 'owner') || (me.role === 'admin' && p.role === 'member'))
 
-/** Your face and name at the bottom of the menu. Not there while you work alone at this computer. */
 export function PersonMenu() {
   const me = useMe(), people = usePeopleInTeam(), navigate = useNavigate(), { setOpenMobile } = useSidebar()
-  if (!me || !signsIn(me)) return null
+  if (!me || (!signsIn(me) && !me.photoId)) return null
   const others = me.lookingAs ? [] : people?.filter(p => canSeeAs(me, p)) ?? []
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        {me.alone ? <CircleUserRound className="size-5 shrink-0 text-muted-foreground" /> : <PersonAvatar id={me.id} />}<span className="truncate">{me.name || 'You'}</span>
+        {me.alone && !me.photoId ? <CircleUserRound className="size-5 shrink-0 text-muted-foreground" /> : <Face person={me} />}<span className="truncate">{me.name || 'You'}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-48">
         <DropdownMenuItem onSelect={() => { setOpenMobile(false); void navigate('/settings/profile') }}><UserRound />My profile</DropdownMenuItem>

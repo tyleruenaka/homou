@@ -1,15 +1,18 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { app } from '../server/app.ts'
 import { addSampleData, removeSampleData } from '../server/db/sample.ts'
 import { seed } from '../server/db/seed.ts'
+import * as accounts from '../server/host/accounts.ts'
+import * as move from '../server/host/move.ts'
 import { getSetting, removeSetting, setSetting } from '../server/lib/settings.ts'
 import { createContact } from '../server/services/contacts.ts'
 import { countOpportunities, listOpportunities, listPipelines } from '../server/services/opportunities.ts'
 import { todayView } from '../server/services/reports.ts'
-import { guessCurrency, STARTERS } from '../server/services/setup.ts'
+import * as setup from '../server/services/setup.ts'
 import { setLink, type Link } from '../server/sync/state.ts'
 import { deleteContacts } from '../server/services/trash.ts'
 
+const { connected, guessCurrency, startFirstRun, STARTERS } = setup
 const api = async (method: string, path: string, body?: unknown) => {
   const res = await app.request(`http://localhost:4747/api${path}`, { method, headers: { host: 'localhost:4747', 'x-crm': '1', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }, { door: 'home' })
   return { status: res.status, body: await res.json() as any }
@@ -79,15 +82,63 @@ describe('a brand new copy', () => {
     await api('PATCH', '/account', { ownerPhone: before })
     expect((await api('GET', '/account')).body.ownerPhone).toBe(before)
   })
+  it('takes only a real email address, and changes nothing with another one', async () => {
+    expect((await api('PATCH', '/account', { ownerName: 'Robin Reed', ownerEmail: 'robin@' })).status).toBe(400)
+    expect((await api('GET', '/account')).body).toMatchObject({ ownerName: '', ownerEmail: '' })
+    expect((await api('PATCH', '/account', { ownerEmail: 'robin@example.com' })).status).toBe(200)
+    expect((await api('GET', '/account')).body.ownerEmail).toBe('robin@example.com')
+    await api('PATCH', '/account', { ownerEmail: '' })
+  })
   it('leaves a list of what is left on Home, which can be hidden and shown again', async () => {
     const open = () => todayView().setup.filter(s => !s.done).map(s => s.key)
-    expect(open()).toEqual(['about', 'contacts', 'ai', 'email', 'texts', 'website', 'data'])
+    expect(open()).toEqual(['about', 'contacts', 'ai', 'email', 'texts', 'website', 'data', 'online'])
     await api('PATCH', '/account', { aboutBusiness: 'We fix bikes' })
     expect(open()).not.toContain('about')
     await api('PUT', '/prefs/setup_dismissed', { value: true })
     expect(todayView().setup).toEqual([])
     await api('PUT', '/prefs/setup_dismissed', { value: false })
     expect(open()).toContain('ai')
+  })
+})
+
+describe('where the CRM runs', () => {
+  const steps = () => Object.fromEntries(todayView().setup.map(s => [s.key, s.done]))
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+  it('is a step of its own on Home, and connecting Vercel alone is not that', () => {
+    vi.spyOn(accounts, 'accountOf').mockImplementation(key => (key === 'vercel' ? { token: 't', account: 'a', name: 'Example Studio' } : null))
+    expect(connected().vercel).toBe(true)
+    expect(steps()).toMatchObject({ website: false, data: false, online: false })
+    expect(todayView().setup.find(s => s.key === 'website')!.link).toBe('/settings/connections#cloud')
+  })
+  it('at Cloudflare needs no Supabase, because the database is there', () => {
+    vi.stubEnv('CRM_HOST', 'cloudflare')
+    expect(steps()).toMatchObject({ online: true })
+    expect(steps()).not.toHaveProperty('data')
+    vi.stubEnv('CRM_HOST', 'vercel')
+    expect(steps()).toMatchObject({ data: false, online: true })
+  })
+  it('at Vercel still needs Cloudflare for booking links', () => {
+    vi.stubEnv('CRM_HOST', 'vercel')
+    expect(steps().website).toBe(false)
+    vi.spyOn(setup, 'connected').mockReturnValue({ ...connected(), cloud: true })
+    expect(steps().website).toBe(true)
+  })
+  it('does not keep the list open for somebody who stays on this computer', async () => {
+    const all = Object.fromEntries(Object.keys(connected()).map(k => [k, true])) as ReturnType<typeof connected>, { id } = createContact({ name: 'Ada Lovelace' })
+    await api('PATCH', '/account', { aboutBusiness: 'We fix bikes' })
+    vi.spyOn(setup, 'connected').mockReturnValue({ ...all, phone: false })
+    expect(steps()).toMatchObject({ texts: false, online: false })
+    vi.spyOn(setup, 'connected').mockReturnValue(all)
+    expect(steps()).toEqual({})
+    deleteContacts([id])
+  })
+  it('ends the setup when the move begins, and not when it cannot', async () => {
+    startFirstRun()
+    expect((await api('POST', '/host/begin', { host: 'cloudflare' })).status).toBe(409)
+    expect(getSetting('first_run')).not.toBeNull()
+    vi.spyOn(move, 'begin').mockReturnValue(move.view())
+    expect((await api('POST', '/host/begin', { host: 'cloudflare' })).status).toBe(200)
+    expect(getSetting('first_run')).toBeNull()
   })
 })
 

@@ -212,9 +212,9 @@ describe('what somebody adds', () => {
     // It would lead nowhere if she did not see who it is about.
     expect((await ask(KIM, 'GET', `/contacts/${SETS.sam.contact}`)).status).toBe(200)
   })
-  it('a deal goes to whoever has the contact, else to whoever adds it', async () => {
+  it('a deal goes to whoever adds it, also when somebody else has the contact', async () => {
     const deal = async (contactId: string | undefined, name = 'Deal') => (await ok(ask(ADA, 'POST', '/opportunities', { name, contactId, stageId: SHARED.stage }))).assignedId
-    expect([await deal(SETS.kim.contact), await deal(SETS.nobody.contact), await deal(undefined)]).toEqual([KIM, ADA, ADA])
+    expect([await deal(SETS.kim.contact), await deal(SETS.nobody.contact), await deal(undefined)]).toEqual([ADA, ADA, ADA])
   })
   it('by an automation it is for whoever has the contact, and nobody else', () => {
     const { createTask } = tasksOf, made = (contactId: string) => runAs({ actor: 'workflow', by: ADA, depth: 1 }, () => createTask({ title: 'x', contactId })).assignedId

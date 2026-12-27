@@ -78,14 +78,17 @@ function setupSteps(): TodayView['setup'] {
   const me = acting()
   if (me && me.role !== 'owner') return teammateSteps(me)
   if (getPref('setup_dismissed')) return []
-  const has = connected()
+  const has = connected(), online = process.env.CRM_HOST
   const steps = [
     { key: 'about', label: 'Tell AI what your business does', done: !!getAccount().aboutBusiness.trim(), link: '/settings/business#about' },
     { key: 'contacts', label: 'Add your first contacts', done: !!db.select({ id: contacts.id }).from(contacts).where(eq(contacts.sample, false)).limit(1).get(), link: '/contacts' },
     // One of a topic is enough. Code is for the few who sell software, so nobody is asked about it here.
-    ...TOPICS.filter(t => t.key !== 'knowledge').map(t => ({ key: t.key, label: t.name, done: t.cards.some(c => has[c.key]), link: t.cards.length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
+    ...TOPICS.filter(t => t.key !== 'knowledge' && !(t.key === 'data' && online === 'cloudflare')).map(t => (t.key === 'website'
+      ? { key: t.key, label: 'Booking links and website chat', done: has.cloud, link: cardLink('cloud') }
+      : { key: t.key, label: t.name, done: t.cards.some(c => has[c.key]), link: t.cards.length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
+    { key: 'online', label: 'Run it online', done: !!online, link: '/settings/connections#online' },
   ]
-  return steps.every(s => s.done) ? [] : steps
+  return steps.every(s => s.done || s.key === 'online') ? [] : steps
 }
 
 /**

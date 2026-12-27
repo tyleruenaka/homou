@@ -1,6 +1,8 @@
 import { eq, like } from 'drizzle-orm'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matchesCondition } from '../shared/conditions.ts'
+import { byFolder, companyFields } from '../shared/fields.ts'
+import { fieldInput } from '../shared/inputs.ts'
 import type { Contact, Operator, WorkflowGraph } from '../shared/types.ts'
 import { approve, listApprovals, requestApproval } from '../server/ai/approvals.ts'
 import { app } from '../server/app.ts'
@@ -306,6 +308,20 @@ describe('custom fields', () => {
     orderFields(reversed)
     expect(listFields('contact').map(f => f.id)).toEqual(reversed)
   })
+  it('keeps a field in its folder, whatever else changes', () => {
+    const inFolder = () => listFields('company').filter(f => f.folder).map(f => `${f.folder}: ${f.name}`), read = (body: object) => fieldInput.partial().parse(body)
+    const [vat, terms] = ['VAT', 'Terms'].map(name => createField({ object: 'company', name, folder: 'Billing' })), size = createField({ object: 'company', name: 'Floors' })
+    expect(companyFields({ customFields: listFields(), tags: [], pipelines: [] }).filter(f => f.folder).map(f => [f.path, f.folder])).toEqual([['company.vat', 'Billing'], ['company.terms', 'Billing']])
+    updateField(vat.id, read({ name: 'VAT number' }))
+    orderFields([terms.id, size.id, vat.id])
+    expect(inFolder()).toEqual(['Billing: Terms', 'Billing: VAT number'])
+    updateField(terms.id, read({ folder: ' ' }))
+    expect(inFolder()).toEqual(['Billing: VAT number'])
+    orderFields([size.id, vat.id, terms.id], { [size.id]: 'Building', [terms.id]: 'Billing' })
+    expect(inFolder()).toEqual(['Building: Floors', 'Billing: VAT number', 'Billing: Terms'])
+    expect(byFolder(listFields('company')).map(([name]) => name).filter(Boolean)).toEqual(['Building', 'Billing'])
+    for (const f of [vat, terms, size]) deleteField(f.id)
+  })
 })
 
 describe('smart lists', () => {
@@ -386,7 +402,7 @@ describe('extra phones and emails', () => {
 })
 
 describe('spreadsheets', () => {
-  const field = (name: string, type: any, options: string[] = []) => ({ id: name, object: 'contact' as const, name, key: name.toLowerCase().replaceAll(' ', '_'), type, options, position: 0, createdAt: 0 })
+  const field = (name: string, type: any, options: string[] = []) => ({ id: name, object: 'contact' as const, name, key: name.toLowerCase().replaceAll(' ', '_'), type, options, position: 0, folder: null, createdAt: 0 })
   const fields = [field('Budget', 'money'), field('Renewal', 'date'), field('Plan', 'select', ['Gold', 'Silver']), field('Paid', 'checkbox')]
   const targets = importTargets(fields)
   it('matches columns by heading, then by what is in them', () => {

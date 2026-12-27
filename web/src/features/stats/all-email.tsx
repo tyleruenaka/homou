@@ -18,7 +18,7 @@ export function AllEmailStats() {
   const [params, setParams] = useSearchParams(), kind: Kind = params.get('kind') === 'all' ? 'all' : 'campaigns', span = useSpan(false), currency = useAccount().data?.currency ?? 'USD'
   const { data, error, isPlaceholderData, refetch } = useEmailStats(kind, span.range, span.today, span.ready), { data: all } = useWorkflows()
   // Nobody ever got into one with emails, so ten zeros would say nothing.
-  if (data && !data.totals.sent && !data.previous?.sent && all && !all.some(w => w.people.total && emailSteps(w.draft).length)) return <EmptyState icon={ChartNoAxesColumn} title="No emails yet" description="Once an automation has sent some, you see here how many people opened, answered and booked." className="py-20"><Button asChild variant="outline"><Link to="/workflows/new">New automation</Link></Button></EmptyState>
+  if (data && !data.totals.sent && !data.previous?.sent && all && !all.some(w => w.people.total && emailSteps(w.draft).length)) return <EmptyState icon={ChartNoAxesColumn} title="No emails yet" description="Once an automation has sent some, you see here how many people opened, replied and booked." className="py-20"><Button asChild variant="outline"><Link to="/workflows/new">New automation</Link></Button></EmptyState>
   return (
     <div className="space-y-4">
       <DateBar span={span} all={false}>

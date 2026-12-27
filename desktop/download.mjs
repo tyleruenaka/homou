@@ -39,7 +39,7 @@ export default {
     target: ['dmg', 'zip'], category: 'public.app-category.business', darkModeSupport: true,
     identity: signed ? undefined : '-', hardenedRuntime: signed, entitlements: 'desktop/entitlements.plist', entitlementsInherit: 'desktop/entitlements.plist',
     extendInfo: {
-      NSMicrophoneUsageDescription: 'So the people you call can hear you.',
+      NSMicrophoneUsageDescription: 'So the people you call can hear you, and what you dictate is written down.',
       NSDownloadsFolderUsageDescription: 'To save files there, and to bring in lists of people when you turn that on.',
       // Claude Code runs under the name of the app, and looks at skills of yours that lie there.
       NSDocumentsFolderUsageDescription: 'To take along the data of a CRM you kept there. With your Claude sign-in, Claude Code may look there too. You can say no.',

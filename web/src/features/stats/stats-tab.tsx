@@ -27,7 +27,7 @@ export function StatsTab({ workflow: w }: { workflow: WorkflowSummary }) {
     <div className="p-4 md:p-6">
       <div className="space-y-4">
         {nothing ? (
-          <EmptyState icon={ChartNoAxesColumn} title="Nothing to count yet" description="As soon as people go through it, you see here how many answered, what each step did and what it brought in."><Button asChild variant="outline"><Link to={`/workflows/${w.id}`}>Go to the steps</Link></Button></EmptyState>
+          <EmptyState icon={ChartNoAxesColumn} title="Nothing to count yet" description="As soon as people go through it, you see here how many replied, what each step did and what it brought in."><Button asChild variant="outline"><Link to={`/workflows/${w.id}`}>Go to the steps</Link></Button></EmptyState>
         ) : (
           <>
             <DateBar span={span} all note={data?.practice ? 'Practice numbers. Nothing was really sent.' : played} />

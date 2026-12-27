@@ -11,9 +11,11 @@ import { getSetting } from '../lib/settings.ts'
 import { openings, zonesOf } from '../lib/their-time.ts'
 import { readyState } from '../providers/twilio-api.ts'
 import { US_AND_CANADA } from '../providers/twilio-function.ts'
+import { adder } from './assign.ts'
 import { dayEnd, hasTime } from './call-results.ts'
 import { pickContacts } from './contact-bulk.ts'
 import { silentNumbers } from './contacts.ts'
+import { alone } from './members.ts'
 import { createTask } from './tasks.ts'
 
 /** The open call tasks are the list of people to call. Nothing else is kept: whoever was dealt with has no open task any more. */
@@ -73,7 +75,7 @@ function standing(people: ContactView[], now = Date.now(), once = false): Who[] 
 /** Everybody with an open call task, soonest first. Somebody with two is there once, for each person who is to call them. `tab`: the window that asks. */
 export function listCalls(taskIds?: string[], now = Date.now(), tab?: string): CallRow[] {
   const all = db.select().from(tasks).where(and(eq(tasks.type, 'call'), isNull(tasks.completedAt), taskIds ? inArray(tasks.id, taskIds) : undefined)).orderBy(asc(isNull(tasks.dueAt)), asc(tasks.dueAt), asc(tasks.createdAt)).all()
-  const seen = new Set<string>(), once = new Set<string>(), open = all.filter(t => { const key = `${t.contactId} ${t.assignedId}`; if (!t.contactId) return true; if (once.has(key)) return false; once.add(key); return seen.add(t.contactId) })
+  const seen = new Set<string>(), once = new Set<string>(), solo = alone(), open = all.filter(t => { const key = `${t.contactId} ${solo || t.assignedId}`; if (!t.contactId) return true; if (once.has(key)) return false; once.add(key); return seen.add(t.contactId) })
   const who = new Map(standing(pickContacts([...seen]), now).map(w => [w.contact.id, w])), midnight = startOfDay(now).getTime()
   // Closed in the middle of a call and opened again the next morning, it still wants to know. So it looks back to the day each of them was due.
   const since = (t: (typeof open)[number]) => Math.max(t.createdAt, Math.min(midnight, t.dueAt ? startOfDay(t.dueAt).getTime() : midnight))
@@ -115,7 +117,7 @@ function openTasks(ids: string[]) {
 export const addCalls = (ids: string[]): Promise<{ taskIds: string[]; added: number }> => takingLong(async () => {
   const { ready } = checkCalls(ids), open = openTasks(ready), names = new Map(pickContacts(ready).map(c => [c.id, c.name])), fresh = ready.filter(id => !open.has(id)), dueAt = dayEnd(Date.now())
   if (!ready.length) throw new AppError('None of them can be called')
-  db.transaction(() => { for (const contactId of fresh) open.set(contactId, createTask({ title: `Call ${names.get(contactId)}`, type: 'call', contactId, dueAt, assignedId: currentActor().by }).id) })
+  db.transaction(() => { for (const contactId of fresh) open.set(contactId, createTask({ title: `Call ${names.get(contactId)}`, type: 'call', contactId, dueAt, assignedId: adder() }).id) })
   return { taskIds: ready.map(id => open.get(id)!), added: fresh.length }
 })
 export const wrongNumberText = (phone: string, name: string, so = '') => `${formatPhone(phone)} is marked as a wrong number for ${name}${so}. Change the number, or what you said about that call`

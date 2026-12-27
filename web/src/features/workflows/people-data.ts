@@ -19,7 +19,7 @@ export async function labelAnswer({ workflowId, personId }: { workflowId: string
 
 // ---- The list ----
 
-const PAGE = 100
+const PAGE = 50
 export type PeopleFilter = Pick<PeopleQuery, 'show' | 'at' | 'search'>
 export const getPeople = (id: string, { ids, ...q }: PeopleQuery) => api.get<PeopleList>(`/workflows/${id}/people${qs({ ...q, ids: ids?.join(',') })}`)
 /** The order they were added in, which is the order of the file they came from. */
@@ -33,7 +33,6 @@ export function useOwnFields(id: string): FieldDef[] {
   return useMemo(() => [...new Set(data?.rows.flatMap(p => Object.keys(p.vars)))].sort().map(k => ({ path: `${VAR}${k}`, label: k.replaceAll('_', ' ').replace(/^./, x => x.toUpperCase()), kind: 'text' as const })), [data])
 }
 const together = (pages: UseQueryResult<PersonView[]>[]) => pages.map(p => p.data)
-/** Loads people a hundred at a time as they scroll into view. A row that is not here yet has a made-up id. */
 export function usePeopleRows(id: string, filter: PeopleFilter, sort: ListSort) {
   const query = { ...filter, sort: sort.by, dir: sort.dir, limit: PAGE }
   const [range, setRange] = useState({ first: 0, last: 0 })
@@ -82,12 +81,8 @@ export type Unsure = NonNullable<PeopleImport['ask']>
 type Asking = { /** How many are through. */ onDone?: (n: number) => void; /** What to do with addresses nobody could check. Null: leave it. */ onAsk: (who: Unsure) => Promise<'add' | 'leave_out' | null> }
 /** What the file itself says about its addresses. */
 export const unsureIn = (rows: PersonRow[]): Unsure => (['catch_all', 'unknown'] as const).map(status => ({ status, count: rows.filter(r => r.emailStatus === status).length })).filter(x => x.count)
-/**
- * Thousands go in parts, so there is something to look at meanwhile. A few at a time is counted per request, so those go in one.
- * What to do with addresses nobody could check is asked once. Null: you left it there and nobody was added.
- */
 export async function addPeople(id: string, { rows, contactIds, ...rest }: PeopleInput, { onDone, onAsk }: Asking): Promise<PeopleImport | null> {
-  const all: unknown[] = rows ?? contactIds ?? [], some = rest.start?.size ? Math.max(1, all.length) : rows ? 1000 : 10_000, out: PeopleImport = { added: 0, skipped: [], contactIds: [], spread: false }, why = new Map<string, number>()
+  const all: unknown[] = rows ?? contactIds ?? [], some = rest.start?.size || (rest.to && rest.to.kind !== 'nobody') ? Math.max(1, all.length) : rows ? 1000 : 10_000, out: PeopleImport = { added: 0, skipped: [], contactIds: [], spread: false }, why = new Map<string, number>()
   let { unsure } = rest
   const ask = async (who: Unsure) => { const answer = await onAsk(who); if (answer) unsure = answer; return !!answer }
   const known = unsureIn(rows ?? [])

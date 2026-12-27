@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { AppError } from '../../server/lib/errors.ts'
-import { isUsedUp, USED_UP } from './limits.ts'
+import { backAt, CAPPED, isCapped, isUsedUp, USED_UP } from './limits.ts'
 import { place, type Cursor } from './place.ts'
 
 /**
@@ -92,7 +92,8 @@ export function calls({ parts, count }: Parsed, value: (p: string | number) => u
 
 /** The messages end in the name SQLite has for it, and that is where the rest of the CRM looks for it. */
 const named = (err: unknown) => {
-  if (isUsedUp(err)) return new AppError(USED_UP, { status: 503, code: 'used_up' })
+  if (isUsedUp(err)) { place.usedUpAt = Date.now(); return new AppError(USED_UP, { status: 503, code: 'used_up', data: { until: backAt() } }) }
+  if (isCapped(err)) return new AppError(CAPPED, { status: 503, code: 'host_away' })
   const text = String((err as Error)?.message ?? err), code = /\bSQLITE_[A-Z_]+/.exec(text)?.[0]
   return code ? Object.assign(err as Error, { code: code !== 'SQLITE_CONSTRAINT' ? code : /^UNIQUE/i.test(text) ? 'SQLITE_CONSTRAINT_UNIQUE' : /^FOREIGN KEY/i.test(text) ? 'SQLITE_CONSTRAINT_FOREIGNKEY' : code }) : err
 }

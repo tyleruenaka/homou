@@ -62,7 +62,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       ),
       step('wait_2', { mode: 'duration', duration: days(2) }),
       { ...step('if_else_1', {}, { name: 'Did they open an email?' }), branches: [
-        { id: 'b_yes', name: 'Yes', filters: { match: 'any', conditions: [{ field: 'emails.send_email_1.opened', op: 'is_true' }, { field: 'emails.send_email_2.opened', op: 'is_true' }] }, steps: [step('create_task_1', { title: 'Call {{contact.name}} at {{contact.company_name | their company}}', description: 'They opened your emails and did not answer.', type: 'call', due: days(1) })] },
+        { id: 'b_yes', name: 'Yes', filters: { match: 'any', conditions: [{ field: 'emails.send_email_1.opened', op: 'is_true' }, { field: 'emails.send_email_2.opened', op: 'is_true' }] }, steps: [step('create_task_1', { title: 'Call {{contact.name}} at {{contact.company_name | their company}}', description: 'They opened your emails and did not reply.', type: 'call', due: days(1) })] },
         { id: 'none', name: 'No', steps: [] },
       ] },
     ]),
@@ -105,7 +105,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     graph: {
       triggers: [on('automation_event', { what: 'replied' })],
       steps: [
-        step('ai_write_1', { prompt: 'They answered one of my emails. Write my answer in at most 80 words, without a greeting line longer than their first name and without a signature.\nIf they are interested or ask something, answer it and offer a short call. If they say not now, thank them and say when I will write again. If they are the wrong person, ask who is the right one. If they say no, thank them in one friendly sentence.\nIf you do not know something, say I will check and get back to them.', maxWords: 100 }, { name: 'Draft an answer' }),
+        step('ai_write_1', { prompt: 'They replied to one of my emails. Write my answer in at most 80 words, without a greeting line longer than their first name and without a signature.\nIf they are interested or ask something, answer it and offer a short call. If they say not now, thank them and say when I will write again. If they are the wrong person, ask who is the right one. If they say no, thank them in one friendly sentence.\nIf you do not know something, say I will check and get back to them.', maxWords: 100 }, { name: 'Draft an answer' }),
         step('send_email_1', { thread: 'reply', html: '<p>{{steps.ai_write_1.text}}</p>', approve: true }, { name: 'Send it after my yes' }),
       ],
     },
@@ -140,7 +140,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     )),
   },
   {
-    more: true, key: 'no_answer', name: 'Quote without an answer', icon: 'mail-open',
+    more: true, key: 'no_answer', name: 'Quote without a reply', icon: 'mail-open',
     description: 'Three nudges, each with a new reason', settings: KNOWN,
     ...list(emails(
       [0, 'Next step on [the quote]', 'Did you get a chance to look at [the quote] I sent? Happy to go through it or change anything that does not fit.'],

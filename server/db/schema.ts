@@ -105,6 +105,7 @@ export const customFields = sqliteTable('custom_fields', {
   type: text({ enum: ['text', 'longtext', 'number', 'money', 'date', 'select', 'multiselect', 'checkbox', 'url', 'email', 'phone', 'member'] }).notNull().default('text'),
   options: json<string[]>().notNull().default([]),
   position: integer().notNull().default(0),
+  folder: text(),
   createdAt: createdAt(),
 }, t => [uniqueIndex('custom_fields_key').on(t.object, t.key)])
 
@@ -453,6 +454,7 @@ export const workflows = sqliteTable('workflows', {
   id: id(),
   name: text().notNull(),
   description: text(),
+  folder: text(),
   /** `paused` holds everybody where they are. */
   status: text({ enum: ['draft', 'published', 'paused'] }).notNull().default('draft'),
   draft: json<WorkflowGraph>().notNull(),

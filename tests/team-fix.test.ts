@@ -178,12 +178,43 @@ describe('somebody who may only look', () => {
     const me = (await say(KIM, 'GET', '/me')).json
     expect(me.rights).toMatchObject({ write: false, calls: false, delete: false, reports: true, ai: true })
   })
+  it('takes the old picture away for good when they change or remove theirs, and touches no other file', async () => {
+    const up = async (who: string, folder: string) => (await (await ask(who, 'POST', `/files?name=me.png&folder=${encodeURIComponent(folder)}`, new TextEncoder().encode('x'), { 'content-type': 'image/png' })).json()).id as string
+    const wear = async (photoId: string | null) => expect((await say(KIM, 'PATCH', '/me', { photoId })).status).toBe(200), there = (id: string) => ask(SAM, 'GET', `/files/${id}/content`).then(r => r.status)
+    const [first, second, sams] = [await up(KIM, 'Profile pictures'), await up(KIM, 'Profile pictures'), await up(SAM, 'Profile pictures')], other = await up(KIM, 'Ask AI')
+    sqlite.prepare("update files set folder = 'Brochures' where id = ?").run(other)
+    await wear(first); await wear(first); await say(KIM, 'PATCH', '/me', { title: 'Accountant' }); expect(await there(first)).toBe(200)
+    await wear(second); expect([await there(first), await there(second)]).toEqual([404, 200])
+    await wear(null); expect(await there(second)).toBe(404)
+    await wear(sams); await wear(other); await wear(null); expect([await there(sams), await there(other)]).toEqual([200, 200])
+    expect((await say(KIM, 'DELETE', `/files/${other}`)).status).toBe(403)
+  })
   it('gets nothing that is shared out between everybody', () => {
     expect(Array.from({ length: 6 }, () => giveTo({ kind: 'shared', people: 'everyone', skipAway: false }, 'all'))).not.toContain(KIM)
   })
   it('has everything back as it was when an admin lets them write again', async () => {
     changeKim({ rights: { export: true, give: false, write: false } })
     expect((await say(ADA, 'PATCH', `/team/${KIM}`, { rights: { write: true } })).json.rights).toMatchObject({ write: true, calls: true, export: true, give: false })
+  })
+})
+
+describe('what the whole team has as one saved choice', () => {
+  const keep = async (who: string, key: string, value: unknown) => (await say(who, 'PUT', `/prefs/${key}`, { value })).status, seen = async () => (await say(FIRST_ID, 'GET', '/prefs')).json
+  it('is changed only by whoever has the right it belongs to, however the address is written', async () => {
+    changeKim({ rights: { ...ALL, automations: false } })
+    expect([await keep(KIM, 'automation_folders', ['A']), await keep(KIM, 'automation%5Ffolders', ['A']), await keep(KIM, '%61utomation_folders', ['A']), await keep(KIM, 'file_folders', ['Brochures']), await keep(KIM, 'setup_dismissed', true)]).toEqual([403, 403, 403, 200, 403])
+    changeKim({ rights: { ...ALL, write: false } })
+    expect([await keep(KIM, 'automation_folders', []), await keep(KIM, 'file_folders', []), await keep(KIM, 'files_view', 'list'), await keep(KIM, 'own_setup_dismissed', true), await keep(KIM, 'constructor', 1)]).toEqual([403, 403, 200, 200, 200])
+    changeKim({ rights: ALL })
+    expect([await keep(KIM, 'automation_folders', ['Sales']), await keep(ADA, 'setup_dismissed', true), await keep(FIRST_ID, 'setup_dismissed', true)]).toEqual([200, 403, 200])
+    expect(await seen()).toMatchObject({ automation_folders: ['Sales'], file_folders: ['Brochures'], setup_dismissed: true })
+  })
+  it('takes only names as folders, and shows none for something else that is there already', async () => {
+    for (const key of ['automation_folders', 'file_folders']) {
+      for (const no of [5, null, 'Sales', { a: 1 }, [5], ['Sales', null], [''], ['x'.repeat(501)]]) expect(await keep(FIRST_ID, key, no), JSON.stringify(no).slice(0, 40)).toBe(400)
+      setSetting(`pref_${key}`, 5); expect((await seen())[key]).toEqual([])
+      setSetting(`pref_${key}`, ['Sales', null, 5, 'Care']); expect((await seen())[key]).toEqual(['Sales', 'Care'])
+    }
   })
 })
 

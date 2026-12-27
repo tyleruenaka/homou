@@ -30,7 +30,7 @@ function everywhere() {
   sqlite.prepare("update opportunities set custom = json_object('closer', ?) where id = ?").run(KIM, SETS.nobody.deal)
   sqlite.prepare("update companies set custom = json_object('closer', ?) where id = ?").run(KIM, SETS.nobody.company)
   put('contact_followers', { contact_id: SETS.nobody.contact, member_id: KIM, why: 'hand' }); put('contact_followers', { contact_id: SETS.sam.contact, member_id: KIM, why: 'mention' }); put('contact_followers', { contact_id: SETS.kim.contact, member_id: KIM, why: 'task' })
-  put('numbers', { number: KIMS, member_id: KIM }); put('numbers', { number: LINE, ring: [[KIM, FIRST_ID], [KIM], 'everyone'] })
+  put('numbers', { number: KIMS, member_id: KIM }); put('numbers', { number: LINE, ring: [[KIM, FIRST_ID], [KIM, `+14155550199@${KIM}`], 'everyone'] })
   sqlite.prepare('update calendars set team = ?, conflict_ids = ?, google_calendar_id = ? where id = ?').run(JSON.stringify({ mode: 'one', people: [{ id: KIM, share: 1, place: 'https://example.com/kims-room' }], shareBy: 'free', assignedFirst: true, assignContact: true, keepPerson: true, guestPicks: false }), JSON.stringify([`${SETS.kim.box}/primary`]), `${SETS.kim.box}/primary`, SHARED.calendar)
   sqlite.prepare('update appointments set location = ? where id = ?').run('https://example.com/kims-room', SETS.kim.meeting)
   sqlite.prepare('update appointments set with_ids = ? where id = ?').run(JSON.stringify([KIM, ADA]), SETS.nobody.meeting)
@@ -144,7 +144,7 @@ describe('leaving', () => {
     expect(get('select location, with_ids from appointments where id = ?', s.meeting)).toEqual({ location: 'Google Meet', with_ids: '[]' })
     expect(json('select with_ids from appointments where id = ?', SETS.nobody.meeting)).toEqual([SAM, ADA])
     expect(all('select contact_id, why from contact_followers where member_id = ? order by why', SAM)).toEqual([{ contact_id: SETS.nobody.contact, why: 'hand' }])
-    expect([get('select * from numbers where number = ?', KIMS), json('select ring from numbers where number = ?', LINE)]).toMatchObject([{ member_id: SAM }, [[SAM, FIRST_ID], [SAM], 'everyone']])
+    expect([get('select * from numbers where number = ?', KIMS), json('select ring from numbers where number = ?', LINE)]).toMatchObject([{ member_id: SAM }, [[SAM, FIRST_ID], [SAM, `+14155550199@${SAM}`], 'everyone']])
     expect(get('select team, conflict_ids, google_calendar_id from calendars where id = ?', SHARED.calendar)).toMatchObject({ team: expect.stringContaining(`"mode":"one","people":[{"id":"${SAM}","share":1}]`), conflict_ids: null, google_calendar_id: null })
     const [draft, live, settings] = [json("select draft from workflows where id = 'kims'"), json("select graph from workflow_versions where id = 'live'"), json("select settings from workflows where id = 'kims'")]
     expect(live).toEqual(draft)
@@ -234,7 +234,12 @@ describe('choices', () => {
     expect(steps[0].config.to.people).toEqual([{ id: ADA, share: 100 }])
     expect([steps[2].config.who, steps[3].config.sendAs]).toEqual([{ kind: 'admins' }, { kind: 'usual' }])
     expect(pluck('select team from calendars where id = ?', SHARED.calendar)).toBeNull()
-    expect(json('select ring from numbers where number = ?', LINE)).toEqual([[FIRST_ID], 'everyone'])
+    expect(json('select ring from numbers where number = ?', LINE)).toEqual([[FIRST_ID], [`+14155550199@${FIRST_ID}`], 'everyone'])
+  })
+  it('has the first person ring in their place, when only another phone would be left', async () => {
+    put('numbers', { number: KIMS, member_id: KIM, ring: [[KIM], ['+14155550144']] })
+    await leave(how({ kind: 'nobody' })); await finishLeaving()
+    expect(get('select member_id, ring from numbers where number = ?', KIMS)).toEqual({ member_id: null, ring: JSON.stringify([[FIRST_ID], ['+14155550144']]) })
   })
   it('stops planned messages without losing them', async () => {
     await leave(how(SAMS, { messages: 'stop' }))

@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { TABLES as BOOKING_TABLES } from '../cloud/booking.ts'
 import { TABLES, type Env } from '../cloud/store.ts'
 import page from '../cloud/worker.ts'
+import { findTool } from '../server/ai/all-tools.ts'
+import { useAs } from '../server/ai/use-as.ts'
 import { app } from '../server/app.ts'
 import { activities, appointments, assignLog, contacts, db, googleCalendars, googleEvents, mailboxes, members, messages, notifications, settings, sqlite, turns } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
@@ -224,15 +226,30 @@ describe('a type of appointment', () => {
 
 describe('who gets it', () => {
   const book = (cal: Calendar, h: number, more: object = {}, who = FIRST_ID) => as(who, () => bookAppointment({ calendarId: cal.id, contactId: person().id, startAt: at(h), ...more }))
-  it('by hand is the contact\'s own person, or whoever books, for a type that is with nobody in particular', () => {
+  it('by hand is whoever books, also for somebody else\'s contact, for a type that is with nobody in particular', () => {
     const cal = make(), kims = person({ assignedId: KIM }).id
-    expect(book(cal, 9, { contactId: kims })).toMatchObject({ assignedId: KIM, memberId: FIRST_ID })
+    expect(book(cal, 9, { contactId: kims })).toMatchObject({ assignedId: FIRST_ID, memberId: FIRST_ID })
     expect(book(cal, 10, {}, LEE)).toMatchObject({ assignedId: LEE, memberId: LEE })
     // Blocked time is one's own.
     expect(book(cal, 11, { contactId: null }, JO)).toMatchObject({ assignedId: JO, withIds: [] })
     // By an automation it is as the type says.
     expect(runAs({ actor: 'workflow', by: null, depth: 0 }, () => bookAppointment({ calendarId: cal.id, contactId: kims, startAt: at(11) }))).toMatchObject({ assignedId: FIRST_ID, source: 'workflow' })
     expect(book(cal, 9, { assignedId: JO, withIds: [JO, KIM, 'nobody'] })).toMatchObject({ assignedId: JO, withIds: [KIM] })
+  })
+  it('is whoever asked AI for it the same way, at a time they have, and as the type says when an agent books by itself', async () => {
+    const cal = make(), kims = person({ assignedId: KIM }).id, tool = (by: string | null, name: string, args: object) => runAs({ actor: 'agent', by, depth: 1 }, () => useAs(findTool(name)!, { calendarId: cal.id, ...args }))
+    await tool(LEE, 'book_appointment', { contactId: person().id, startAt: '2027-01-05T09:00' }); await tool(LEE, 'book_appointment', { contactId: kims, startAt: '2027-01-05T11:00' }); await tool(null, 'book_appointment', { contactId: kims, startAt: '2027-01-05T09:00' })
+    expect(db.select({ a: appointments.assignedId }).from(appointments).orderBy(appointments.createdAt).all().map(x => x.a)).toEqual([LEE, LEE, FIRST_ID])
+    const free = async (by: string | null) => (await tool(by, 'free_times', { from: '2027-01-05T00:00', to: '2027-01-06T00:00' }) as string).split('\n').length
+    book(cal, 10, {}, LEE); expect([await free(LEE), await free(JO), await free(null)]).toEqual([1, 3, 2])
+  })
+  it('moves with AI to a time its own people have, whoever asks', async () => {
+    const cal = make(), kims = book(cal, 9, {}, KIM), tool = (name: string, args: object) => runAs({ actor: 'agent', by: LEE, depth: 1 }, () => useAs(findTool(name)!, args))
+    book(cal, 10, {}, KIM); book(cal, 11, {}, FIRST_ID); book(cal, 11, {}, LEE)
+    expect(await tool('free_times', { calendarId: cal.id, from: '2027-01-05T00:00', to: '2027-01-06T00:00', appointmentId: kims.id })).toMatch(/9:00.*\n.*11:00/)
+    await expect((async () => tool('update_appointment', { appointmentId: kims.id, startAt: '2027-01-05T10:00' }))()).rejects.toThrow('That time is not open')
+    await tool('update_appointment', { appointmentId: kims.id, startAt: '2027-01-05T11:00' })
+    expect(getAppointment(kims.id)).toMatchObject({ assignedId: KIM, startAt: at(11) })
   })
   it('is whoever is free, the important ones first and then who waited longest', () => {
     const cal = make({ team: several([KIM, LEE, JO]) }), got = [9, 9, 9].map(h => book(cal, h).assignedId)

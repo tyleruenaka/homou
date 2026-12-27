@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { CARDS } from '@shared/connections'
-import type { HostBefore, HostCard, HostKey, HostNote, HostView } from '@shared/host'
+import { whenFree, type HostBefore, type HostCard, type HostKey, type HostNote, type HostUsage, type HostView } from '@shared/host'
 import { BrandTile } from '@/components/app/brand-logo'
 import { useConfirm } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { macApp, tellApp } from '@/features/leads/app'
@@ -74,44 +75,45 @@ export function HostPanel({ host }: { host: HostKey }) {
   )
 }
 
-/** The one button. Everything is decided already, and what only the owner knows is asked in the same window, one thing at a time. */
 function HostIt({ card, primary }: { card: HostCard; primary?: boolean }) {
-  const [open, setOpen] = useState(false), [step, setStep] = useState<'know' | 'password' | 'code'>('know'), store = useNeed('vercel_store')
-  const { data: before, refetch } = useQuery({ queryKey: [...BEFORE, card.key], queryFn: () => api.get<HostBefore>(`/host/before?host=${card.key}`), staleTime: 0, enabled: open })
-  const begin = useMutation({ mutationFn: () => api.post<HostView>('/host/begin', { host: card.key }), onSuccess: view => { setOpen(false); show(view) } }), sign = before?.signIn, stops = before?.notes.some(n => n.stop)
+  const [open, setOpen] = useState(false), store = useNeed('vercel_store')
   if (card.key === 'vercel' && store.missing) return <Button asChild variant="outline" size="sm"><Link to="/settings/connections#supabase">Connect Supabase</Link></Button>
+  return <><Button size="sm" variant={primary ? 'default' : 'outline'} onClick={() => setOpen(true)}>Host it on {card.name}</Button><HostWindow card={card} open={open} setOpen={setOpen} /></>
+}
+export function HostWindow({ card, open, setOpen, onBegun }: { card: HostCard; open: boolean; setOpen: (open: boolean) => void; onBegun?: () => void }) {
+  const [step, setStep] = useState<'know' | 'password' | 'code'>('know')
+  const { data: before, refetch } = useQuery({ queryKey: [...BEFORE, card.key], queryFn: () => api.get<HostBefore>(`/host/before?host=${card.key}`), staleTime: 0, enabled: open })
+  const begin = useMutation({ mutationFn: () => api.post<HostView>('/host/begin', { host: card.key }), onSuccess: view => { setOpen(false); show(view); onBegun?.() } }), sign = before?.signIn, stops = before?.notes.some(n => n.stop)
+  useLayoutEffect(() => { if (open) setStep('know') }, [open])
   const on = async () => {
     const { signIn } = (await refetch()).data ?? { signIn: null }
     if (!signIn) return
     if (!signIn.password) setStep('password'); else if (!signIn.code) setStep('code'); else { setStep('know'); begin.mutate() }
   }
   return (
-    <>
-      <Button size="sm" variant={primary ? 'default' : 'outline'} onClick={() => { setStep('know'); setOpen(true) }}>Host it on {card.name}</Button>
-      <Dialog open={open} onOpenChange={o => { if (!begin.isPending) setOpen(o) }}>
-        <DialogContent className="max-h-[calc(100svh-3rem-var(--room-top))] overflow-y-auto sm:max-w-lg">
-          {step === 'know' ? <>
-            <DialogHeader><DialogTitle>Host your CRM on {card.name}?</DialogTitle><DialogDescription className="text-pretty">You can go on working while it is prepared. Then it closes here for a few minutes, everything is copied and counted, and it opens online under an address of its own. If something goes wrong on the way, it goes on or stays here.</DialogDescription></DialogHeader>
-            <ul className="list-disc space-y-1.5 pl-4 text-[13px] text-pretty marker:text-muted-foreground/50">
-              {(card.facts.length ? card.facts : [card.price]).map(f => <li key={f}>{f}</li>)}
-              <li>Afterwards this computer may be off, and the app opens your CRM online. Keep it all the same: only from here you can update your online CRM, change its domain, bring it back, or get in again when you lost your password.</li>
-              <li>Mailboxes that are connected go on. Before you connect another one, Google has to know the new address. You get it to copy.</li>
-              <li>New lists in your Downloads folder do not come in by themselves any more. Lead platforms still open inside the app.</li>
-              {!card.facts.some(f => /can read/.test(f)) && <li>Whoever can open your {card.name} account can read everything in your CRM.</li>}
-            </ul>
-            <Notes notes={before?.notes ?? []} />
-            {sign && !sign.email && <p className="flex items-start gap-2 text-[13px] text-pretty"><CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" /><span>Online you sign in with your email, and it is not in here yet. <Link to="/settings/profile#ownerEmail" className="font-medium underline-offset-4 hover:underline">Add it</Link></span></p>}
-            <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!sign?.email || stops || begin.isPending} onClick={() => void on()}>{begin.isPending && <Spinner />}{sign?.email && !(sign.password && sign.code) ? 'Continue' : 'Host it'}</Button></DialogFooter>
-          </> : step === 'password' ? <>
-            <DialogHeader><DialogTitle>Choose a password</DialogTitle><DialogDescription>Online everybody signs in, you too, with {sign?.email} and this password. At this computer nobody asks for it before that.</DialogDescription></DialogHeader>
-            <PasswordForm action="Continue" onDone={() => void on()} />
-          </> : <>
-            <DialogHeader><DialogTitle>Six digits from your phone</DialogTitle><DialogDescription>So a password alone lets nobody in. This is the last step.</DialogDescription></DialogHeader>
-            <CodeSetup onDone={() => void on()} />
-          </>}
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={o => { if (!begin.isPending) setOpen(o) }}>
+      <DialogContent className="max-h-[calc(100svh-3rem-var(--room-top))] overflow-y-auto sm:max-w-lg">
+        {step === 'know' ? <>
+          <DialogHeader><DialogTitle>Host your CRM on {card.name}?</DialogTitle><DialogDescription className="text-pretty">You can go on working while it is prepared. Then it closes here for a few minutes, everything is copied and counted, and it opens online under an address of its own. If something goes wrong on the way, it goes on or stays here.</DialogDescription></DialogHeader>
+          <ul className="list-disc space-y-1.5 pl-4 text-[13px] text-pretty marker:text-muted-foreground/50">
+            {(card.facts.length ? card.facts : [card.price]).map(f => <li key={f}>{f}</li>)}
+            <li>Afterwards this computer may be off, and the app opens your CRM online. Keep it all the same: only from here you can update your online CRM, change its domain, bring it back, or get in again when you lost your password.</li>
+            <li>Mailboxes that are connected go on. Before you connect another one, Google has to know the new address. You get it to copy.</li>
+            <li>New lists in your Downloads folder do not come in by themselves any more. Lead platforms still open inside the app.</li>
+            {!card.facts.some(f => /can read/.test(f)) && <li>Whoever can open your {card.name} account can read everything in your CRM.</li>}
+          </ul>
+          <Notes notes={before?.notes ?? []} />
+          {sign && !sign.email && <p className="flex items-start gap-2 text-[13px] text-pretty"><CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" /><span>Online you sign in with your email, and it is not in here yet. <Link to="/settings/profile#ownerEmail" className="font-medium underline-offset-4 hover:underline">Add it</Link></span></p>}
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!sign?.email || stops || begin.isPending} onClick={() => void on()}>{begin.isPending && <Spinner />}{sign?.email && !(sign.password && sign.code) ? 'Continue' : 'Host it'}</Button></DialogFooter>
+        </> : step === 'password' ? <>
+          <DialogHeader><DialogTitle>Choose a password</DialogTitle><DialogDescription>Online everybody signs in, you too, with {sign?.email} and this password. At this computer nobody asks for it before that.</DialogDescription></DialogHeader>
+          <PasswordForm action="Continue" onDone={() => void on()} />
+        </> : <>
+          <DialogHeader><DialogTitle>Six digits from your phone</DialogTitle><DialogDescription>So a password alone lets nobody in. This is the last step.</DialogDescription></DialogHeader>
+          <CodeSetup onDone={() => void on()} />
+        </>}
+      </DialogContent>
+    </Dialog>
   )
 }
 function Notes({ notes }: { notes: HostNote[] }) {
@@ -124,9 +126,20 @@ function RunsHere({ view }: { view: HostView }) {
   return (
     <div className="space-y-4">
       <div className="space-y-1.5"><p className="text-pretty">Your CRM runs here, at {view.host?.name}. This is its address, for you and your team:</p><Address url={view.address!} name="your CRM" /></div>
+      {view.usage && <FreeDay usage={view.usage} />}
       <TeamAddress />
       {macApp ? <Button variant="outline" size="sm" onClick={() => void tellApp({ do: 'home' })}>Use your own domain, or bring it back</Button>
         : <p className="text-[13px] text-pretty text-muted-foreground">To use a domain of your own, to update it, to bring it back, or when you lost your password, open Homou on the computer you put it online from. No other one can do that, so keep it.</p>}
+    </div>
+  )
+}
+function FreeDay({ usage: { share, until } }: { usage: HostUsage }) {
+  const percent = Math.floor(share * 100)
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap justify-between gap-x-4"><p>Cloudflare's free limit for today: <span className="tabular-nums">{percent}%</span> used</p><p className="text-[13px] text-muted-foreground">Starts again {whenFree(until)}</p></div>
+      <Progress value={percent} aria-label="Used of the free limit for today" className={cn('h-1.5 bg-muted', share >= 0.8 && '*:bg-warning')} />
+      <p className="text-[13px] text-pretty text-muted-foreground">This counts what your CRM uses. Other things in the same Cloudflare account share the limit.</p>
     </div>
   )
 }

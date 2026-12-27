@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { ListSort, Task, TaskView } from '@shared/types'
 import { hasWords } from '@shared/words'
 import { EmptyState, Page } from '@/components/app/page'
-import { PersonFilter, usePeople } from '@/components/app/person'
+import { PersonFilter, useAssignees } from '@/components/app/person'
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -32,7 +32,7 @@ import { useSearchParams } from '@/hooks/use-search-params'
 import { usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-const COLUMNS = ['contact', 'dueAt', 'type', 'priority', 'notes'], WITH_TEAM = ['contact', 'assigned', 'dueAt', 'type', 'priority', 'notes'], BY_DUE: ListSort = { by: 'dueAt', dir: 'asc' }
+const COLUMNS = ['contact', 'assigned', 'dueAt', 'type', 'priority', 'notes'], BY_DUE: ListSort = { by: 'dueAt', dir: 'asc' }
 const BLANK = { id: NEW, title: '' } as TaskView
 /** In the table a heading is "#today", the line that adds a task under it "+today". */
 const DONE = '#done'
@@ -40,9 +40,9 @@ const DONE = '#done'
 export default function TasksPage() {
   const [params, setParams] = useSearchParams()
   const mobile = useIsMobile(), sheet = useSheet().open
-  const { team, nameOf, callIt } = usePeople(), usual = team.length ? WITH_TEAM : COLUMNS, whose = useWhoseHere('tasks', 'me'), [every, setEvery] = useState(false), who = every ? undefined : whose.who, may = useMay()
+  const { team, nameOf, callIt } = useAssignees(), whose = useWhoseHere('tasks', 'me'), [every, setEvery] = useState(false), who = every ? undefined : whose.who, may = useMay()
   const [folded, setFolded] = usePref<string[]>('tasks_folded', [])
-  const [columnIds, setColumnIds, columnsPending] = usePref('task_columns', usual)
+  const [columnIds, setColumnIds, columnsPending] = usePref('task_columns', COLUMNS)
   const [savedSort, setSort, sortPending] = usePref<ListSort>('task_sort', BY_DUE), sort = mobile ? BY_DUE : savedSort
   const [search, setSearch] = useState(params.get('q') ?? '')
   const openId = params.get('open'), type = params.get('type') ?? '', priority = params.get('priority') ?? '', showDone = params.get('done') === '1', working = params.get('work') === '1', calling = params.get('calling') === '1'
@@ -60,7 +60,7 @@ export default function TasksPage() {
   const fits = (t: TaskView) => (!type || t.type === type) && (!priority || t.priority === priority) && (!needle || hasWords(`${t.title} ${t.description ?? ''} ${t.contactName ?? ''} ${t.companyName ?? ''} ${t.opportunityName ?? ''}`, needle))
   const clear = () => { setSearch(''); set({ type: null, priority: null, q: null }) }
   const shown = open?.filter(fits)
-  const finished = showDone ? done?.filter(fits) ?? [] : [], drawn = useMore(finished.length, `${type}|${priority}|${needle}`)
+  const finished = showDone ? done?.filter(fits) ?? [] : [], drawn = useMore(finished.length, `${type}|${priority}|${needle}`, finished.findIndex(t => t.id === openId))
   // A search result can point at a finished task.
   useEffect(() => { if (linkedDone && done?.some(t => t.id === openId) && !showDone) set({ done: '1' }) }, [linkedDone, done])
 
@@ -71,7 +71,7 @@ export default function TasksPage() {
   const draft = useDraft({
     open: adding, start: { dueAt: adding && adding !== 'top' ? startDue(adding, now) : null, type: (type || undefined) as Task['type'] | undefined, priority: (priority || undefined) as Task['priority'] | undefined, ...(whose.person && { assignedId: whose.person }) },
     onClose: () => setAdding(null),
-    onAdded: t => { setFresh(t.id); if (team.length && t.assignedId && t.assignedId !== team[0].id) toast(`Task for ${callIt(t.assignedId)} added`, who && who !== t.assignedId ? { action: { label: 'Show it', onClick: () => set({ open: t.id }) } } : {}); else if (!fits(t)) toast('Task added', { description: 'Your filters hide it.', action: { label: 'Show all', onClick: clear } }) },
+    onAdded: t => { setFresh(t.id); if (t.assignedId && t.assignedId !== team[0].id) toast(`Task for ${callIt(t.assignedId)} added`, who && who !== t.assignedId ? { action: { label: 'Show it', onClick: () => set({ open: t.id }) } } : {}); else if (who === 'none' && t.assignedId) toast('Task added', { description: 'It is yours, so it is not under "Unassigned".', action: { label: "Show everyone's", onClick: () => whose.setValue('all') } }); else if (!fits(t)) toast('Task added', { description: 'Your filters hide it.', action: { label: 'Show all', onClick: clear } }) },
   })
   const add = (where: 'top' | GroupKey) => {
     if (adding === where) return focusTitle()
@@ -109,7 +109,7 @@ export default function TasksPage() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const listed = [...groups.flatMap(g => (g.closed ? [] : g.tasks)), ...finished], picked = listed.filter(t => selected.has(t.id))
-  const all = useMemo(() => taskColumns({ sheet }, team.length > 0), [sheet, team.length > 0])
+  const all = useMemo(() => taskColumns({ sheet }), [sheet])
   const columns = useMemo(() => [all[0], ...columnIds.map(id => all.find(c => c.id === id)).filter(c => c !== undefined)], [all, columnIds])
   const inRow = (id: string, what: string) => document.querySelector<HTMLElement>(id === NEW ? `[data-draft] ${what}` : `[data-task="${id}"] ${what}`)
 
@@ -128,14 +128,14 @@ export default function TasksPage() {
         <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className={cn('font-normal', !priority && 'text-muted-foreground')}><Flag className={PRIORITIES.find(p => p.value === priority)?.className} />{priority ? PRIORITIES.find(p => p.value === priority)?.label : 'Priority'}</Button></DropdownMenuTrigger>
         <DropdownMenuContent align="start"><DropdownMenuRadioGroup value={priority} onValueChange={v => set({ priority: v || null })}><DropdownMenuRadioItem value="">Any priority</DropdownMenuRadioItem>{PRIORITIES.map(p => <DropdownMenuRadioItem key={p.value} value={p.value}>{p.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuContent>
       </DropdownMenu>
-      {!mobile && <div className="ml-auto"><ColumnMenu all={all.slice(1)} shown={columnIds} onChange={setColumnIds} defaults={usual} /></div>}
+      {!mobile && <div className="ml-auto"><ColumnMenu all={all.slice(1)} shown={columnIds} onChange={setColumnIds} defaults={COLUMNS} /></div>}
     </>
   )
   const empty = filtered
     ? <EmptyState icon={Search} title="No open tasks match"><div className="flex gap-2"><Button variant="outline" onClick={clear}>Clear filters</Button><Button variant="ghost" onClick={() => set({ done: '1' })}>Look in finished ones</Button></div></EmptyState>
     : who && who !== 'me' ? <NothingHere icon={CircleCheckBig} what="open tasks" whose={whose} />
     : <EmptyState icon={CircleCheckBig} title="Nothing to do" description="Write a task down as you would say it, like &quot;call Maya tomorrow 3pm&quot;. The date and the person fill themselves in."><div className="flex gap-2"><Button variant="outline" data-adds-task onClick={() => add('top')}>Add a task<Kbd>N</Kbd></Button><Button variant="ghost" onClick={() => set({ done: '1' })}>Finished tasks</Button></div></EmptyState>
-  const onAssign = team.length && may('give') ? (id: string) => openAssign(`row:${id}`) : undefined
+  const onAssign = may('give') && columnIds.includes('assigned') ? (id: string) => openAssign(`row:${id}`) : undefined
   const card = (t: TaskView) => <TaskRow key={t.id} task={t} sheet={sheet} open={openId === t.id} onOpenChange={o => set({ open: o ? t.id : null })} />
   return (
     <Page title="Tasks" count={open?.length || undefined} whose={<PersonFilter value={every ? 'all' : whose.value} onChange={v => { setEvery(false); set({ open: null }); whose.setValue(v) }} />} toolbar={toolbar} flush actions={

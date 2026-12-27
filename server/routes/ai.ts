@@ -9,7 +9,8 @@ import { approvalView, approve, deny, editApproval, listApprovals, pendingCount 
 import { afterAnswer, deleteThread, getThread, listThreads, restoreThread, startChat, updateThread } from '../ai/chat.ts'
 import { aiStatus, connect, disconnect, saveAiSettings } from '../ai/client.ts'
 import { modelChoice } from '../ai/companies.ts'
-import { draftReply, getBrief, morningText, rewrite, runAction, suggestUpdates, writeBrief } from '../ai/helpers.ts'
+import { draftReply, getBrief, morningText, rewrite, runAction, suggestUpdates, writeAbout, writeBrief } from '../ai/helpers.ts'
+import { listen, MOST } from '../ai/listen.ts'
 import { stopLive, stopRun } from '../ai/loop.ts'
 import { lookAt } from '../ai/screen.ts'
 import { toolInfo } from '../ai/all-tools.ts'
@@ -22,6 +23,7 @@ import { contactsById, getContact } from '../services/contacts.ts'
 
 export const aiRoutes = new Hono()
 const id = z.string().min(1).max(64)
+const TOO_LONG = `That is too long. Dictate up to ${MOST.seconds / 60} minutes at a time.`
 const ask = z.string().trim().min(1).max(10_000)
 
 function runViews(rows: AiRun[]): AiRunView[] {
@@ -112,8 +114,10 @@ aiRoutes.post('/chat', async c => {
 
 // ---- Helpers ----
 
+aiRoutes.post('/listen', async c => c.json(await listen(await body(c, z.object({ audio: z.base64().min(1).max(Math.ceil(MOST.bytes / 3) * 4, TOO_LONG), mime: z.string().max(100), seconds: z.number().min(0).max(MOST.seconds + 5, TOO_LONG) })))))
 aiRoutes.post('/reply', async c => c.json(await draftReply(await body(c, z.object({ contactId: id, channel: z.enum(['sms', 'email']), instruction: z.string().max(5000).optional() })))))
 aiRoutes.post('/rewrite', async c => { const { text, how } = await body(c, z.object({ text: z.string().min(1).max(20_000), how: z.string().trim().min(1).max(1000) })); return c.json(await rewrite(text, how)) })
+aiRoutes.post('/about', async c => { const { website, text } = await body(c, z.object({ website: z.string().trim().min(1).max(500), text: z.string().max(20_000).optional() })); return c.json(await writeAbout(website, text)) })
 aiRoutes.post('/action', async c => c.json({ result: await runAction(await body(c, z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()), contactId: id.nullish() }))) }))
 aiRoutes.get('/brief/:contactId', c => c.json(getBrief(c.req.param('contactId'))))
 aiRoutes.post('/brief/:contactId', async c => c.json(await writeBrief(c.req.param('contactId'))))

@@ -114,7 +114,7 @@ it('holds back an email that waited for Google when it should not go out any mor
   // The rest says why, and never leaves by itself any more.
   vi.setSystemTime(at(2027, 8, 3, 12)); await look(); await tick()
   expect(all.map(p => to(p).length)).toEqual([2, 1, 1, 1, 2])
-  expect(db.select().from(messages).where(eq(messages.status, 'failed')).all().filter(m => all.some(p => p.id === m.contactId)).map(m => m.error).sort()).toEqual([expect.stringContaining('The automation'), expect.stringContaining('They answered'), expect.stringContaining('never-email list')].sort((a, b) => String(a).localeCompare(String(b))))
+  expect(db.select().from(messages).where(eq(messages.status, 'failed')).all().filter(m => all.some(p => p.id === m.contactId)).map(m => m.error).sort()).toEqual([expect.stringContaining('The automation'), expect.stringContaining('never-email list'), expect.stringContaining('They replied')].sort((a, b) => String(a).localeCompare(String(b))))
 })
 it('reads what came in overnight before anyone hears from it, also when the first look after waking up finds no internet', async () => {
   vi.setSystemTime(at(2027, 8, 9, 9)); const id = listMailboxes()[0].id, look = () => inAccount(id, checkGoogle)

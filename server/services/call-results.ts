@@ -8,6 +8,7 @@ import { changed, currentActor, emit, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getSetting, setSetting } from '../lib/settings.ts'
 import { undoWindow } from '../lib/undo.ts'
+import { adder } from './assign.ts'
 import { findContact, setDnd } from './contacts.ts'
 import { noteAnswer, takeBackAnswer } from './email-log.ts'
 import { saveCall } from './messages.ts'
@@ -97,7 +98,7 @@ function act(call: Call, r: CallResult, taskId: string | undefined, at: number |
     return { id: t.id, from: { dueAt: t.dueAt, completedAt: t.completedAt }, to }
   })
   // Called without a task, and there is a day to call again. That has to be written down somewhere.
-  const made = r.then === 'ask' && at && !moved.length ? createTask({ title: `Call ${contact?.name ?? ''} back`.replace('  ', ' '), type: 'call', contactId: call.contactId, dueAt: at, assignedId: call.memberId ?? currentActor().by }).id : undefined
+  const made = r.then === 'ask' && at && !moved.length ? createTask({ title: `Call ${contact?.name ?? ''} back`.replace('  ', ' '), type: 'call', contactId: call.contactId, dueAt: at, assignedId: call.memberId ?? adder() }).id : undefined
   const dnd = no && !!contact && !contact.dnd.call && !contact.dnd.all
   if (dnd) setDnd(call.contactId, { call: true }, 'Asked not to be called')
   const { by } = currentActor()

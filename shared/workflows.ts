@@ -2,7 +2,7 @@ import { NO_VALUE_OPERATORS } from './conditions.ts'
 import type { FieldDef, FieldKind } from './fields.ts'
 import type { Wording } from './campaigns.ts'
 import type { NeedKey, UseKey } from './needs.ts'
-import type { Give, SendAs, Who } from './team.ts'
+import { FIRST_ID, type Give, type SendAs, type Who } from './team.ts'
 import type { ConditionGroup, SettingsPatch, Workflow, WorkflowGraph, WorkflowSettings, WorkflowStep, WorkflowTrigger } from './types.ts'
 
 /**
@@ -89,9 +89,9 @@ export const TRIGGERS: TriggerDef[] = [
   { type: 'call_ended', label: 'Call ended', description: 'After a call, a missed call or a voicemail', group: 'Conversations', icon: 'phone', config: [c('direction', 'Direction', 'select', { options: o([ANY, 'In or out'], ['in', 'Incoming'], ['out', 'Outgoing']), default: ANY }), c('status', 'Result', 'select', { options: o([ANY, 'Any result'], ['completed', 'Answered'], ['missed', 'Missed or voicemail'], ['voicemail', 'Voicemail left'], ['no_answer', 'They did not answer'], ['picked', 'How you say it went']), default: ANY }), c('results', 'Any of these results', 'call_results', { required: true, when: { key: 'status', is: ['picked'] }, help: 'It starts a few seconds after you pick one, and once for each call' })], scopes: ['contact', 'company'] },
   { type: 'message_failed', label: 'Message failed', description: 'When a text or email could not be delivered', group: 'Conversations', icon: 'message-square-warning', config: [c('channel', 'Channel', 'select', { options: CHANNELS, default: ANY })], scopes: ['contact', 'company', 'message'] },
 
-  { type: 'automation_event', label: 'Something in an automation', description: 'When someone in an automation gets the first email, opens, clicks, answers, is interested and more', group: 'Automations', icon: 'zap', config: [
+  { type: 'automation_event', label: 'Something in an automation', description: 'When someone in an automation gets the first email, opens, clicks, replies, is interested and more', group: 'Automations', icon: 'zap', config: [
     c('workflowId', 'Automation', 'workflow', { help: 'Leave empty for any other automation' }),
-    c('what', 'What happens', 'select', { required: true, default: 'replied', options: o(['started', 'They get the first email'], ['opened', 'They open an email'], ['clicked', 'They click a link'], ['replied', 'They answer'], ['interested', 'They are interested'], ['not_interested', 'They are not interested'], ['bounced', 'An email bounces'], ['unsubscribed', 'They unsubscribe'], ['finished', 'They got every email and did not answer']) }),
+    c('what', 'What happens', 'select', { required: true, default: 'replied', options: o(['started', 'They get the first email'], ['opened', 'They open an email'], ['clicked', 'They click a link'], ['replied', 'They reply'], ['interested', 'They are interested'], ['not_interested', 'They are not interested'], ['bounced', 'An email bounces'], ['unsubscribed', 'They unsubscribe'], ['finished', 'They got every email and did not reply']) }),
     c('contains', 'Link contains', 'text', { placeholder: 'pricing', help: 'Part of the address. Leave empty for any link', when: { key: 'what', is: ['clicked'] } }),
     c('lists', 'Emails to a list count too', 'toggle', { default: false, help: 'Off, opens and clicks in emails to a list of people only count when you choose that automation above. So nobody who does not know you gets a text because they opened an email', when: { key: 'what', is: ['opened', 'clicked'] } }),
   ], scopes: ['contact', 'company', 'message'] },
@@ -120,7 +120,7 @@ const CONTEXT = [
 export const STEPS: StepDef[] = [
   { type: 'send_sms', label: 'Send text', description: 'Text the contact', group: 'Messages', icon: 'message-square', needs: ['contact'], outbound: true, config: [c('body', 'Message', 'longtext', { merge: true, required: true }), c('fileIds', 'Pictures', 'files', { pictures: true }), c('about', 'What it is', 'select', { default: 'info', options: o(['info', 'Reminder or answer'], ['offer', 'Offer']), help: 'An offer only goes to people who agreed to marketing, anything else to people who agreed to information' }), c('fromNumbers', 'Send from', 'phone_numbers'), c('approve', 'Ask me before sending', 'toggle', { default: false })], outputs: [{ key: 'body', label: 'Text that was sent' }] },
   { type: 'send_email', label: 'Send email', description: 'Email the contact, new or in the same thread', group: 'Messages', icon: 'mail', needs: ['contact'], outbound: true, config: [
-    c('thread', 'Thread', 'select', { default: 'new', options: o(['reply', 'Reply in the same thread'], ['new', 'Start a new email']), help: 'A reply answers the last email they got from this automation and has no subject of its own' }),
+    c('thread', 'Thread', 'select', { default: 'new', options: o(['reply', 'Reply in the same thread'], ['new', 'Start a new email']), help: 'A reply follows the last email they got from this automation and has no subject of its own' }),
     c('subject', 'Subject', 'text', { merge: true, required: true, when: { key: 'thread', is: ['new', undefined] } }), c('html', 'Email', 'html', { merge: true, required: true }), c('others', 'Other wordings', 'wordings', { merge: true, help: 'Each person gets one of them, and the numbers say which does best' }),
     c('cc', 'Cc', 'text', { merge: true }), c('fileIds', 'Attachments', 'files'), c('approve', 'Ask me before sending', 'toggle', { default: false }),
   ], outputs: [{ key: 'subject', label: 'Subject that was sent' }] },
@@ -179,9 +179,8 @@ export const STEPS: StepDef[] = [
 
 // ---- With a team ----
 
-/** Offered only with a team, so they are on lists of their own. Automations that have one always know it. */
-export const TEAM_TRIGGERS: TriggerDef[] = [
-  { type: 'assigned_changed', label: 'Assigned person changed', description: 'When a contact is given to a teammate, or to nobody', group: 'Contacts', icon: 'user-check', config: [c('to', 'Given to', 'select', { default: ANY, options: o([ANY, 'Anybody, or nobody'], ['somebody', 'A teammate'], ['nobody', 'Nobody']) }), c('people', 'Any of these teammates', 'people', { when: { key: 'to', is: ['somebody'] }, help: 'Leave empty for any teammate' })], scopes: ['contact', 'company'] },
+const TEAM_TRIGGERS: TriggerDef[] = [
+  { type: 'assigned_changed', label: 'Assigned person changed', description: 'When a contact is given to somebody, or to nobody', group: 'Contacts', icon: 'user-check', config: [c('to', 'Given to', 'select', { default: ANY, options: o([ANY, 'Anybody, or nobody'], ['somebody', 'Somebody'], ['nobody', 'Nobody']) }), c('people', 'Any of these teammates', 'people', { when: { key: 'to', is: ['somebody'] }, help: 'Leave empty for any teammate' })], scopes: ['contact', 'company'] },
   { type: 'teammate_answered', label: 'Teammate answered', description: 'When a teammate texts or emails a contact by hand', group: 'Conversations', icon: 'message-square-share', config: [c('people', 'Any of these teammates', 'people', { help: 'Leave empty for any teammate' }), c('channel', 'Channel', 'select', { options: CHANNELS, default: ANY }), c('contains', 'Message contains', 'text', { placeholder: 'price, demo, call me', help: 'Any of these words or phrases, separated by commas. Leave empty for any message' })], scopes: ['contact', 'company', 'message'] },
 ]
 export const TEAM_STEPS: StepDef[] = [
@@ -199,9 +198,12 @@ export const TEAM_FIELDS: Record<string, ConfigField[]> = {
   appointment_booked: [WHOSE, { ...BY, label: 'Booked by' }], appointment_status: [WHOSE, BY], appointment_moved: [WHOSE, { ...BY, label: 'Moved by' }],
 }
 const TEAM_LABELS: Record<string, string> = { approve: 'Ask before sending' }
+const WHOSE_IT_IS = ['assigned_changed', 'assign', 'create_task', 'create_opportunity']
+export const teamTriggers = (team: boolean) => (team ? TEAM_TRIGGERS : TEAM_TRIGGERS.filter(t => WHOSE_IT_IS.includes(t.type)))
+export const teamSteps = (team: boolean) => (team ? TEAM_STEPS : TEAM_STEPS.filter(s => WHOSE_IT_IS.includes(s.type)))
 /** The settings of a trigger or a step, as they are shown. Whom something is for comes first. */
 export function fieldsOf(def: Pick<StepDef, 'type' | 'config'>, team: boolean): ConfigField[] {
-  if (!team) return def.config
+  if (!team) return WHOSE_IT_IS.includes(def.type) ? [...def.config.filter(f => f.input !== 'people'), ...(TEAM_FIELDS[def.type] ?? [])] : def.config
   const more = TEAM_FIELDS[def.type] ?? [], own = def.config.map(f => (TEAM_LABELS[f.key] ? { ...f, label: TEAM_LABELS[f.key] } : def.type === 'goal' && f.key === 'event' ? { ...f, options: [...f.options!, { value: 'answered', label: 'A teammate answers' }] } : f))
   return [...more.filter(f => f.input === 'who'), ...own, ...more.filter(f => f.input !== 'who')]
 }
@@ -243,10 +245,10 @@ export const resultsOf = (b: { filters?: ConditionGroup }): string[] => (b.filte
 /** The step "Add task" for a call. It has an entry of its own where steps are picked, because that is what people look for. */
 export const callTask = (graph: WorkflowGraph): WorkflowStep => { const step = newStep(graph, 'create_task'); return { ...step, config: { ...step.config, type: 'call', title: 'Call {{contact.name}}', due: { amount: 0, unit: 'days' } } } }
 export const branchId = () => `b_${crypto.randomUUID().slice(0, 8)}`
-/** `team`: with what is preset once there is one. */
-export function newStep(graph: WorkflowGraph, type: string, team = false): WorkflowStep {
+export function newStep(graph: WorkflowGraph, type: string, team?: boolean): WorkflowStep {
   const def = stepDef(type)!
-  const step: WorkflowStep = { id: newStepId(graph, type), type, config: defaults(fieldsOf(def, team)) }
+  const step: WorkflowStep = { id: newStepId(graph, type), type, config: defaults(fieldsOf(def, !!team)) }
+  if (team === false && type === 'assign') step.config.to = { kind: 'member', id: FIRST_ID } satisfies Give
   if (def.branching === 'fixed') step.branches = def.fixedBranches!.map(b => ({ ...b, steps: [] }))
   if (def.branching === 'filters') step.branches = [{ id: branchId(), name: 'Path 1', filters: { match: 'all', conditions: [] }, steps: [] }, { id: 'none', name: 'Everyone else', steps: [] }]
   if (def.branching === 'results') step.branches = [{ id: branchId(), name: 'Reached', filters: byResult(['answered', 'meeting_booked', 'not_interested']), steps: [] }, { id: 'none', name: 'Not reached', steps: [] }]
@@ -351,13 +353,13 @@ export function onlyEmailsAhead(graph: WorkflowGraph, stepId: string) {
 /** What became of the emails before a step, for conditions: emails.<step id>.opened and so on, in this run. */
 export function emailFields(graph: WorkflowGraph, stepId: string): FieldDef[] {
   const { ids } = emailsBefore(graph, stepId)
-  return emailSteps(graph).filter(e => ids.includes(e.step.id)).flatMap(({ step, name }) => ([['opened', 'They opened'], ['clicked', 'They clicked a link in'], ['answered', 'They answered'], ['sent', 'They got']] as const).map(([key, what]): FieldDef => ({ path: `emails.${step.id}.${key}`, label: `${what} ${name}`, kind: 'checkbox', filterOnly: true })))
+  return emailSteps(graph).filter(e => ids.includes(e.step.id)).flatMap(({ step, name }) => ([['opened', 'They opened'], ['clicked', 'They clicked a link in'], ['answered', 'They replied to'], ['sent', 'They got']] as const).map(([key, what]): FieldDef => ({ path: `emails.${step.id}.${key}`, label: `${what} ${name}`, kind: 'checkbox', filterOnly: true })))
 }
 
 /** Said another way once it is about teammates. */
 export const teamTitle = (s: WorkflowStep) => (s.type === 'notify_me' && s.config.to ? 'Notify' : s.type === 'wait_reply' && s.config.from === 'teammate' ? 'Wait for a teammate' : null)
 const TASKS: Record<string, string> = { call: 'Call task', sms: 'Text task', email: 'Email task' }
-const DID: Record<string, string> = { opened: 'open', clicked: 'click a link in', answered: 'answer', sent: 'get' }
+const DID: Record<string, string> = { opened: 'open', clicked: 'click a link in', answered: 'reply to', sent: 'get' }
 /** "Did they open Email 1?", when that is all an If / else asks. */
 export function questionOf(step: WorkflowStep, emails: { step: WorkflowStep; name: string }[]): string | null {
   const asked = step.type === 'if_else' && step.branches?.length === 2 && step.branches[0].filters?.conditions.length === 1 ? step.branches[0].filters.conditions[0] : null

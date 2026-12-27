@@ -81,5 +81,5 @@ None of these questions names you. But the signature does, and everybody can rea
 - On your own computer, without a certificate: `npm run app:build` puts it into `release`, unsigned. Then `node scripts/try-app.mjs` sees whether it opens.
 - A Mac can also build the other two: `GITHUB_REPOSITORY=you/homou npm run app:build -- --win --x64`, or `--linux --x64`. Without your repository in it, an app never finds a new version.
 - `CRM_APP_DIR` makes an app keep everything in another folder, and `CRM_PORT` changes its port. Use both when you try one out, so it stays away from your real data.
-- A signed Mac app runs in a strict mode. The only two things it is allowed beyond that are in `desktop/entitlements.plist`: running the code of web pages quickly, and the microphone for calls.
+- A signed Mac app runs in a strict mode. The only two things it is allowed beyond that are in `desktop/entitlements.plist`: running the code of web pages quickly, and the microphone for calls and dictation.
 - Claude Code is not inside, because it is Anthropic's to hand out. For the Claude sign-in the app uses the one on the computer.

@@ -31,6 +31,7 @@ export function personFor(w: Pick<Workflow, 'memberId'>, ids: ContextIds, who: W
 }
 /** Whose yes a message waits for. */
 export const yesOf = (askedId: string | null | undefined) => (askedId && !alone() ? `${nameOf(askedId)} to say yes` : 'your yes')
+export const called = (id: string | null) => (alone() ? 'you' : nameOf(id))
 /** For what somebody did by hand and everybody reads: "You" while you work alone. */
 export const doer = () => (alone() ? 'You' : nameOf(currentActor().by))
 /** "Kim Lee, Sam Rivera and Jo Brandt". */

@@ -201,7 +201,7 @@ function problem(): SupabaseStatus['problem'] {
     case 'stuck': return { fix: null, message: `The data in Supabase could not be brought up to this version of the CRM yet, so nothing is kept in step for now. Nothing is lost, ${REST()}. The CRM tries again every hour, or right away with "Sync now".` }
     case 'no_room': return { fix: null, message: `The disk of this computer is full, so nothing is kept in step with Supabase for now. Make some room, then choose "Sync now". Nothing is lost, ${REST()}.` }
     case 'unknown_host': return { fix: 'open', url: 'https://supabase.com/dashboard/projects', message: 'This project cannot be found. It may have been deleted. Your data is still on this computer.' }
-    case 'busy': case 'slow': case 'failed': return live.misses > 2 ? { fix: null, message: 'Supabase does not answer properly right now. The CRM keeps trying, and nothing is lost.' } : null
+    case 'busy': case 'slow': case 'failed': return live.misses > 2 ? { fix: null, quiet: true, message: 'Supabase does not answer properly right now. The CRM keeps trying, and nothing is lost.' } : null
     default: return isWaitedFor() ? { fix: 'update', command: UPDATE, message: `Update the CRM on this computer too. Another one has a newer version and waits for this one, because it does the sending. ${HOW}` } : waitsForOther()
   }
 }

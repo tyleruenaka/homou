@@ -314,7 +314,7 @@ describe('emails that come back', () => {
     expect([sendOf(one.id).bouncedAt, sendOf(two.id).bouncedAt]).toEqual([null, expect.any(Number)])
     expect(mailOf(c.id).map(m => m.status)).toEqual(['sent', 'failed'])
     expect(reported('email.bounced')).toMatchObject([{ data: { sendId: two.id, hard: true, detail: 'That email address does not exist.' } }])
-    expect(db.select().from(notifications).all().filter(x => /came back/.test(x.title))).toHaveLength(0)
+    expect(db.select().from(notifications).all().filter(x => /bounced/.test(x.title))).toHaveLength(0)
   })
   it('finds it hours later by the address, from any mail server, and by the copied headers', async () => {
     const [a, b, d] = [person(), person(), person()], [first, second, third] = [await campaign(a.id, B), await campaign(b.id, B), await campaign(d.id, B)], later = Date.now() + 9 * 3_600_000
@@ -324,7 +324,7 @@ describe('emails that come back', () => {
     // Not a report at all, only words. The policy talk is in the copy of our own email and is not the reason.
     bob.deliver(`From: MAILER-DAEMON@old.test\nTo: bob@work-two.test\nSubject: Undelivered Mail Returned to Sender\nX-Failed-Recipients: ${d.email}\nContent-Type: multipart/mixed; boundary="r"\n\n--r\nContent-Type: text/plain\n\nUnknown user\n--r\nContent-Type: message/rfc822\n\nMessage-ID: ${third.rfcMessageId}\nSubject: Our spam policy\n\nblocked\n--r--`, { at: later })
     await check()
-    expect([first, second, third].map(m => db.select().from(messages).where(eq(messages.id, m.id)).get()!.error)).toEqual(['This email came back. Their mailbox is full.', 'This email came back. Their mail server refused it.', 'This email came back. That email address does not exist.'])
+    expect([first, second, third].map(m => db.select().from(messages).where(eq(messages.id, m.id)).get()!.error)).toEqual(['This email bounced. Their mailbox is full.', 'This email bounced. Their mail server refused it.', 'This email bounced. That email address does not exist.'])
     expect(reported('email.bounced').map(e => [e.data.sendId, e.data.hard])).toEqual([[first.id, false], [second.id, false], [third.id, true]])
   })
   it('does not count a delay, or a colleague it was passed on to', async () => {
@@ -344,12 +344,15 @@ describe('emails that come back', () => {
     const id = bob.header(bob.sent().at(-1)!.id, 'Message-ID')
     bounce(bob, { headers: [`In-Reply-To: ${id}`], report: 'Action: failed\nStatus: 5.1.1' })
     await check()
-    expect(mailOf(c.id)).toMatchObject([{ status: 'failed', error: expect.stringMatching(/came back/) }])
+    expect(mailOf(c.id)).toMatchObject([{ status: 'failed', error: expect.stringMatching(/bounced/) }])
     expect(sendOf(m.id)).toMatchObject({ sentAt: expect.any(Number), bouncedAt: expect.any(Number) })
     expect(sendOf(m.id).sentAt).toBeGreaterThan(0)
     const before = bob.sent().length
     expect((await retryMessage(m.id)).status).toBe('sent')
     expect(bob.sent().length).toBe(before + 1)
+    db.update(messages).set({ status: 'failed', error: 'This email came back. Their mailbox is full.' }).where(eq(messages.id, m.id)).run()
+    expect((await retryMessage(m.id)).status).toBe('sent')
+    expect(bob.sent().length).toBe(before + 2)
   })
 })
 
@@ -433,11 +436,11 @@ describe('numbers and limits', () => {
     const base = { contactId: 'x', mailboxId: A, workflowId: 'c9', sentAt: Date.now() - DAY }, row = (i: number, extra = {}) => ({ ...base, messageId: `h${i}`, token: `h${i}`, contactId: `p${i}`, ...extra })
     db.insert(emailSends).values(Array.from({ length: 100 }, (_, i) => row(i, i < 3 ? { bouncedAt: 1 } : i < 10 ? { repliedAt: 1 } : {}))).run()
     const box = () => listMailboxes().find(m => m.id === A)!
-    expect(box()).toMatchObject({ health: 'watch', healthNote: expect.stringMatching(/^3% of its emails came back/), stats30d: { sent: 100, replied: 7, bounced: 3 } })
+    expect(box()).toMatchObject({ health: 'watch', healthNote: expect.stringMatching(/^3% of its emails bounced/), stats30d: { sent: 100, replied: 7, bounced: 3 } })
     db.update(emailSends).set({ bouncedAt: 1 }).where(eq(emailSends.mailboxId, A)).run()
     expect(box()).toMatchObject({ health: 'bad' })
     db.update(emailSends).set({ bouncedAt: null, repliedAt: null }).where(eq(emailSends.mailboxId, A)).run()
-    expect(box()).toMatchObject({ health: 'watch', healthNote: expect.stringMatching(/Hardly anyone answers/) })
+    expect(box()).toMatchObject({ health: 'watch', healthNote: expect.stringMatching(/Hardly anyone replies/) })
   })
 })
 
@@ -446,11 +449,11 @@ describe('a reply-to address', () => {
     db.update(mailboxes).set({ paused: false }).run()
     expect(await json('PATCH', `/mailboxes/${A}`, { replyTo: 'help@elsewhere.test' })).toMatchObject({ answersLost: true })
     const c1 = listOf('Reply to', A)
-    expect(checkWorkflow(c1.id).warnings.map(w => w.message)).toContain('Answers to ann@work-one.test go to help@elsewhere.test, which is not connected here. Nobody counts them, and people who answer still get the follow-ups')
+    expect(checkWorkflow(c1.id).warnings.map(w => w.message)).toContain('Replies to ann@work-one.test go to help@elsewhere.test, which is not connected here. Nobody counts them, and people who reply still get the follow-ups')
     // The other mailbox does not bring its own mail in and never sent a campaign. Its answers to this one still count.
     await json('PATCH', `/mailboxes/${B}`, { syncMail: false }); db.delete(emailSends).where(eq(emailSends.mailboxId, B)).run()
     expect(await json('PATCH', `/mailboxes/${A}`, { replyTo: 'bob+sales@work-two.test' })).toMatchObject({ answersLost: false })
-    expect(checkWorkflow(c1.id).warnings.some(w => /Answers to/.test(w.message))).toBe(false)
+    expect(checkWorkflow(c1.id).warnings.some(w => /Replies to/.test(w.message))).toBe(false)
     const c = person(), m = await campaign(c.id, A)
     expect(ann.header(ann.sent().at(-1)!.id, 'Reply-To')).toBe('bob+sales@work-two.test')
     await check()

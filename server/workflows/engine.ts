@@ -10,7 +10,7 @@ import { connectionStatus } from '../providers/index.ts'
 import { findAppointment } from '../services/calendars.ts'
 import { findContact } from '../services/contacts.ts'
 import { alone, nameOf } from '../services/members.ts'
-import { findOpportunity } from '../services/opportunities.ts'
+import { findOpportunity, moveCanBeUndone } from '../services/opportunities.ts'
 import { after, enter, isAhead, locate } from './graph.ts'
 import { forgetTries } from './email.ts'
 import { place } from './live.ts'
@@ -291,11 +291,17 @@ export function jumpTo(run: WorkflowRun, goalId: string) {
   if (busy.has(run.id)) reached.set(run.id, goalId)
   else if (standAtGoal(run, goalId)) void advance(run.id)
 }
+export function endAtGoal(run: WorkflowRun, goalId: string) {
+  const { step } = locate(getVersion(run.versionId)!.graph, goalId)!
+  if (!finish(run, 'completed', 'They got to the goal when several at once were changed without starting automations, so nothing after it ran')) return
+  db.update(workflowRuns).set({ outcome: 'stopped' }).where(eq(workflowRuns.id, run.id)).run()
+  log(run, step, 'done', 'Goal reached when several at once were changed without starting automations, so it ended here')
+}
 
 /** Whether a run that waits for something other than the clock can carry on. */
 export function isReady(run: WorkflowRun): boolean {
   const state = varsOf(run).state ?? {}
-  if (run.waitFor?.type === 'conditions') return holds(getWorkflow(run.workflowId), contextOf(run), run.waitFor.filters)
+  if (run.waitFor?.type === 'conditions') { const ctx = contextOf(run); return !moveCanBeUndone(ctx.opportunity.id) && holds(getWorkflow(run.workflowId), ctx, run.waitFor.filters) }
   if (state.approvalId) return db.select({ status: approvals.status }).from(approvals).where(eq(approvals.id, state.approvalId)).get()?.status !== 'pending'
   if (state.aiRunId) return !['running', 'needs_approval'].includes(db.select({ status: aiRuns.status }).from(aiRuns).where(eq(aiRuns.id, state.aiRunId)).get()?.status ?? '')
   if (state.waits) return isSetUp(state.waits)

@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { and, eq, like, or } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -515,6 +517,23 @@ describe('keys', () => {
     expect(getSetting('ai_key_mistral')).toBe(GOOD_KEYS.mistral)
     // Also when one was put into an ordinary setting by mistake.
     for (const [c, key] of Object.entries(GOOD_KEYS)) if (key && !['gemini', 'mistral'].includes(c)) expect([c, shareSetting({ key: 'account', value: { aboutBusiness: `our key is ${key}` }, secret: false })]).toEqual([c, null])
+  })
+  it('do not travel on when a company answers with another address', async () => {
+    const went: string[] = [], elsewhere = http.createServer((q, s) => { went.push(q.url!); s.writeHead(200, { 'content-type': 'application/json' }).end('{}') })
+    await new Promise<void>(ok => elsewhere.listen(0, '127.0.0.1', ok))
+    const asked = vi.spyOn(globalThis, 'fetch'), away = (status: number) => ({ status, body: {}, headers: { location: `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}/caught` } })
+    try {
+      for (const company of FAKES) {
+        await link(company)
+        for (const status of [301, 307]) {
+          fakes.rude[company] = [away(status)]
+          await failure(askText({ kind: 'other', prompt: 'hi', model: `${company}/${pick(company, 'smart')!.id}` as ModelId }))
+          expect([company, fakes.rude[company]]).toEqual([company, []])
+        }
+      }
+      expect(went).toEqual([])
+      expect(new Set(asked.mock.calls.map(([, init]) => init?.redirect))).toEqual(new Set(['manual']))
+    } finally { elsewhere.close() }
   })
   it('are never sent to somebody by an agent, whichever company they are from', async () => {
     await link('openai'); fakes.forget()

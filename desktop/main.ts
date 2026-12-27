@@ -37,6 +37,7 @@ let trouble: Trouble | null = null
 let online: string | null = null
 async function whereIsIt() { const at = await ask<{ phase: string; address: string | null }>('/host'); if (at) online = at.phase === 'here' ? null : URL.parse(at.address ?? '')?.origin ?? null }
 const isHome = (url: string) => [ORIGIN, `http://localhost:${setup.port}`, addressOf(setup.port)].includes(URL.parse(url)?.origin ?? ''), isCrm = (url: string) => isHome(url) || (!!online && URL.parse(url)?.origin === online)
+const isOwnPage = (url: string) => isCrm(url) && /^\/api\/(?!google\/)/.test(URL.parse(url)!.pathname)
 /** Compared as a file, because the same folder can be written in several ways in an address. */
 const isStart = (url: string) => { try { return fileURLToPath(url) === START } catch { return false } }
 const tell = (news: AppNews) => { if (win && isCrm(win.webContents.getURL())) win.webContents.send('crm', news) }
@@ -81,7 +82,11 @@ async function ready() {
     answer(may.includes(permission))
   })
   ses.setPermissionCheckHandler((_contents, permission, origin, details) => ours(origin) && (may.includes(permission) || (permission === 'media' && details.mediaType === 'audio')))
-  ses.on('will-download', (_event, item) => sites.catchDownload(item, null))
+  ses.on('will-download', (_event, item, contents) => {
+    const window = contents && BrowserWindow.fromWebContents(contents)
+    sites.catchDownload(item, null)
+    if (window && window !== win && !window.isVisible()) item.once('done', () => { if (!window.isDestroyed()) window.close() })
+  })
   sites.startSites({ window: () => win, ask: fromWindow, isCrm, tell, outside, menu: contextMenu })
   Menu.setApplicationMenu(menu())
   openWindow()
@@ -138,7 +143,6 @@ function openWindow() {
   win.on('close', event => { if (quitting) return; event.preventDefault(); const said = inside?.sayItStays(); if (mac) away(); else void Promise.resolve(said).then(away) })
   win.on('closed', () => { win = null })
 
-  // Only the CRM is ever shown here. A sign-in page, such as Google's, goes to the normal browser and the CRM hears about it from its server.
   const stay = (event: { preventDefault(): void; url: string }) => {
     const { url } = event
     if (isCrm(url) || isStart(url)) return
@@ -152,10 +156,25 @@ function openWindow() {
   page.on('dom-ready', lineUp)
   page.on('will-navigate', stay)
   page.on('will-redirect', event => { if (event.isMainFrame) stay(event) })
-  page.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' } })
+  opens(page)
   page.on('did-start-navigation', event => { if (event.isMainFrame && !event.isSameDocument) sites.hideSites() })
   page.on('render-process-gone', (_event, { reason }) => { if (reason !== 'clean-exit') void page.reload() })
   contextMenu(page)
+}
+function opens(contents: WebContents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (!isOwnPage(url)) { outside(url); return { action: 'deny' } }
+    return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 780, show: false, title: 'Homou', autoHideMenuBar: true, ...(!mac && { icon: path.join(import.meta.dirname, 'icon-full.png') }), webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true } } }
+  })
+  contents.on('did-create-window', window => {
+    const page = window.webContents, stay = (event: { preventDefault(): void; url: string }) => { if (!isOwnPage(event.url)) { event.preventDefault(); outside(event.url) } }
+    page.on('will-navigate', stay)
+    page.on('will-redirect', event => { if (event.isMainFrame) stay(event) })
+    page.once('did-navigate', () => window.show())
+    page.on('did-fail-load', (_event, code, _text, _url, main) => { if (main && code !== -3) { window.destroy(); tell({ on: 'failed', text: 'That did not open. Check your internet connection, then try again.' }) } })
+    opens(page)
+    contextMenu(page)
+  })
 }
 /** It was closed in full screen, which takes a moment. Whoever opens it again in that moment wants to see it. */
 let leaving = false
@@ -286,7 +305,7 @@ ipcMain.handle('crm', (event, command: unknown) => {
   if (!isHome(event.senderFrame!.url) && !ANYWHERE.includes((command as { do?: string })?.do ?? '')) throw new Error('That only works while the CRM runs on this computer')
   return obey(command as Record<string, unknown>)
 })
-const ANYWHERE = ['outside', 'about', 'check', 'update', 'with-computer', 'look', 'home', 'open', 'place', 'picture', 'back', 'forward', 'reload', 'stop', 'go', 'zoom', 'find', 'keep', 'reveal']
+const ANYWHERE = ['outside', 'about', 'check', 'update', 'with-computer', 'look', 'home', 'open', 'place', 'picture', 'back', 'forward', 'reload', 'stop', 'go', 'zoom', 'find', 'keep', 'reveal', 'dictate', 'show']
 const word = (v: unknown, max = 4000) => { if (typeof v !== 'string' || v.length > max) throw new Error('That is not text'); return v }
 const idOf = (v: unknown) => { if (!/^[\w-]{1,64}$/.test(word(v))) throw new Error('That is not a platform'); return v as string }
 const web = (v: unknown) => { const url = word(v); if (!['http:', 'https:'].includes(URL.parse(url)?.protocol ?? '') || isCrm(url)) throw new Error('That is not a web address'); return url }
@@ -308,6 +327,7 @@ function obey(c: Record<string, unknown>): unknown {
     case 'find': return sites.find(idOf(c.id), word(c.text, 500), step(c.step))
     case 'keep': if (!Array.isArray(c.ids)) throw new Error('That is not a list'); return sites.closeOthers(c.ids.map(idOf))
     case 'outside': return outside(web(c.url))
+    case 'show': show(); return win?.webContents.focus()
     case 'about': return inside?.about() ?? null
     case 'check': return void inside?.check()
     case 'update': return newVersion()
@@ -315,6 +335,7 @@ function obey(c: Record<string, unknown>): unknown {
     case 'look': { const theme = THEMES.find(t => t === c.theme); if (!theme) throw new Error('That is not a look'); return dress({ glass: c.glass === true, theme, opening: c.opening === true }) }
     case 'bring': return void ask<{ pending: boolean }>('/setup').then(setup => inside?.bring(!setup?.pending))
     case 'home': return void win?.loadURL(`${ORIGIN}/?stay`).catch(() => {})
+    case 'dictate': if (c.on === true) win?.webContents.focus(); return Menu.sendActionToFirstResponder(c.on === true ? 'startDictation:' : 'stopDictation:')
     case 'reveal': { const file = sites.savedFile(word(c.key)); if (file) shell.showItemInFolder(file); return }
     default: throw new Error('That is not something the app does')
   }
@@ -334,7 +355,7 @@ function contextMenu(contents: WebContents) {
   contents.on('context-menu', (_event, p) => {
     const { editFlags: can } = p, link = /^https?:/i.test(p.linkURL) ? p.linkURL : null, items: MenuItemConstructorOptions[] = []
     if (p.misspelledWord) items.push(...p.dictionarySuggestions.slice(0, 5).map(w => ({ label: w, click: () => contents.replaceMisspelling(w) })), { label: 'Add to dictionary', click: () => { contents.session.addWordToSpellCheckerDictionary(p.misspelledWord) } }, { type: 'separator' })
-    if (link) items.push({ label: 'Open link in your browser', click: () => outside(link) }, { label: 'Copy link', click: () => clipboard.writeText(link) }, { type: 'separator' })
+    if (link) items.push(...(isOwnPage(link) ? [] : [{ label: 'Open link in your browser', click: () => outside(link) }]), { label: 'Copy link', click: () => clipboard.writeText(link) }, { type: 'separator' })
     if (p.isEditable) items.push({ role: 'cut', enabled: can.canCut }, { role: 'copy', enabled: can.canCopy }, { role: 'paste', enabled: can.canPaste }, { role: 'selectAll' })
     else if (p.selectionText.trim()) items.push({ role: 'copy' })
     else if (!link) items.push({ label: 'Back', enabled: contents.navigationHistory.canGoBack(), click: () => contents.navigationHistory.goBack() }, { label: 'Reload', click: () => contents.reload() })
@@ -342,8 +363,10 @@ function contextMenu(contents: WebContents) {
   })
 }
 function menu() {
-  /** The platform when it is in front, or else the CRM. */
-  const both = (onSite: (id: string) => void, onCrm: (page: WebContents) => void) => () => { const id = sites.siteInUse(true); if (id) onSite(id); else if (win) { show(); onCrm(win.webContents) } }
+  const both = (onSite: (id: string) => void, onPage: (page: WebContents) => void) => () => {
+    const front = BrowserWindow.getFocusedWindow(), id = sites.siteInUse(true)
+    if (front && front !== win) onPage(front.webContents); else if (id) onSite(id); else if (win) { show(); onPage(win.webContents) }
+  }
   /** Presses a key in the CRM, which knows what it means. */
   const press = (keyCode: string) => () => { show(); win?.webContents.focus(); for (const type of ['keyDown', 'keyUp'] as const) win?.webContents.sendInputEvent({ type, keyCode, modifiers: [mac ? 'meta' : 'control'] }) }
   const size = (by: -1 | 0 | 1) => both(id => sites.zoom(id, by), page => { page.setZoomLevel(by ? Math.max(-3, Math.min(4, page.getZoomLevel() + by / 2)) : 0); lineUp() })

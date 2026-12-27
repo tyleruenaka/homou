@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ActivityList } from '@/features/contacts/activity-list'
 import { Section, useCount } from '@/features/contacts/contact-sections'
 import { whyNot } from '@/features/contacts/data'
-import { DetailField, DetailList, DetailRow, useCustomRows } from '@/features/contacts/detail-fields'
+import { DetailField, DetailList, DetailRow, FieldFolders, useCustomRows } from '@/features/contacts/detail-fields'
 import { focusComposer } from '@/features/conversations/composer'
 import { patchDraft } from '@/features/conversations/drafts'
 import { Thread } from '@/features/conversations/thread'
@@ -36,7 +36,7 @@ export type DealDraft = Partial<Omit<OpportunityView, 'custom'>> & { typed?: str
 /** `shown` is what the screen shows meanwhile, when that differs from what is sent. */
 type Save = (patch: DealDraft, shown?: DealDraft) => void
 
-const EMPTY = { id: '', name: '', contactId: null, companyId: null, status: 'open', valueCents: 0, source: null, lostReason: null, expectedCloseAt: null, position: 0, closedAt: null, contactName: null, contactEmail: null, contactPhone: null, companyName: null, assignedId: NOT_SAID } as const
+const EMPTY = { id: '', name: '', contactId: null, companyId: null, status: 'open', valueCents: 0, source: null, lostReason: null, expectedCloseAt: null, position: 0, closedAt: null, contactName: null, contactEmail: null, contactPhone: null, contactAssignedId: null, companyName: null, assignedId: NOT_SAID } as const
 
 /** Everything about one opportunity in the side sheet. With the id "new" it is the same sheet, empty and ready to type in. */
 export default function DealSheet({ id }: { id: string }) {
@@ -77,7 +77,7 @@ export default function DealSheet({ id }: { id: string }) {
                 <ToggleGroup type="single" variant="outline" size="sm" aria-label="Status" value={o.status} onValueChange={s => { if (!s) return; if (isNew) save({ status: s as Status }); else pickStatus(o, s as Status) }}>
                   {STATUSES.map(s => <ToggleGroupItem key={s.value} value={s.value} className={cn('px-2.5 text-[13px] font-normal data-[state=on]:font-medium', o.status === s.value && s.className, o.status === s.value && 'data-[state=on]:bg-muted')}>{s.label}</ToggleGroupItem>)}
                 </ToggleGroup>
-                <Details deal={o} isNew={isNew} typed={typed} save={save} usual={person?.assignedId} />
+                <Details deal={o} isNew={isNew} typed={typed} save={save} />
               </div>
               {!isNew && <Related deal={o} />}
             </>
@@ -158,22 +158,23 @@ function StageBar({ pipelines, deal: o, isNew, save }: { pipelines: PipelineView
 }
 
 const inline = (ms: number) => dayLabel(ms).replace(/^(Today|Yesterday)/, w => w.toLowerCase())
-function Details({ deal: o, isNew, typed, save, usual }: { deal: OpportunityView; isNew: boolean; typed?: string; save: Save; /** Whoever has the contact. */ usual?: string | null }) {
+function Details({ deal: o, isNew, typed, save }: { deal: OpportunityView; isNew: boolean; typed?: string; save: Save }) {
   const { open } = useSheet()
   const custom = useCustomRows('opportunity', o.custom, v => save({ custom: v }, { custom: { ...o.custom, ...v } }))
   const go = (kind: 'contact' | 'company', id: string) => <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => open(kind, id)}>Open</Button>
   return (
     <section aria-label="Details" className="space-y-0.5">
-      <AssignedRow things={{ what: 'opportunities', ids: [o.id], name: o.name, about: o.contactName }} value={o.assignedId} usual={usual} draft={isNew ? assignedId => save({ assignedId }) : undefined} name={`deal:${o.id}`} />
+      <AssignedRow things={{ what: 'opportunities', ids: [o.id], name: o.name, about: o.contactName }} value={o.assignedId} draft={isNew ? assignedId => save({ assignedId }) : undefined} name={`deal:${o.id}`} />
       <DetailRow label="Value" htmlFor="deal-value"><MoneyInput id="deal-value" cents={o.valueCents} onSave={valueCents => save({ valueCents })} /></DetailRow>
       <DetailRow label="Contact" action={o.contactId && go('contact', o.contactId)} empty={!o.contactId && !typed}><ContactPicker value={o.contactId} placeholder="Add a contact" typed={typed} onType={isNew ? text => save({ contactId: null, typed: text }) : undefined}
-        onChange={(contactId, c) => save({ contactId, ...(isNew ? { typed: undefined } : {}) }, { contactId, contactName: c?.name ?? null, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null })} /></DetailRow>
+        onChange={(contactId, c) => save({ contactId, ...(isNew ? { typed: undefined } : {}) }, { contactId, contactName: c?.name ?? null, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactAssignedId: c?.assignedId ?? null })} /></DetailRow>
       <DetailRow label="Company" action={o.companyId && go('company', o.companyId)} empty={!o.companyName}><CompanyPicker value={o.companyId} name={o.companyName} onChange={(companyId, companyName) => save({ companyId }, { companyId, companyName })} later={isNew} /></DetailRow>
       <DetailField id="deal-close" label="Expected close" kind="date" value={o.expectedCloseAt} onSave={(day: string | null) => save({ expectedCloseAt: day ? new Date(`${day}T00:00`).getTime() : null })} />
       <DetailList key={custom.length} open={isNew} rows={[
         ...(o.status === 'lost' ? [{ id: 'deal-lost', label: 'Lost because', value: o.lostReason, placeholder: 'Add a reason', onSave: (lostReason: string | null) => save({ lostReason }) }] : []),
-        ...custom, { id: 'deal-source', label: 'Source', value: o.source, onSave: source => save({ source }) },
+        ...custom.filter(r => !r.folder), { id: 'deal-source', label: 'Source', value: o.source, onSave: source => save({ source }) },
       ]} />
+      <FieldFolders object="opportunity" rows={custom} open={isNew} />
       {!isNew && <p className="pt-1 text-xs text-muted-foreground">Added {inline(o.createdAt)}{o.closedAt ? `, closed ${inline(o.closedAt)}` : ''}<CameFrom id={o.id} /></p>}
     </section>
   )

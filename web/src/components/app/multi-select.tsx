@@ -1,12 +1,13 @@
 import { Check, ChevronsUpDown, Plus } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { fold, hasWords } from '@shared/words'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { Swatches } from './swatches'
 
-export type MultiOption = { value: string; label: string; /** A second, smaller line. */ hint?: string; /** A dot in this color. */ color?: string; /** A picture or an icon. */ mark?: ReactNode; /** The heading it stands under. */ group?: string }
+export type MultiOption = { value: string; label: string; /** A second, smaller line. */ hint?: string; /** A dot in this color. */ color?: string; recolor?: boolean; /** A picture or an icon. */ mark?: ReactNode; /** The heading it stands under. */ group?: string }
 type Props = Omit<ComponentProps<typeof Button>, 'value' | 'onChange'> & {
   options: MultiOption[]; value: string[]; onChange: (value: string[]) => void; placeholder?: string
   /** One entry at the top for everything. `value` is what that means here: every one of them, or none at all. */
@@ -15,6 +16,7 @@ type Props = Omit<ComponentProps<typeof Button>, 'value' | 'onChange'> & {
   keepOne?: boolean
   /** What was typed and is not there can be made. */
   onCreate?: (name: string) => void
+  onColor?: (value: string, color: string) => void
 }
 const and = new Intl.ListFormat('en')
 /** How to say what is chosen, from the most names to the fewest. One long name loses whole words. */
@@ -24,12 +26,12 @@ export function waysToSay(names: string[]) {
 }
 
 /** Several from a list, in one field that says which. It stays open while you tick. */
-export function MultiSelect({ options, value, onChange, placeholder = 'Choose', all, keepOne, onCreate, className, ...field }: Props) {
+export function MultiSelect({ options, value, onChange, placeholder = 'Choose', all, keepOne, onCreate, onColor, className, ...field }: Props) {
   const [open, setOpen] = useState(false), search = options.length > 8 || !!onCreate, [typed, setTyped] = useState(''), fresh = typed.trim()
   const chosen = options.filter(o => value.includes(o.value)).map(o => o.label), everything = !!all && all.value.length === value.length && all.value.every(v => value.includes(v))
   const item = (o: MultiOption, on: boolean, next: string[]) => (
     <CommandItem key={o.value} value={o.value} keywords={[o.label, o.hint ?? '']} aria-checked={on} disabled={keepOne && !next.length} onSelect={() => { if (next.length || value.length) onChange(next) }}>
-      <Check className={cn('text-foreground', !on && 'opacity-0')} />{o.color ? <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.color }} /> : o.mark}
+      <Check className={cn('text-foreground', !on && 'opacity-0')} />{o.color && o.recolor && onColor ? <ColorDot name={o.label} color={o.color} onChange={color => onColor(o.value, color)} /> : o.color ? <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.color }} /> : o.mark}
       <span className="min-w-0 flex-1 wrap-anywhere">{o.label}{o.hint && <span className="block text-xs text-pretty text-muted-foreground">{o.hint}</span>}</span>
     </CommandItem>
   )
@@ -53,6 +55,16 @@ export function MultiSelect({ options, value, onChange, placeholder = 'Choose', 
           </CommandList>
         </Command>
       </PopoverContent>
+    </Popover>
+  )
+}
+function ColorDot({ name, color, onChange }: { name: string; color: string; onChange: (color: string) => void }) {
+  const [open, setOpen] = useState(false), stay = (e: SyntheticEvent) => e.stopPropagation()
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); else if (e.key.startsWith('Arrow')) { const list = e.currentTarget.closest<HTMLElement>('[cmdk-root]')!; (list.querySelector<HTMLElement>('[cmdk-input]') ?? list).focus() } }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild><button type="button" aria-label={`Color of ${name}`} title="Change color" onClick={stay} onKeyDown={keys} className="-m-1.75 grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-foreground/10"><span className="size-2.5 rounded-full" style={{ background: color }} /></button></PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={8} className="w-45 p-3" aria-label={`Color of ${name}`} onClick={stay} onPointerMove={stay} onKeyDown={stay}><Swatches value={color} onChange={c => { setOpen(false); if (c !== color) onChange(c) }} /></PopoverContent>
     </Popover>
   )
 }

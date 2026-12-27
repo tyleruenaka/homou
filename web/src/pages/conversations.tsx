@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { ConversationView } from '@shared/types'
 import { ContactAvatar, ContactLink } from '@/components/app/contact'
 import { EmptyState } from '@/components/app/page'
-import { PersonAvatar, PersonFilter, PersonPicker, usePeople } from '@/components/app/person'
+import { PersonAvatar, PersonFilter, PersonPicker, useAssignees, usePeople } from '@/components/app/person'
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -41,7 +41,7 @@ import { useConnections, useMailboxes, useMe, usePref, useTags } from '@/lib/que
 import { cn } from '@/lib/utils'
 import { windowRoom } from '@/lib/window-room'
 
-const PAGE = 60
+const PAGE = 50
 /** Where you were in the list, for when you come back from another page. */
 let place = { key: '', limit: PAGE, top: 0 }
 const CHANNELS = [{ value: '', label: 'Every channel' }, { value: 'sms', label: 'Texts' }, { value: 'email', label: 'Emails' }, { value: 'call', label: 'Calls' }, { value: 'campaign', label: 'Email campaigns' }]
@@ -74,7 +74,7 @@ export default function ConversationsPage() {
   const me = useMe(), may = useMay(), team = !!me && !me.alone, inbox = useInboxOf(), { who } = inbox
   /** Several to change together, and whether the list of teammates is open for the one on screen. */
   const [picked, setPicked] = useState<string[]>([]), [assigning, setAssigning] = useState(false)
-  const now = [view, channel, number, mailbox, tag, about, search, who].join('\n'), [limit, setLimit] = useState(place.key === now ? place.limit : PAGE)
+  const now = [view, channel, number, mailbox, tag, about, search, who].join('\n'), [asked, setAsked] = useState<{ key: string; limit: number }>(place), limit = asked.key === now ? asked.limit : PAGE
   const searchBox = useRef<HTMLInputElement>(null)
 
   // Mailboxes are connected, and nothing has come in for you yet.
@@ -123,7 +123,7 @@ export default function ConversationsPage() {
     // Starts over when anything else in the address changes, or it would bring back a tab or filter that was left meanwhile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed, params])
-  const setParam = (key: string, value: string) => { setLimit(PAGE); setParams(p => { if (value) p.set(key, value); else p.delete(key); return p }, { replace: true }) }
+  const setParam = (key: string, value: string) => setParams(p => { if (value) p.set(key, value); else p.delete(key); return p }, { replace: true })
   const step = (by: 1 | -1) => {
     if (!rows?.length) return
     const i = rows.findIndex(c => c.id === at.current)
@@ -162,7 +162,7 @@ export default function ConversationsPage() {
       const c = conversation?.id === at.current ? conversation : rows?.find(r => r.id === at.current)
       const run: Record<string, (() => void) | undefined | false | null> = {
         j: () => step(1), k: () => step(-1), c: () => setComposing(true), '/': () => { if (mobile && id) go(undefined); searchBox.current?.focus() }, '?': () => setHelp(true),
-        r: c && (() => focusComposer(c.contactId)), e: c && (() => toggleClosed(c)), s: c && (() => patch({ id: c.id, patch: { starred: !c.starred } })), u: c && (() => patch({ id: c.id, patch: { unread: 1 } })), a: team && c && me.rights.give && c.id === shown && (() => setAssigning(true)),
+        r: c && (() => focusComposer(c.contactId)), e: c && (() => toggleClosed(c)), s: c && (() => patch({ id: c.id, patch: { starred: !c.starred } })), u: c && (() => patch({ id: c.id, patch: { unread: 1 } })), a: c && me?.rights.give && c.id === shown && (() => setAssigning(true)),
       }
       const act = run[e.key.toLowerCase()]
       if (act) { e.preventDefault(); act() }
@@ -175,7 +175,7 @@ export default function ConversationsPage() {
     <div className="glass-pane flex h-full min-h-0 flex-col">
       <header className={cn('top-row flex h-(--top-h) shrink-0 items-center gap-1 border-b pr-4 pl-(--top-start)', mobile && 'pr-(--top-end)')}>
         <SidebarTrigger className="-ml-1 md:hidden" />
-        {team && me.sees !== 'own' ? <h1 className="mr-auto flex min-w-0"><span className="sr-only">Conversations: </span><PersonFilter title value={inbox.value} onChange={inbox.setValue} className="-ml-2 text-[15px] tracking-tight" /></h1> : <h1 className="mr-auto truncate text-[15px] font-semibold tracking-tight">Conversations</h1>}
+        {team && me.sees !== 'own' ? <h1 className="mr-auto flex min-w-0"><span className="sr-only">Conversations: </span><PersonFilter title value={inbox.value} onChange={inbox.setValue} className="-ml-2 text-[15px] tracking-tight" /></h1> : <><h1 className="truncate text-[15px] font-semibold tracking-tight">Conversations</h1><span className="mr-auto flex min-w-0"><PersonFilter value={inbox.value} onChange={inbox.setValue} /></span></>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More options"><Ellipsis /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -203,7 +203,7 @@ export default function ConversationsPage() {
       </div>
       {chosen.length > 0 && <PickedBar ids={chosen.map(c => c.id)} onAssigned={() => setPicked([])} onRead={() => forAll({ unread: 0 }, `Marked ${plural(chosen.length, 'conversation')} as read`)} onClose={() => forAll({ status: 'closed' }, `Closed ${plural(chosen.length, 'conversation')}`)} onClear={() => setPicked([])} />}
       <div ref={listBox} className="min-h-0 flex-1 overflow-y-auto" onScroll={e => { place = { key: listed.key, limit, top: e.currentTarget.scrollTop } }}>
-        <ConversationList rows={rows} error={list.error} onRetry={() => void list.refetch()} view={listed.view} filtered={listed.narrowed} activeId={id} more={(list.data?.length ?? 0) >= limit} onMore={() => setLimit(limit + PAGE)} onOpen={open} onPatch={(cid, p) => patch({ id: cid, patch: p })} onDone={close} onClearFilters={() => { setLimit(PAGE); setSearch(''); setParams(p => { p.delete('q'); p.delete('channel'); p.delete('number'); p.delete('mailbox'); p.delete('tag'); p.delete('about'); return p }, { replace: true }) }} onSearchAll={() => setParam('view', 'all')} onNew={() => setComposing(true)} whose={listed.whose} onEveryones={who && me?.sees === 'all' ? () => inbox.setValue('all') : undefined} picked={team ? picked : undefined} onPick={cid => setPicked(p => (p.includes(cid) ? p.filter(x => x !== cid) : [...p, cid]))} note={quiet && <ComesIn />} />
+        <ConversationList rows={rows} error={list.error} onRetry={() => void list.refetch()} view={listed.view} filtered={listed.narrowed} activeId={id} more={list.isPlaceholderData ? limit > PAGE : (list.data?.length ?? 0) >= limit} onMore={list.isPlaceholderData ? undefined : () => setAsked({ key: now, limit: limit + PAGE })} onOpen={open} onPatch={(cid, p) => patch({ id: cid, patch: p })} onDone={close} onClearFilters={() => { setSearch(''); setParams(p => { p.delete('q'); p.delete('channel'); p.delete('number'); p.delete('mailbox'); p.delete('tag'); p.delete('about'); return p }, { replace: true }) }} onSearchAll={() => setParam('view', 'all')} onNew={() => setComposing(true)} whose={listed.whose} onEveryones={who && me?.sees === 'all' ? () => inbox.setValue('all') : undefined} picked={picked} onPick={cid => setPicked(p => (p.includes(cid) ? p.filter(x => x !== cid) : [...p, cid]))} note={quiet && <ComesIn />} />
       </div>
       {quiet && !!rows?.length && <p className="shrink-0 border-t px-4 py-2 text-xs text-pretty text-muted-foreground"><ComesIn /></p>}
       {!!leftOut?.today && <button type="button" className="shrink-0 border-t px-4 py-2 text-left text-xs text-muted-foreground outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" title="Newsletters, receipts, notices and warm-up mail" onClick={() => setLeftOutOpen(true)}>{plural(leftOut.today, 'email')} left out today</button>}
@@ -249,7 +249,7 @@ export default function ConversationsPage() {
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="sm:max-w-xs">
           <DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription className="sr-only">Keys that work on this screen</DialogDescription></DialogHeader>
-          <dl className="space-y-2">{[...SHORTCUTS.slice(0, 6), ...(team && me.rights.give ? [['A', 'Assign to a teammate']] : []), ...SHORTCUTS.slice(6)].map(([key, what]) => <div key={key} className="flex items-center justify-between"><dt>{what}</dt><dd className="flex gap-1">{key.split(' ').map(k => <Kbd key={k}>{k}</Kbd>)}</dd></div>)}</dl>
+          <dl className="space-y-2">{[...SHORTCUTS.slice(0, 6), ...(me?.rights.give ? [['A', 'Assign']] : []), ...SHORTCUTS.slice(6)].map(([key, what]) => <div key={key} className="flex items-center justify-between"><dt>{what}</dt><dd className="flex gap-1">{key.split(' ').map(k => <Kbd key={k}>{k}</Kbd>)}</dd></div>)}</dl>
         </DialogContent>
       </Dialog>
     </div>
@@ -283,8 +283,8 @@ function OpenPanel({ id }: { id: string }) {
 type HeaderProps = { conversation: ConversationView; mobile: boolean; panelOn: boolean; onBack: () => void; onPatch: (patch: ConversationPatch) => void; onToggleClosed: () => void; onSnooze: (at: number) => void; onSnoozeCustom: () => void; onPanel: () => void; assigning: boolean; onAssigning: (open: boolean) => void; onAssign: (to: string | null) => void }
 /** Whose it is, with one click to change that. Nobody's: a click takes it, unless the panel next to it says so already. */
 function Whose({ conversation: { contact }, panelOn, assigning, onAssigning, onAssign }: Pick<HeaderProps, 'conversation' | 'panelOn' | 'assigning' | 'onAssigning' | 'onAssign'>) {
-  const me = useMe(), { by, callIt } = usePeople(), whose = contact.assignedId, person = by(whose)
-  if (!me || me.alone) return null
+  const me = useMe(), { by, callIt } = useAssignees(), whose = contact.assignedId, person = by(whose)
+  if (!me) return null
   const said = person ? callIt(person.id) : 'Unassigned', face = <><PersonAvatar id={whose} /><span className="hidden max-w-28 truncate @2xl:inline">{said}</span></>
   return (
     <>

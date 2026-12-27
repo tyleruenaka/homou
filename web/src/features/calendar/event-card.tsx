@@ -7,6 +7,7 @@ import { whereOf, type GoogleEventView } from '@shared/booking'
 import type { AppointmentView, ContactView, Conversation } from '@shared/types'
 import { ContactAvatar, ContactLink } from '@/components/app/contact'
 import { PersonName, PersonPicker, usePeople } from '@/components/app/person'
+import { AssignPicker } from '@/features/records/assign'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -65,6 +66,7 @@ const copyManageLink = (id: string) => api.get<{ url: string | null }>(`/appoint
 /** Whose it is, and who else is in it. A click gives it to somebody else. */
 function WithWhom({ appt, others }: { appt: AppointmentView; others?: { appointments?: AppointmentView[]; google?: GoogleEventView[] } }) {
   const { give } = useAppointmentActions(), { team, callIt } = usePeople(), me = useMe(), more = appt.withIds.map(callIt).filter(Boolean)
+  if (me?.alone) return !appt.contactId && !appt.assignedId ? null : <Line icon={UserRound}><AssignPicker things={{ what: 'appointments', ids: [appt.id], name: appt.title }} value={appt.assignedId}><Button variant="ghost" size="xs" className="-my-0.5 -ml-1.5 h-6 max-w-full px-1.5 text-sm font-normal" aria-label={appt.assignedId ? 'Assigned to you. Change' : 'Unassigned. Assign'}><PersonName id={appt.assignedId} empty="Unassigned" /><ChevronDown className="size-3.5 text-muted-foreground" /></Button></AssignPicker></Line>
   if (!team.length) return null
   return (
     <Line icon={UserRound}>

@@ -9,14 +9,15 @@ const data = (more: Partial<PageData>): PageData => ({ mode: 'manage', api: '/m/
 const open: JSDOM[] = []
 /** The real page with its real script. `answer` is what the server says. */
 function visit(d: PageData, answer: (path: string, body?: any) => unknown = () => ({})) {
+  const told: any[] = []
   const page = new JSDOM(bookingHtml(d, 'n'), {
     runScripts: 'dangerously', url: 'https://go.test/m/x',
-    beforeParse(w) { Object.assign(w, { matchMedia: () => ({ matches: false }), scrollTo() {}, fetch: async (path: string, init: { body?: string }) => ({ ok: true, json: async () => answer(path, init.body && JSON.parse(init.body)) }) }); w.crypto.randomUUID ??= () => crypto.randomUUID() },
+    beforeParse(w) { Object.assign(w, { matchMedia: () => ({ matches: false }), scrollTo() {}, ResizeObserver: class { observe: () => void; constructor(seen: () => void) { this.observe = seen } }, postMessage: (m: any) => told.push(m.homou), fetch: async (path: string, init: { body?: string }) => ({ ok: true, json: async () => answer(path, init.body && JSON.parse(init.body)) }) }); Object.defineProperty(w.crypto, 'randomUUID', { value: undefined }) },
   })
   open.push(page)
   const { document } = page.window
   const text = () => document.getElementById('step')!.textContent!, press = async (name: string) => { [...document.querySelectorAll<HTMLElement>('#step button')].find(b => b.textContent === name || b.dataset.day === name)!.click(); for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r)) }
-  return { document, text, press, links: () => [...document.querySelectorAll('#step dd a')].map(a => a.getAttribute('href')) }
+  return { document, text, press, told, address: () => page.window.location.href, links: () => [...document.querySelectorAll('#step dd a')].map(a => a.getAttribute('href')) }
 }
 afterEach(() => { for (const p of open.splice(0)) p.window.close() })
 
@@ -71,5 +72,40 @@ describe('the booking page in the browser', () => {
     expect(request('google')).toContain('You hear from us by email once it is on.')
     expect(request(null)).toContain('This page shows when it is on.')
     expect(request(null)).not.toContain('email')
+  })
+  const bookedNow = async (more: Partial<PageData>) => {
+    const p = visit(data({ mode: 'book', api: '/b/intro', booking: undefined, guest: { name: 'Anna Lee', email: 'name@example.com' }, times: { slots: [at(1, 9)], from: 0, until: Number.MAX_SAFE_INTEGER }, ...more }), () => ({ booking: booked }))
+    p.document.querySelector<HTMLElement>('.time')!.click()
+    await p.press('Book it')
+    return p
+  }
+  it('tells the website around it how high it is, where to look and where to go next', async () => {
+    const p = await bookedNow({ embed: 'light', redirectUrl: 'https://example.com/thanks' })
+    expect(p.text()).toContain('You are booked')
+    expect(p.told[0]).toEqual({ height: 0 })
+    expect(p.told).toContainEqual({ height: 0, show: 0 })
+    expect(p.told.at(-1)).toEqual({ go: 'https://example.com/thanks' })
+    expect(p.address()).toBe('https://go.test/m/x')
+    const plain = await bookedNow({})
+    expect(plain.told).toEqual([])
+    expect(plain.address()).toBe(`https://go.test/m/${booked.token}`)
+  })
+  it('takes the visitor back to the calendar when somebody else was faster', async () => {
+    const p = visit(data({ mode: 'book', api: '/b/intro', booking: undefined, embed: 'light', guest: { name: 'Anna Lee', email: 'name@example.com' }, times: { slots: [at(1, 9)], from: 0, until: Number.MAX_SAFE_INTEGER } }), () => ({ ok: false, code: 'taken', error: 'That time was just taken.', slots: [at(2, 9)], until: Number.MAX_SAFE_INTEGER }))
+    expect(p.told).toEqual([{ height: 0 }])
+    p.document.querySelector<HTMLElement>('.time')!.click()
+    p.told.length = 0
+    await p.press('Book it')
+    expect(p.text()).toContain('That time was just taken.')
+    expect(p.told).toEqual([{ height: 0, show: 0 }])
+  })
+  it('stays inside the website when someone cancels and books again', () => {
+    const again = (more: Partial<PageData>) => visit(data({ booking: { ...booked, state: 'cancelled' }, ...more })).document.querySelector('#step a.main')!.getAttribute('href')
+    expect(again({ embed: 'dark' })).toBe('/b/intro?embed=dark')
+    expect(again({})).toBe('/b/intro')
+  })
+  it('has the colors the website asked for', () => {
+    const dark = (more: Partial<PageData>) => /@media ([^{]+)\{:root\{color-scheme:dark/.exec(bookingHtml(data(more), 'n'))![1]
+    expect([dark({ embed: 'light' }), dark({ embed: 'dark' }), dark({ embed: 'auto' }), dark({})]).toEqual(['not all', 'all', '(prefers-color-scheme:dark)', '(prefers-color-scheme:dark)'])
   })
 })

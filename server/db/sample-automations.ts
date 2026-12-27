@@ -95,10 +95,10 @@ export function addSampleAutomations(now = Date.now()): string[] {
       const send = (step: WorkflowStep) => {
         const n = emails.indexOf(step), wordings = wordingsOf(step), v = wordings[(i + n) % wordings.length], id = crypto.randomUUID(), body = fill(v.html), subject = n ? `Re: ${fill(first[i % first.length].subject)}` : fill(v.subject)
         const opened = !back && (onEmail === n || (wantsMore && !n) || roll() < made.opens) ? when + Math.round((0.2 + roll() * 20) * HOUR) : null, clicked = opened && roll() < made.clicks ? opened + 2 * MINUTE : null, answered = answer && onEmail === n ? Math.min(now - HOUR, more.auto ? when + 7 * MINUTE : days < 0.3 ? when + 40 * MINUTE : clock(workday(startOf(when) + Math.floor(days) * DAY, 1), roll())) : null
-        say({ id, channel: 'email', direction: 'out', status: back ? 'failed' : 'sent', error: back ? 'This email came back. That email address does not exist.' : null, providerId: `sample-${id}`, threadId: thread, subject, body: toPlain(body), html: body, fromAddress: `${from}${box}.example.com`, toAddress: email, mailboxId: box, runId, workflowId: w.id, stepId: step.id, createdAt: when })
+        say({ id, channel: 'email', direction: 'out', status: back ? 'failed' : 'sent', error: back ? 'This email bounced. That email address does not exist.' : null, providerId: `sample-${id}`, threadId: thread, subject, body: toPlain(body), html: body, fromAddress: `${from}${box}.example.com`, toAddress: email, mailboxId: box, runId, workflowId: w.id, stepId: step.id, createdAt: when })
         const reads = opened && opened < now ? opened : null, clicks = clicked && clicked < now ? clicked : null
         db.insert(emailSends).values({ messageId: id, token: randomBytes(12).toString('base64url'), contactId: person.id, workflowId: w.id, runId, stepId: step.id, variantId: v.id, mailboxId: box, sentAt: when, paced: true, tracksOpens: true, tracksClicks: true, openedAt: reads, clickedAt: clicks, bouncedAt: back ? when + MINUTE : null, repliedAt: answered && !more.auto ? answered : null, autoRepliedAt: answered && more.auto ? answered : null, unsubscribedAt: answered && more.stop ? answered : null, positive: !!answered && !!interest && POSITIVE.includes(interest) }).run()
-        const happened = [reads && { type: 'open' as const, at: reads }, reads && roll() < 0.3 && { type: 'open' as const, at: Math.min(now, reads + 3 * HOUR) }, clicks && { type: 'click' as const, at: clicks, url: 'https://example.com/tour' }, back && { type: 'bounce' as const, at: when + MINUTE, detail: 'That email address does not exist.' }, answered && more.stop && { type: 'unsubscribe' as const, at: answered, detail: 'Asked for it in an answer' }].filter(e => !!e)
+        const happened = [reads && { type: 'open' as const, at: reads }, reads && roll() < 0.3 && { type: 'open' as const, at: Math.min(now, reads + 3 * HOUR) }, clicks && { type: 'click' as const, at: clicks, url: 'https://example.com/tour' }, back && { type: 'bounce' as const, at: when + MINUTE, detail: 'That email address does not exist.' }, answered && more.stop && { type: 'unsubscribe' as const, at: answered, detail: 'Asked for it in a reply' }].filter(e => !!e)
         if (happened.length) db.insert(emailEvents).values(happened.map(e => ({ messageId: id, ref: `sample:${crypto.randomUUID()}`, ...e }))).run()
         // On the timeline too, like every email that really goes out. Reports tell automatic ones from answers by it.
         if (!back) db.insert(activities).values({ type: 'email_sent', title: `Email sent: ${subject}`, contactId: person.id, actor: 'campaign', meta: { messageId: id }, createdAt: when }).run()
@@ -114,7 +114,7 @@ export function addSampleAutomations(now = Date.now()): string[] {
           db.update(conversations).set({ lastMessageAt: answered, ...(more.auto ? {} : { lastInboundAt: answered, status: interest === 'not_interested' || interest === 'wrong_person' || interest === 'later' ? 'closed' as const : 'open' as const }) }).where(sql`${conversations.id} = ${conversation.id}`).run()
           if (!more.auto) {
             repliedAt = answered; answeredAt ??= answered
-            over = more.stop ? { outcome: 'unsubscribed', reason: 'Asked not to get emails' } : { outcome: 'replied', reason: 'They answered' }
+            over = more.stop ? { outcome: 'unsubscribed', reason: 'Asked not to get emails' } : { outcome: 'replied', reason: 'They replied' }
             if (more.deal) deals.push({ at: answered + HOUR, value: more.deal, won: !!more.won })
             if (interest === 'meeting') meetAt = answered + HOUR
           }
@@ -145,7 +145,7 @@ export function addSampleAutomations(now = Date.now()): string[] {
         talk(at, 'sms', 'in', said)
         if (!wantsMore) { db.update(contacts).set({ dnd: { sms: true } }).where(eq(contacts.id, person.id)).run(); over = { outcome: 'stopped', reason: 'Asked not to get texts' }; return }
         db.update(conversations).set({ lastMessageAt: at, lastInboundAt: at }).where(sql`${conversations.id} = ${conversation.id}`).run()
-        answeredAt ??= at; repliedAt = at; label = 'meeting'; labelAt = at; meetAt = at + HOUR; over = { outcome: 'replied', reason: 'They answered' }
+        answeredAt ??= at; repliedAt = at; label = 'meeting'; labelAt = at; meetAt = at + HOUR; over = { outcome: 'replied', reason: 'They replied' }
       }
       const walk = (list: WorkflowStep[]) => {
         for (const step of list) {

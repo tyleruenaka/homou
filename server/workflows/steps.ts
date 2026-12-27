@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { format } from 'date-fns'
 import { z } from 'zod'
 import { resultId } from '../../shared/calls.ts'
@@ -35,7 +35,7 @@ import { alone, memberOf, nameOf, who as whom } from '../services/members.ts'
 import { sendMessage } from '../services/messages.ts'
 import { isThere } from '../services/needs.ts'
 import { BLOCKED, blockedAs } from '../services/never-email.ts'
-import { createOpportunity, findOpportunity, getPipeline, listOpportunities, updateOpportunity } from '../services/opportunities.ts'
+import { createOpportunity, findOpportunity, getPipeline, listOpportunities, moveCanBeUndone, updateOpportunity } from '../services/opportunities.ts'
 import { checkNumbers } from '../services/phone-numbers.ts'
 import { speakerFor } from '../services/speaker.ts'
 import { addTag, listTags, removeTag } from '../services/tags.ts'
@@ -50,7 +50,7 @@ import { isAhead, locate } from './graph.ts'
 import { admission, endPerson, stillIn } from './people.ts'
 import { DAY, dueAfter, HOUR, MINUTE, opening, PRACTICE_DAY } from './plan.ts'
 import { alertOnce, clearAlert, dealOf, findPerson, getWorkflow, stepName, type Vars } from './runs.ts'
-import { answerSince, give, holds, names, personFor, toldAbout, yesOf } from './team.ts'
+import { answerSince, called, give, holds, names, personFor, toldAbout, yesOf } from './team.ts'
 import { rawValue, renderHtml, renderPrompt, toNumber } from './text.ts'
 import { clockTime, local, nextBirthday, nextClock, nextOpening, savedDate, sayDuration, sayWhen, shift } from './time.ts'
 import { callWebhook, REPEATABLE } from './webhook.ts'
@@ -396,16 +396,18 @@ const goalText = (c: Visit) => ({
   tag: `they get the tag ${listTags().filter(t => c.config.tagIds?.includes(t.id)).map(t => t.name).join(' or ')}`,
 })[(c.config as GoalConfig).event]
 const newestReply = (contactId: string, since: number, channel?: string) => db.select().from(messages).where(and(eq(messages.contactId, contactId), eq(messages.direction, 'in'), channel && channel !== ANY_VALUE ? eq(messages.channel, channel as 'sms') : inArray(messages.channel, ['sms', 'email']), gt(messages.createdAt, since))).orderBy(desc(messages.createdAt)).limit(1).get()
+const JUST_MOVED = 'a moment, because the opportunity was just changed'
 function goalReached({ run, config }: Visit) {
   const goal = config as GoalConfig, contactId = run.contactId!, deal = dealOf(run)
   const theirs = deal ? eq(opportunities.id, deal) : eq(opportunities.contactId, contactId)
+  const there = (is: SQL | undefined) => { const ids = db.select({ id: opportunities.id }).from(opportunities).where(and(theirs, is)).all().map(o => o.id); return ids.length > 0 && ids.every(moveCanBeUndone) ? 'just' : ids.length > 0 }
   switch (goal.event) {
     case 'answered': return !!answerSince(contactId, run.createdAt)
     case 'replied': return !!newestReply(contactId, run.createdAt)
     case 'booked': return listAppointments({ contactId, upcoming: true }).length > 0 || !!db.select({ id: appointments.id }).from(appointments).where(and(eq(appointments.contactId, contactId), gte(appointments.createdAt, run.createdAt), sql`${appointments.status} not in ('cancelled', 'invalid')`)).get()
     case 'tag': return findContact(contactId)!.tags.some(t => goal.tagIds?.includes(t.id))
-    case 'won': return !!db.select({ id: opportunities.id }).from(opportunities).where(and(theirs, eq(opportunities.status, 'won'), gte(opportunities.closedAt, run.createdAt))).get()
-    case 'stage': return !!db.select({ id: opportunities.id }).from(opportunities).where(and(theirs, eq(opportunities.stageId, goal.stageId ?? ''))).get()
+    case 'won': return there(and(eq(opportunities.status, 'won'), gte(opportunities.closedAt, run.createdAt)))
+    case 'stage': return there(eq(opportunities.stageId, goal.stageId ?? ''))
   }
 }
 /** Why nobody can reach this goal any more: every tag it names, or its stage, was deleted. */
@@ -515,9 +517,10 @@ function waitUntil(c: Visit): Plan {
   const ctx = reply ? { ...c.ctx, message: { id: reply.id, body: reply.body, subject: reply.subject, channel: reply.channel } } : c.ctx
   // What they wrote was what it waited for, so it does not count against them any more.
   const used = reply && (config.filters as ConditionGroup).conditions.some(f => f.field.startsWith('message.'))
-  if (holds(c.w, ctx, config.filters)) return { detail: 'It became true', branch: 'met', vars: { mute: false, ...(reply && { messageId: reply.id }), ...(used && { seen: reply.createdAt }) } }
-  if (now >= until) return { detail: `Not true after ${sayDuration(config.timeout)}`, branch: 'timeout', vars: { mute: false } }
-  return { until, for: { type: 'conditions', filters: config.filters as ConditionGroup }, what: `for the conditions to be true, until ${sayWhen(until)}`, state: { since, until }, testBranch: 'timeout' }
+  const met = holds(c.w, ctx, config.filters), early = met && !c.test && moveCanBeUndone(ctx.opportunity.id)
+  if (met && !early) return { detail: 'It became true', branch: 'met', vars: { mute: false, ...(reply && { messageId: reply.id }), ...(used && { seen: reply.createdAt }) } }
+  if (now >= until && !early) return { detail: `Not true after ${sayDuration(config.timeout)}`, branch: 'timeout', vars: { mute: false } }
+  return { until: early ? now + undoWindow.ms : until, for: { type: 'conditions', filters: config.filters as ConditionGroup }, what: early ? JUST_MOVED : `for the conditions to be true, until ${sayWhen(until)}`, state: { since, until }, testBranch: 'timeout' }
 }
 
 export const dripKey = (workflowId: string) => `workflow_drip:${workflowId}`
@@ -610,7 +613,7 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
   notify_me: c => {
     const title = text(c, c.config.title), body = text(c, c.config.body)
     if (!alone()) return tell(c, title, body)
-    return { would: `notify you: ${title}${body ? `. ${body}` : ''}`, act: () => { notify(title, { body: body || undefined, link: c.run.contactId ? `/contacts/${c.run.contactId}` : `/workflows/${c.run.workflowId}` }); return { detail: `Notified you: ${title}` } } }
+    return { would: `notify you: ${title}${body ? `. ${body}` : ''}`, act: () => { notify(title, { kind: 'message', body: body || undefined, link: c.run.contactId ? `/contacts/${c.run.contactId}` : `/workflows/${c.run.workflowId}` }); return { detail: `Notified you: ${title}` } } }
   },
   add_comment: visit => {
     const c = resumed(visit), waits = waitsFor(c, missingTags(c.config.body ?? '', c.ctx))
@@ -678,7 +681,7 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
     // One call to somebody is enough, however many automations ask for it. One that is planned for later than this is another call.
     const listed = config.type === 'call' && c.run.contactId && !c.test ? db.select({ title: tasks.title, dueAt: tasks.dueAt }).from(tasks).where(and(eq(tasks.type, 'call'), eq(tasks.contactId, c.run.contactId), isNull(tasks.completedAt))).all().find(t => !t.dueAt || !dueAt || t.dueAt <= dueAt) : undefined
     if (listed) return skip(`${firstName(c)} is on ${alone() ? 'your' : 'a'} list of calls already, with "${listed.title}"`)
-    const assignedId = personFor(c.w, idsOf(c), config.for) ?? undefined, forWhom = assignedId ? ` for ${nameOf(assignedId)}` : ''
+    const assignedId = (alone() ? config.for && whom(config.for, idsOf(c))[0] : personFor(c.w, idsOf(c), config.for)) ?? undefined, forWhom = assignedId ? ` for ${called(assignedId)}` : ''
     // A day without a time is a day on this computer, wherever the business is.
     const due = !dueAt ? '' : `, due ${hasTime(dueAt) ? sayWhen(dueAt) : format(dueAt, dueAt - c.now < 6 * DAY ? 'EEE' : 'EEE, MMM d')}`
     return {
@@ -701,21 +704,21 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
 
   assign: c => {
     const { run, config } = c, contact = findContact(run.contactId)!, to = config.to as Give, person = memberOf(contact.assignedId), has = person && person.status !== 'left' ? person.id : null
-    if (config.onlyFree && to.kind !== 'nobody' && has) return skip(`${firstName(c)} is with ${nameOf(has)} already`)
-    const whose = to.kind === 'nobody' ? 'nobody' : to.kind === 'member' ? nameOf(to.id) : to.kind === 'shared' ? 'whoever is next' : 'the teammate it names'
+    if (config.onlyFree && to.kind !== 'nobody' && has) return skip(`${firstName(c)} is with ${called(has)} already`)
+    const whose = to.kind === 'nobody' ? 'nobody' : to.kind === 'member' ? called(to.id) : to.kind === 'shared' ? 'whoever is next' : 'the teammate it names'
     return {
       would: `give them to ${whose}`, output: { name: whose }, pretend: { 'contact.assigned_id': to.kind === 'member' ? to.id : to.kind === 'nobody' ? null : contact.assignedId ?? 'next' },
       act: () => {
         const { id, late } = give(to, `${run.workflowId}/${c.step.id}`, idsOf(c), has)
         if (!id && to.kind !== 'nobody') return skip(to.kind === 'shared' ? 'nobody it shares out to is in the team right now' : 'whoever it is for is not in the team right now')
-        if (id === has) return skip(id ? `${firstName(c)} is with ${nameOf(id)} already` : 'nobody has them')
+        if (id === has) return skip(id ? `${firstName(c)} is with ${called(id)} already` : 'nobody has them')
         const hands = id ? { kind: 'member' as const, id } : { kind: 'nobody' as const }, deal = config.deal ? dealFor(c) : null
         assign({ what: 'contacts', ids: [run.contactId!], to: hands })
         // Told from here, so that it is known which automation it was, and that one does not start itself.
         emit('contact.updated', { contactId: run.contactId, data: { fields: ['contact.assigned_id'], from: has, to: id } })
         // Somebody else's deal stays with them.
         if (deal?.status === 'open' && deal.assignedId !== id && (!deal.assignedId || deal.assignedId === has)) assign({ what: 'opportunities', ids: [deal.id], to: hands })
-        return id ? { detail: `Gave them to ${nameOf(id)}${late ? '. Nobody is working right now, so it went to whoever is next' : ''}`, output: { id, name: nameOf(id) } } : { detail: 'Nobody has them any more', output: { name: '' } }
+        return id ? { detail: `Gave them to ${called(id)}${late ? '. Nobody is working right now, so it went to whoever is next' : ''}`, output: { id, name: nameOf(id) } } : { detail: 'Nobody has them any more', output: { name: '' } }
       },
     }
   },
@@ -732,7 +735,7 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
     const open = config.duplicates ? undefined : listOpportunities({ contactId: run.contactId!, pipelineId: config.pipelineId, status: 'open' })[0]
     const shown = open ? open.name : name
     const pretend = { 'opportunity.name': shown, 'opportunity.stage_id': config.stageId, 'opportunity.pipeline_id': config.pipelineId, 'opportunity.stage_name': stage, 'opportunity.status': 'open', ...(valueCents != null && { 'opportunity.value': valueCents / 100 }) }
-    if (!open) return { would: `add the opportunity "${name}" in ${stage}`, output: { id: 'new' }, pretend, act: () => { const o = createOpportunity({ contactId: run.contactId, pipelineId: config.pipelineId, stageId: config.stageId, name, valueCents, source: 'Automation', ...(!alone() && { assignedId: whom(config.for ?? { kind: 'assigned' }, idsOf(c))[0] ?? null }) }); return { detail: `Added the opportunity "${o.name}" in ${stage}`, output: { id: o.id }, run: { opportunityId: o.id } } } }
+    if (!open) return { would: `add the opportunity "${name}" in ${stage}`, output: { id: 'new' }, pretend, act: () => { const o = createOpportunity({ contactId: run.contactId, pipelineId: config.pipelineId, stageId: config.stageId, name, valueCents, source: 'Automation', ...((!alone() || config.for) && { assignedId: whom(config.for ?? { kind: 'assigned' }, idsOf(c))[0] ?? null }) }); return { detail: `Added the opportunity "${o.name}" in ${stage}`, output: { id: o.id }, run: { opportunityId: o.id } } } }
     // A deal that is already further along is not pulled back.
     const forward = index > stageOf(config.pipelineId, open.stageId).index
     return {
@@ -780,7 +783,9 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
   goal: c => {
     const what = goalText(c), { otherwise } = c.config as GoalConfig
     if (c.state.jumped) return { detail: `Goal reached (${what}), so it skipped ahead to here`, vars: { mute: false } }
-    if (goalReached(c)) return { detail: `Goal reached: ${what}`, vars: { mute: false } }
+    const got = goalReached(c)
+    if (got === 'just' && !c.test) return { until: c.now + undoWindow.ms, what: JUST_MOVED, state: {} }
+    if (got) return { detail: `Goal reached: ${what}`, vars: { mute: false } }
     if (otherwise === 'end') return { detail: `Goal not reached (${what}), so the automation ended`, end: 'The goal was not reached' }
     if (otherwise === 'continue') return { detail: `Goal not reached (${what}), so it carried on` }
     return { until: null, what: `until ${what}`, state: { goal: true } }

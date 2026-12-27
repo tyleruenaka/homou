@@ -23,7 +23,7 @@ const WHO: Record<Owner, string | null> = { kim: KIM, sam: SAM, nobody: null }
 const PHONE: Record<Owner, string> = { kim: '+14155550110', sam: '+14155550120', nobody: '+14155550130' }
 export const NOW = Date.now(), HOUR = 3_600_000, DAY = 86_400_000
 /** Where it is the middle of the day right now, so they may be called whenever the tests run. */
-const NOON = `Etc/GMT${((n: number) => (n < 0 ? n : `+${n}`))(new Date(NOW).getUTCHours() - 12)}`
+export const NOON = `Etc/GMT${((n: number) => (n < 0 ? n : `+${n}`))(new Date(NOW).getUTCHours() - 12)}`
 
 const columns = new Map<string, { name: string; type: string; notnull: number; dflt_value: string | null }[]>()
 const columnsOf = (t: string) => columns.get(t) ?? columns.set(t, sqlite.pragma(`table_info(${t})`) as { name: string; type: string; notnull: number; dflt_value: string | null }[]).get(t)!

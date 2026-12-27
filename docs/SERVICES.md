@@ -23,6 +23,8 @@ Read on 2026-12-24. One driver for each way of talking, in `server/ai/providers/
 - **A broken use of a tool** arrives as it is at most of them. Groq, Gemini and Ollama say no instead, sometimes only after the answer began. Nothing has run by then, so it is asked for again.
 - **Some do not say how many tokens were used.** Then it is counted from the letters, because nothing used would mean that the limit per month never stops it. The same goes for a price that is missing in a list.
 - **A ChatGPT plan** can be used by open source tools that run on people's own computers ([OpenAI's page](https://developers.openai.com/siwc/token-sharing-open-source)). A copy that is hosted for others has to ask OpenAI first. OpenAI's own sign-in kit may not be used by a business, so `server/ai/signin.ts` is written from the documentation. A Gemini or SuperGrok plan cannot be used like this.
+- **Dictation** (`server/ai/listen.ts`) needs an API key of OpenAI or Groq. Claude takes no sound at all, and a ChatGPT plan is not documented for it. OpenAI switches `whisper-1` and `gpt-4o(-mini)-transcribe` off on February 26, 2027, so it is `gpt-transcribe`. Groq bills at least 10 seconds for each recording. The prices in it are dollars a minute, from their own pages on December 26, 2026.
+- **The browser's own dictation** is in Chrome, Edge and Safari, and Chrome sends the sound to Google. Electron has it by name only, and many report that it ends with the error `network`, so the app never uses it. There the Mac's own takes its place: `startDictation:` sent to whatever has the cursor, tried with Electron 44 on macOS 26. Nothing comes back when it is switched off in System Settings, so the box says where to look. Windows has no way to start its own from a program. A result grows while a sentence is said, so `use-dictation.ts` counts words and not results.
 - **Prices** in `server/ai/catalog.ts` are from the companies' own pages, with the day. OpenRouter, xAI and Perplexity say theirs in the list. A model nobody knows the price of counts as much as the dearest one there, so the limit per month stops too early rather than never.
 
 ## Google
@@ -57,7 +59,8 @@ Read on 2026-12-24. One driver for each way of talking, in `server/ai/providers/
 - Gmail sends 500 emails a day from a personal account and 2,000 from Workspace ([limits](https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace)). A Workspace on trial also gets 500, and keeps that until it has paid $100 in total. For cold email, stay far below that.
 - A send that timed out is looked up in Sent before it is tried again.
 - `messages.rfcMessageId` of an email that failed means it may have left all the same. A clear no from Google takes it away again, so only then is an email written anew or handed to another mailbox.
-- An email that waited for Google asks again before it goes out by itself: an answer since, the never-email list, a pause, the hours, and whether the automation is over for them.
+- An email that bounced is in Sent all the same. Its old ID is taken off before it is sent again, or the copy in Sent would count as the new one and nothing would go out.
+- An email that waited for Google asks again before it goes out by itself: a reply since, the never-email list, a pause, the hours, and whether the automation is over for them.
 - After waking up nothing goes on until every mailbox was read, or 10 minutes have passed.
 
 ## Twilio
@@ -109,11 +112,18 @@ Read on 25 December 2026: [limits](https://developers.cloudflare.com/durable-obj
 - Its SQLite knows no functions of ours, no `median`, no temporary tables, no `begin` or `savepoint`, at most 100 values, 100 KB, 5 selects joined with `union` and 50 characters in a `like`. `sqlite.ts` takes care of most of it. A pattern that somebody typed goes through `instr`.
 - **Every row that is read is counted**: 5 million a day on the free plan, 100,000 written, and one more for each index a row is in. What is asked every few seconds needs an index. Sorting without one counts twice. `sqlite.ts` keeps small answers until something is written to their tables, so ask the same question with the same values: a time in it that changes with every call is always a new question.
 - Measured in the runtime on 25 December 2026, 3 people with a page open each, 3 inboxes, 2,000 contacts, 8,000 messages: about 290,000 rows a day with nobody there, a message sent about 11,000, ten letters in the search 97,000. The call log reads about 200 of 4,800 calls. The reports are the most expensive page: 519,000 each time, 410,000 of it for the table of teammates, which goes through all messages of the last months four times. Moving in takes about 80,000 written rows with 3,000 messages and 149,000 with 8,000, which is why the free plan ends there. Importing somebody takes 13.
-- Over a daily limit nothing starts until midnight UTC. An open tab must not ask for things by itself.
+- Over a daily limit nothing starts until midnight UTC. An open tab must not ask for things by itself. The limits are for the whole account, so another Worker in it takes from the same day.
+- Each try to open the live updates counts as a request, also on a day that is used up. An open tab then tries once a minute.
+- `usage.ts` counts rows, requests and alarms towards them (an alarm is a request, and one written row when it is set). At 80% the card of Cloudflare says so, and one line goes under the bell. Exact numbers for the account would need another right on the token. The 13,000 GB-s of running time are left out: one object that is always awake takes about 11,000 of them every day.
+- The CRM hears of the paid plan only with an update. An account that went on far above a daily limit cannot be on the free one, so `usage.ts` stops counting for it.
+- Used up, the Worker shows a page of ours (`server/host/page.ts`) with the time in the visitor's own time zone. That works for rows and running time. Above 100,000 requests a day Cloudflare answers with its own page, error 1027, and nothing of ours runs. How it words a used-up day is not written anywhere, so `limits.ts` goes by what it looks like. The warning does not depend on that.
+- An object that ran for too long or took too much memory was only cut off, and is back in a moment. Cloudflare says "exceeded" there too, so `limits.ts` leaves those out. A limit the owner set on what the paid plan may cost does not end at midnight either.
+- The new day may begin a moment late there. For five minutes after midnight UTC `backAt` still names that midnight, and not the next one.
 - Its clock is UTC, whatever `TZ` says. `date.ts` takes the place of `Date` in the whole program and goes by the time zone of the business. Libraries that build on `Date` go through it as well, so try a change with `tests/host-cloudflare-standins.test.ts`: once every day began "now", and no daily limit held.
 - 128 MB of memory for everything. Files go in and out in pieces of a megabyte, never as a whole.
 - On the free plan 50 requests may go out for each thing that comes in, and an alarm is such a thing.
 - **One Worker does not get to another one at the same `workers.dev` address** ([error 1042](https://developers.cloudflare.com/workers/observability/errors/)), and the booking page is one. The flag `global_fetch_strictly_public` in `scripts/build-cloudflare.mjs` lets the CRM ask the way everybody does.
+- Its `fetch` refuses `redirect: 'error'`. A request that carries a key says `redirect: 'manual'` instead, and a redirect counts as a no (`wire.ts`), because a key must not travel on to another address.
 - There is no room for a second database, and without one the records in a connected Supabase cannot be brought to a new version. The computer that brings the update does it (`bringAlong` in `server/sync/engine.ts`).
 - An empty Worker is there as soon as the screens were sent, also when the program is refused after that. It has no tags yet, and the first program in it still has to bring its migration.
 - A new version waits five minutes for an object that never sleeps, unless the upload says `immediate`.
@@ -148,10 +158,21 @@ Read on 2026-12-25. The CRM runs there in one [Sandbox](https://vercel.com/docs/
 - An open is a tiny picture being loaded. Gmail loads it from its own servers, Apple Mail loads it for everyone, and some mail filters click every link. What looks like a machine is not counted, so opens are an estimate. Replies and bounces are exact.
 - The copy in the CRM has no picture and no counted links in it, so your own look there never counts. A look at the sent copy in Gmail does.
 
+## Browsers
+- `crypto.randomUUID` is missing in a page that stands inside a website without https, even when the page itself has it. The booking page makes its ids by hand.
+- A frame in other colors than the website around it gets a white or black sheet behind it. `color-scheme` on the frame prevents that.
+- Safari stops scrolling when the page around a frame gets shorter meanwhile. The booking page sends its height together with the place to scroll to.
+- A box with `type="email"` or `type="url"` does not say where the cursor is. The opening needs to know, so its boxes are plain text with an `inputMode`.
+- `EventSource` does not say why it was refused. `queries.ts` asks `/api/health` after that, and the answer says when it is only the free day at Cloudflare.
+- Chrome on Android allows notifications and then throws when one is made (`alerts.ts`).
+- A browser holds on to something on the page while the rest grows. The empty part at the end of a long list has `overflow-anchor: none`, or a jump into it runs on to the very end.
+
 ## SQLite
 - Drizzle transactions with better-sqlite3 cannot be `async`. Talk to other services before or after, never inside one.
 - Never copy `crm.db` without its `-wal` file while the CRM runs. `backupNow()` does it right.
 - Timers longer than about 24 days fire at once in Node. Everything planned lives in a table that is checked every few seconds.
+- A `+` in front of a column in a question, as in `activity.ts`, is no typo. It keeps SQLite off the index of that column, which holds everybody else's changes of the same minutes and takes longer with each of them.
+- With `--watch`, as in `npm run dev`, Node sends messages of its own to a worker. `takeApart` in `web.ts` only listens to the ones with an answer or an error.
 - When the computer sleeps nothing runs, and all of it is late at once on waking. Sends have a "too late" limit, so nobody gets a text at 3 in the morning.
 
 ## A local app is still on the internet

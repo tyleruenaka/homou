@@ -29,5 +29,5 @@ export function lineOf(w: WorkflowSummary, names: Names): { who: string; now: st
 
 // ---- People ----
 
-export const PERSON_STATE: Record<PersonStatus, string> = { waiting: 'Waiting', active: 'In it now', paused: 'Paused', replied: 'Answered', done: 'Finished', bounced: 'Bounced', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Failed' }
+export const PERSON_STATE: Record<PersonStatus, string> = { waiting: 'Waiting', active: 'In it now', paused: 'Paused', replied: 'Replied', done: 'Finished', bounced: 'Bounced', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Failed' }
 export const OVER: PersonStatus[] = ['replied', 'done', 'bounced', 'unsubscribed', 'stopped']

@@ -33,7 +33,7 @@ export function useBookingPages() {
   const { data: cloud } = useCloud()
   const base = cloud?.connected && !cloud.starting ? cloud.url : null
   const open = (type: Calendar) => type.active && bookingOf(type).on
-  return { ready: cloud ? !!base : null, /** One page with every type that is on. */ all: base && `${base}/b`, urlOf: (type: Calendar) => (base && open(type) ? `${base}/b/${type.slug}` : null), /** Has a page, which nobody can open yet. */ waits: (type: Calendar) => !!cloud && !base && open(type) }
+  return { ready: cloud ? !!base : null, /** One page with every type that is on. */ all: base && `${base}/b`, urlOf: (type: Calendar) => (base && open(type) ? `${base}/b/${type.slug}` : null), /** Has a page, which nobody can open yet. */ waits: (type: Calendar) => !!cloud && !base && open(type), outdated: cloud?.needsToken ? cloud.problem : null }
 }
 
 export function CopyLink({ url, label = 'Copy link', variant = 'ghost', size, children }: { url: string; label?: string; variant?: 'ghost' | 'outline' | 'default'; size?: 'icon-sm' | 'icon-xs' | 'sm' | 'xs'; children?: ReactNode }) {

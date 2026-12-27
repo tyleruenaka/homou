@@ -141,7 +141,7 @@ function Disconnect() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect Cloudflare?</AlertDialogTitle>
-          <AlertDialogDescription>New emails are not counted any more, and you get no new booking links. Your booking links stay up for what you already sent, so people can still book and unsubscribe.{online && ' Your CRM itself stays online.'}</AlertDialogDescription>
+          <AlertDialogDescription>New emails are not tracked any more, and you get no new booking links. Your booking links stay up for what you already sent, so people can still book and unsubscribe.{online && ' Your CRM itself stays online.'}</AlertDialogDescription>
         </AlertDialogHeader>
         <label className="flex gap-3 rounded-md border p-3 text-sm">
           <Checkbox className="mt-0.5" checked={remove} onCheckedChange={v => setRemove(v === true)} />

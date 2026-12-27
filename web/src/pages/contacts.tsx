@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { BulkBar } from '@/features/contacts/bulk-bar'
 import { ColumnMenu } from '@/features/contacts/column-menu'
-import { contactColumns, defaultColumns, nameColumn } from '@/features/contacts/columns'
+import { contactColumns, DEFAULT_COLUMNS, nameColumn } from '@/features/contacts/columns'
 import { DuplicatesDialog } from '@/features/contacts/merge'
 import { exportContacts } from '@/features/contacts/export'
 import { GoingOutStrip } from '@/features/contacts/going-out'
@@ -45,7 +45,7 @@ export default function ContactsPage() {
   const { data: lists, isPending: listsPending } = useSmartLists()
   const { data: customFields = [], isPending: fieldsPending } = useFields()
   const sources = useFieldSources()
-  const me = useMe(), team = usePeople().team.length > 0, usual = defaultColumns(team), may = useMay(), whose = useWhoseHere('contacts', 'all')
+  const me = useMe(), team = usePeople().team.length > 0, usual = DEFAULT_COLUMNS, may = useMay(), whose = useWhoseHere('contacts', 'all')
   const [allColumns, saveAllColumns, columnsPending] = usePref('contact_columns', usual)
   const [allSort, saveAllSort, sortPending] = usePref<ListSort>('contact_sort', NEWEST)
 
@@ -107,8 +107,8 @@ export default function ContactsPage() {
   useEffect(() => { if (wanted && team) { setWhose(wanted); change({ who: null }) } }, [wanted, team, setWhose, change])
   useAssignKey(() => (sheet.kind || !selected.size ? null : 'ticked'))
   const onAssign = useCallback((id: string) => { if (mobile || !shown.includes('assignedId')) { open(id); openAssign(`contact:${id}`) } else openAssign(`row:${id}`) }, [mobile, shown, open])
-  const choices = useMemo(() => contactColumns(customFields, team), [customFields, team])
-  const columns = useMemo(() => (mobile ? [nameColumn(true, !cold)] : [nameColumn(false, !cold, team), ...shown.map(id => choices.find(c => c.id === id)).filter(c => c !== undefined)]), [mobile, cold, shown, choices, team])
+  const choices = useMemo(() => contactColumns(customFields), [customFields])
+  const columns = useMemo(() => (mobile ? [nameColumn(true, !cold)] : [nameColumn(false, !cold), ...shown.map(id => choices.find(c => c.id === id)).filter(c => c !== undefined)]), [mobile, cold, shown, choices])
 
   const view = new URLSearchParams(params)
   for (const k of ['open', 'contact', 'company', 'deal', 'sheet', 'import']) view.delete(k)
@@ -136,7 +136,7 @@ export default function ContactsPage() {
         {may('write') && <Button size="sm" title="Add contact (N)" onClick={add}><Plus /><span className="@max-[25rem]:sr-only">Add contact</span></Button>}
       </>
     }>
-      <div className="relative flex h-full flex-col">
+      <div className="@container/list relative flex h-full flex-col">
         <GoingOutStrip />
         <SmartListTabs lists={lists ?? []} active={listId} contents={contents} onSelect={select} />
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
@@ -161,12 +161,12 @@ export default function ContactsPage() {
           {head.isError ? (
             <div className="grid h-full place-items-center"><EmptyState icon={Users} title="Could not load your contacts" description={head.error.message}><Button variant="outline" onClick={() => void head.refetch()}>Try again</Button></EmptyState></div>
           ) : (
-            <RecordTable place={url} name="contact" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={waiting || head.isPending}
-              selected={selected} onSelect={setSelected} onOpen={open} onPeek={open} onAssign={team ? onAssign : undefined} openId={openId}
+            <RecordTable place={`${url} ${whose.who}`} name="contact" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={waiting || head.isPending}
+              selected={selected} onSelect={setSelected} onOpen={open} onPeek={open} onAssign={onAssign} openId={openId}
               empty={cold && !narrowed ? (
-                <EmptyState icon={Send} title="No cold leads" description="People you only write to in an automation wait here, so they do not crowd your contacts. Whoever answers becomes a lead by themselves.">{may('automations') && <Button variant="outline" asChild><Link to="/workflows">Go to automations</Link></Button>}</EmptyState>
+                <EmptyState icon={Send} title="No cold leads" description="People you only write to in an automation wait here, so they do not crowd your contacts. Whoever replies becomes a lead by themselves.">{may('automations') && <Button variant="outline" asChild><Link to="/workflows">Go to automations</Link></Button>}</EmptyState>
               ) : narrowed && head.data?.cold ? (
-                <EmptyState icon={UserRoundSearch} title={search ? `Only cold leads match "${search}"` : 'Only cold leads match'} description="They are kept apart from your contacts until they answer."><Button variant="outline" onClick={() => select(COLD)}>Show {plural(head.data.cold, 'cold lead')}</Button></EmptyState>
+                <EmptyState icon={UserRoundSearch} title={search ? `Only cold leads match "${search}"` : 'Only cold leads match'} description="They are kept apart from your contacts until they reply."><Button variant="outline" onClick={() => select(COLD)}>Show {plural(head.data.cold, 'cold lead')}</Button></EmptyState>
               ) : narrowed || list ? (
                 <EmptyState icon={UserRoundSearch} title={search ? `Nobody matches "${search}"` : 'Nobody matches right now'} description={search ? 'Try part of a name, an email, a phone number or a company.' : list ? 'People join this list by themselves as soon as they fit its filters.' : 'Try removing a filter.'}>
                   {(search || !list) && <Button variant="outline" onClick={() => change(list ? { q: null } : { q: null, filters: null })}>{search ? 'Clear search' : 'Clear filters'}</Button>}

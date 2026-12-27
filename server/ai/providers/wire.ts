@@ -22,11 +22,11 @@ const parsed = (text: string) => { try { return JSON.parse(text) } catch { retur
 /** Some repeat the key when they say no. It goes no further than here, not even into the log. */
 const withoutKey = (text: string, headers: Record<string, string>) => ['authorization', 'x-goog-api-key'].flatMap(h => headers[h]?.replace('Bearer ', '') || []).reduce((t, key) => t.replaceAll(key, '[key]'), text)
 async function open(url: string, init: RequestInit & { headers: Record<string, string> }) {
-  // A key must not travel on to another address.
-  const res = await fetch(url, { redirect: 'error', ...init })
+  const res = await fetch(url, { redirect: 'manual', ...init })
   if (!res.ok) throw new SaidNo(res.status, parsed(withoutKey(await res.text(), init.headers)), res.headers)
   return res
 }
+export async function postForm(url: string, headers: Record<string, string>, body: FormData): Promise<Json> { return (await open(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(pace.silence) })).json() }
 export async function getJson(url: string, headers: Record<string, string>, body?: Json): Promise<Json> {
   const res = await open(url, { method: body ? 'POST' : 'GET', headers: { ...headers, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(pace.list) })
   return await res.json() as Json

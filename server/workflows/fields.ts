@@ -47,8 +47,7 @@ function convert(def: FieldDef, value: unknown): unknown {
   }
 }
 
-/** Saves values by merge path across the contact, their company and the opportunity. Null clears. Returns "Label: value" for the log. */
-export function setFields(run: WorkflowRun, values: Record<string, unknown>): string[] {
+export function patchesFrom(values: Record<string, unknown>) {
   const defs = writableFields(), said: string[] = []
   const patches: Record<string, Record<string, any>> = { contact: {}, company: {}, opportunity: {} }
   for (const [path, value] of Object.entries(values)) {
@@ -60,7 +59,10 @@ export function setFields(run: WorkflowRun, values: Record<string, unknown>): st
     else patches[object].custom = { ...patches[object].custom, [key]: saved }
     said.push(value == null || value === '' ? `${def.label} cleared` : `${def.label}: ${Array.isArray(value) ? value.join(', ') : String(value)}`)
   }
-  const { contact, company, opportunity } = patches
+  return { patches, said }
+}
+export function setFields(run: WorkflowRun, values: Record<string, unknown>): string[] {
+  const { patches: { contact, company, opportunity }, said } = patchesFrom(values)
   if (Object.keys(contact).length) {
     if (!run.contactId) throw new AppError('There is no contact in this automation to update')
     updateContact(run.contactId, contact)

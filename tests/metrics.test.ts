@@ -318,7 +318,8 @@ describe('every source', () => {
     expect(table(ask({ source: 'ai_runs', measures: [{ metric: 'agent_runs' }, { metric: 'value' }], groupBy: { field: 'ai.agent_id' } }))).toEqual({ 'Reply bot': [1, 0.25] })
   })
   it('custom fields can be counted, grouped and added up', () => {
-    createField({ object: 'contact', name: 'Plan size', type: 'money' }); createField({ object: 'contact', name: 'Tier', type: 'select', options: ['Gold', 'Silver'] })
+    createField({ object: 'contact', name: 'Plan size', type: 'money' }); createField({ object: 'contact', name: 'Tier', type: 'select', options: ['Gold', 'Silver'], folder: 'Plan' })
+    expect(catalogInfo().find(s => s.key === 'contacts')!.fields.filter(f => f.folder).map(f => [f.path, f.folder])).toEqual([['contact.tier', 'Plan']])
     person({ custom: { plan_size: 12.5, tier: 'Gold' } }); person({ custom: { plan_size: 7.5, tier: 'gold' } }); person({ custom: { tier: 'Silver' } }); person()
     const d = ask({ source: 'contacts', measures: [{ op: 'sum', field: 'contact.plan_size' }, { op: 'count' }], groupBy: { field: 'contact.tier' } })
     expect(table(d)).toEqual({ Gold: [2000, 2], Silver: [0, 1], 'No tier': [0, 1] })

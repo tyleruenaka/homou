@@ -116,8 +116,8 @@ export const USES = {
   booking_links: { what: 'Booking links', many: true, need: 'cloud', without: 'You can set up the page already, and book people in yourself.' },
   booking: { what: 'Booking', need: 'calendar' },
   website_chat: { what: 'Your website chat', need: 'cloud', without: 'You can choose how it looks and what it asks already.' },
-  unsubscribe_links: { what: 'Unsubscribe links', many: true, need: 'cloud', without: 'Your emails ask people to answer "stop" instead, and that works.' },
-  opens_clicks: { what: 'Counting opens and clicks', need: 'cloud', why: 'Their mail app has to tell somebody that an email was opened, and it cannot reach this computer. A small page of yours at Cloudflare takes the message.', without: 'Answers and emails that come back are counted anyway.' },
+  unsubscribe_links: { what: 'Unsubscribe links', many: true, need: 'cloud', without: 'Your emails ask people to reply "stop" instead, and that works.' },
+  opens_clicks: { what: 'Tracking opens and clicks', need: 'cloud', why: 'Their mail app has to tell somebody that an email was opened, and it cannot reach this computer. A small page of yours at Cloudflare takes the message.', without: 'Replies and bounces are counted anyway.' },
   email: { what: 'Email', need: 'google' },
   meet_links: { what: 'Google Meet links', many: true, need: 'google_calendar', why: 'Google makes the link when an appointment goes into your Google Calendar.', without: 'Appointments are saved without a link. A phone call, an address or a link of your own works right away.' },
   invitations: { what: 'Invitations', many: true, need: 'google_calendar', why: 'Google sends them, from the calendar an appointment goes into.', without: 'Appointments are saved here, and you tell people yourself.' },
@@ -165,6 +165,8 @@ export const STORED_TWICE = 'Everything is saved on this computer, and a second 
 /** Once the CRM itself runs online. */
 export const STORED_ONLINE = 'Everything is saved in your CRM online, on your own account there.'
 export const BACKUPS = 'A backup is made every day, and it is on this same computer. It helps when something was deleted, not when the computer is lost.'
+
+export const DICTATION = 'Nothing here can listen yet. Claude only reads, so dictation needs OpenAI or Groq connected with an API key.'
 
 /** What happens while this computer is off, said once when it starts to matter. */
 export const SLEEP = {

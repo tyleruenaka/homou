@@ -59,7 +59,7 @@ export function freeAt(m: Pick<Mailbox, 'id' | 'gapMin' | 'gapExtra' | 'restUnti
 type Known = Mailbox & Pick<MailboxView, 'connected' | 'fix'>
 /** What keeps it from sending until someone does something about it, to follow after "which". */
 export const stopped = (m: Pick<Known, 'connected' | 'paused' | 'pausedReason' | 'fix'>) =>
-  !m.connected ? 'is not connected any more' : m.paused ? (m.pausedReason ? 'paused itself, because too many of its emails came back' : 'is paused') : m.fix === 'sign_in' ? 'needs you to sign in again' : m.fix ? 'has a problem you can fix under Mailboxes' : null
+  !m.connected ? 'is not connected any more' : m.paused ? (m.pausedReason ? 'paused itself, because too many of its emails bounced' : 'is paused') : m.fix === 'sign_in' ? 'needs you to sign in again' : m.fix ? 'has a problem you can fix under Mailboxes' : null
 /** Whether this mailbox may send an email of an automation right now. If not, `why` follows after "which", and `until` is when that ends by itself. `own` is the pace of the automation. */
 export function canSendNow(m: Known & Pick<MailboxView, 'sentToday' | 'limitToday'>, now = Date.now(), own?: Pace | null): { ok: boolean; why: string | null; until: number | null } {
   const no = (why: string, until: number | null = null) => ({ ok: false, why, until })

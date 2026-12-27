@@ -29,7 +29,7 @@ import { PERSON_STATE } from './state'
 type Row = PersonView & { name: string }
 /** `quiet` ones live behind "More", and only when there is someone. */
 const FILTERS: { value: string; label: string; quiet?: boolean }[] = [
-  { value: '', label: 'Everyone' }, { value: 'waiting', label: 'Waiting' }, { value: 'active', label: 'In it now' }, { value: 'answered', label: 'Answered' }, { value: 'interested', label: 'Interested' }, { value: 'done', label: 'Finished' },
+  { value: '', label: 'Everyone' }, { value: 'waiting', label: 'Waiting' }, { value: 'active', label: 'In it now' }, { value: 'answered', label: 'Replied' }, { value: 'interested', label: 'Interested' }, { value: 'done', label: 'Finished' },
   ...(['paused', 'bounced', 'unsubscribed', 'stopped', 'failed'] as const).map(s => ({ value: s, label: PERSON_STATE[s], quiet: true })),
 ]
 /** A label from the stats is a filter too, without a place of its own at the top. */
@@ -51,11 +51,8 @@ export function PeopleTab({ workflow, onAdd }: { workflow: WorkflowSummary; onAd
   // Not in an effect: those run again when this screen comes back after setting something up.
   const [ofKey, setOfKey] = useState(key)
   if (ofKey !== key) { setOfKey(key); setSelected(new Set()) }
-  /** Rows further down are not loaded yet, so ticking all of them asks for their ids first. */
-  const select = (next: Set<string>) => {
-    setSelected(next)
-    if ([...next].some(x => x.startsWith('row-'))) everyone(id, filter).then(all => setSelected(new Set(all.map(p => p.id))), showError)
-  }
+  const select = (next: Set<string>) => setSelected(new Set([...next].filter(x => !x.startsWith('row-'))))
+  const selectAll = () => void everyone(id, filter).then(all => setSelected(new Set(all.map(p => p.id))), showError)
   const emails = emailSteps(workflow.draft).length > 0, opens = emails && { ...DEFAULT_EMAIL, ...workflow.settings.email }.trackOpens, boxes = !!workflow.settings.sending, runs = workflow.status === 'published'
   const columns = useMemo((): RecordColumn<Row>[] => {
     const name: RecordColumn<Row> = { id: 'name', label: 'Name', width: mobile ? 300 : 230, cell: p => (
@@ -67,11 +64,11 @@ export function PeopleTab({ workflow, onAdd }: { workflow: WorkflowSummary; onAd
       { id: 'status', label: 'Where they are', width: 280, cell: p => <PersonState person={p} /> },
       { id: 'nextAt', label: 'Next', width: 100, cell: p => (runs && p.nextAt && !p.where.startsWith('Waits for') && (p.status === 'waiting' || p.status === 'active') ? <span className="text-muted-foreground" title={dateTime(p.nextAt)}>{p.nextAt < Date.now() + 60_000 ? 'Up next' : shortWhen(p.nextAt)}</span> : null) },
       ...(emails ? [{ id: 'opens', label: 'Opened', width: 80, right: true, descFirst: true, cell: (p: Row) => <span className={cn(!p.opens && 'text-muted-foreground')}>{opens || p.opens ? p.opens : '–'}</span> }] : []),
-      { id: 'interest', label: 'Answer', width: 140, cell: p => (p.interest || p.lastAnswerAt ? <InterestMenu value={p.interest} name={p.name} onChange={interest => void updatePeople(id, [p.id], { interest })} /> : null) },
+      { id: 'interest', label: 'Reply', width: 140, cell: p => (p.interest || p.lastAnswerAt ? <InterestMenu value={p.interest} name={p.name} onChange={interest => void updatePeople(id, [p.id], { interest })} /> : null) },
       ...(boxes ? [{ id: 'mailbox', label: 'Mailbox', width: 170, cell: (p: Row) => p.mailboxEmail?.includes('@') && <span className="text-muted-foreground" title={p.mailboxEmail}>{p.mailboxEmail}</span> }] : []),
     ]
   }, [mobile, id, emails, opens, boxes, runs])
-  const place = `${id} ${key} ${sort.by}${sort.dir}`, step = at ? find(workflow.draft, at)?.step : null
+  const place = `${id} ${key}`, step = at ? find(workflow.draft, at)?.step : null
   const tabs = FILTERS.filter(f => !f.quiet && (!f.value || f.value === shown.value || !counts || counts[f.value])), quiet = FILTERS.filter(f => f.quiet && counts?.[f.value]), more = shown.quiet
   const everybody = counts?.all ?? workflow.people.total, person = params.get('person'), nobody = !everybody && !shown.value && !search && !at
   return (
@@ -98,7 +95,7 @@ export function PeopleTab({ workflow, onAdd }: { workflow: WorkflowSummary; onAd
               : <EmptyState icon={Users} title="Nobody is in it yet" description={workflow.draft.triggers.length ? 'People show up here as soon as something starts it. You can also add them yourself.' : 'Drop in a file from your lead tool, or pick people from your contacts.'}><Button variant="outline" onClick={onAdd}><UserPlus />Add people</Button></EmptyState>} />
         )}
       </div>
-      {selected.size > 0 && <Bulk id={id} ids={selected} total={total} failed={shown.value === 'failed'} filter={filter} onAll={() => select(new Set(ids))} onClear={() => setSelected(new Set())} />}
+      {selected.size > 0 && <Bulk id={id} ids={selected} total={total} failed={shown.value === 'failed'} filter={filter} onAll={selectAll} onClear={() => setSelected(new Set())} />}
       <PersonSheet workflow={workflow} personId={person} row={ids.includes(person ?? '') ? rowAt(ids.indexOf(person!)) : undefined} onClose={() => set({ person: null })} />
     </div>
   )
@@ -124,7 +121,7 @@ function Bulk({ id, ids, total, failed, filter, onAll, onClear }: { id: string; 
     <>
       {/* Toasts sit above the bar instead of on top of its buttons. */}
       <style>{'[data-sonner-toaster] { --offset-bottom: 5rem !important; --mobile-offset-bottom: 5rem !important }'}</style>
-      <div role="toolbar" aria-label="Actions for the selected people" className="absolute inset-x-3 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-xl border bg-popover p-1.5 shadow-lg [scrollbar-width:none] [&>*]:shrink-0">
+      <div role="toolbar" aria-label="Actions for the selected people" className="absolute inset-x-3 bottom-14 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-0.5 overflow-x-auto rounded-xl border bg-popover p-1.5 shadow-lg [scrollbar-width:none] [&>*]:shrink-0">
         <Button variant="ghost" size="icon-sm" aria-label="Clear selection" title="Clear selection" onClick={onClear}><X /></Button>
         <span className="pr-2 font-medium tabular-nums">{list.length.toLocaleString()} selected</span>
         {list.length < total && <Button variant="ghost" size="sm" className="text-brand" onClick={onAll}>Select all {total.toLocaleString()}</Button>}

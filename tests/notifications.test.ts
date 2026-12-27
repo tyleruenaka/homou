@@ -88,3 +88,8 @@ it('survives a night of answers', async () => {
   const list = await (await app.request('http://localhost:4747/api/notifications', { headers: { host: 'localhost:4747' } }, { door: 'home' })).json() as unknown[]
   expect(list).toHaveLength(1)
 })
+
+it('keeps what kind of news it is for somebody alone too, so they can choose what their computer shows', () => {
+  wrote('Ann'); notify('Ann is waiting', { kind: 'question' }); notify('A mailbox paused itself')
+  expect(db.select().from(notifications).all().map(n => [n.title, n.kind])).toEqual(expect.arrayContaining([['Ann is waiting', 'question'], ['A mailbox paused itself', 'trouble']]))
+})

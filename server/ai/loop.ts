@@ -24,14 +24,14 @@ import { getTask } from '../services/tasks.ts'
 import { hasSecret } from '../providers/github.ts'
 import { ai } from '../lib/ai-hooks.ts'
 import { modelFiles } from './attach.ts'
-import { deny, failHalfDone, requestApproval, sentSince } from './approvals.ts'
+import { deny, failHalfDone, heldKey, requestApproval, sentSince } from './approvals.ts'
 import { addUsage, aiSettings, assertReady, assertWithinCap, callModel, saveRun } from './client.ts'
 import { isBest } from './companies.ts'
 import { conversationText } from './context.ts'
 import { findTool, getTool, parseArgs, TOOLS, type Tool } from './all-tools.ts'
 import { shareableFiles } from './tools-knowledge.ts'
 import { assertMay, useAs } from './use-as.ts'
-import { FILTERS, inReach, manual, MORE, takesFilters, USE, WHOSE } from './toolbox.ts'
+import { FILTERS, inReach, manual, MINE, MORE, takesFilters, USE, WHOSE } from './toolbox.ts'
 import { nowLine } from './voice.ts'
 import { inTheirName, payerOf } from './whose.ts'
 
@@ -228,14 +228,13 @@ export const stopLive = (which: (s: Session) => boolean) => { for (const { s, st
 /** One run at a time per agent and contact, also when one carries on after a yes. These promises never fail. */
 export const busy = new Map<string, Promise<unknown>>()
 export const workKey = (agentId: string, contactId?: string | null) => `${agentId}:${contactId ?? ''}`
-const heldKey = (runId: string) => `ai_held:${runId}`
 const runRow = (id: string) => { const run = db.select().from(aiRuns).where(eq(aiRuns.id, id)).get(); if (!run) throw notFound('Run'); return run }
 const pendingFor = (runId: string) => db.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.runId, runId), eq(approvals.status, 'pending'))).all()
 
 /** Steps left to round off a run that has used all of its own: answer, leave a comment, tell the owner. */
 const ROUND_OFF = 4
 /** Lets Claude work with its tools until it is finished or everything left needs a yes. `more` is added to the prompt this time only. Failures are saved on the run and thrown. */
-export const runSession = (s: Session, on: Live = {}, more = ''): Promise<AiRun> => runAs({ ...currentActor(), by: askerOf(s), eyes: null, looks: false }, () => work(s, on, more))
+export const runSession = (s: Session, on: Live = {}, more = ''): Promise<AiRun> => runAs({ ...currentActor(), by: askerOf(s), ...(s.agentId && !s.byHand && { alone: false }), eyes: null, looks: false }, () => work(s, on, more))
 /** The CRM itself keeps the books of a run. Only its tools and its prompt are in somebody's name. */
 async function work(s: Session, on: Live, more: string): Promise<AiRun> {
   const stop = new AbortController()
@@ -259,7 +258,7 @@ async function work(s: Session, on: Live, more: string): Promise<AiRun> {
   }
   try {
     const reply = await callModel({
-      system: all.some(takesFilters) ? `${s.system}\n\n${FILTERS}${alone() ? '' : `\n${WHOSE}`}` : s.system, prompt: s.prompt + more, files: modelFiles(s.fileIds ?? []), effort: !s.agentId && isBest(s.model) ? 'medium' : 'low', model: s.model, who: payer(s), maxTurns: s.maxSteps + 1 + (s.agentId ? ROUND_OFF : 0), signal: stop.signal, timeoutMs: 10 * 60_000, urgent: !s.agentId, onUsage: u => addUsage(s.runId, u),
+      system: all.some(takesFilters) ? `${s.system}\n\n${FILTERS}\n${alone() ? MINE : WHOSE}` : s.system, prompt: s.prompt + more, files: modelFiles(s.fileIds ?? []), effort: !s.agentId && isBest(s.model) ? 'medium' : 'low', model: s.model, who: payer(s), maxTurns: s.maxSteps + 1 + (s.agentId ? ROUND_OFF : 0), signal: stop.signal, timeoutMs: 10 * 60_000, urgent: !s.agentId, onUsage: u => addUsage(s.runId, u),
       check: () => { assertStill(s); assertReady({ background: !!s.agentId && !s.byHand, model: s.model, who: payer(s) }); const agent = agentOf(s); if (agent) assertWithinCap(agent) },
       onText: delta => { streamed += delta; on.onText?.(delta) },
       tools: [

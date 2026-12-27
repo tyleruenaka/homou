@@ -16,7 +16,7 @@ import { NOTICE } from '../shared/calls.ts'
 import { FIRST_ID } from '../shared/team.ts'
 import { playCalls, type Leg } from './fake-calls.ts'
 import { SID, startFakeTwilio, TOKEN } from './fake-twilio.ts'
-import { ADA, ask, KIM, makeTeam, SAM } from './team-world.ts'
+import { ADA, ask, KIM, makeTeam, NOON, put, SAM } from './team-world.ts'
 
 /** Calls from the first ring to the log, with the real script at a Twilio that plays them: handing one over, one's own phone, spoken greetings, and what happens when the script breaks. */
 const [MAIN, SAMS, CUSTOMER] = ['+14155550100', '+14155550135', '+16285557001']
@@ -359,6 +359,29 @@ describe('to another number', () => {
     net.pass(20); net.hangUp(customer); await written()
     expect([logged(), logged(OTHER)]).toMatchObject([[{ status: 'completed', who: SAM }], []])
   })
+  it('can be asked first during a call that was made here too, and it stays one call with one recording', async () => {
+    await phone(ADA, 'PATCH', `/lines/${lineOf(MAIN).sid}`, { record: true })
+    const { sid, customer } = await calling(), out = net.legs.find(l => l.row.sid === sid)!, talk = await asks(SAM, out, { phone: OTHER })
+    expect([out.row.status, customer.row.status, customer.heard.at(-1), net.ringing()]).toEqual(['completed', 'in-progress', 'music', [OTHER]])
+    const person = net.pickUp(OTHER); net.pass(20)
+    expect([net.talksTo(talk), net.talksTo(customer)]).toEqual([OTHER, undefined])
+    expect(await phone(SAM, 'POST', '/handover/now', { sid })).toMatchObject({ http: 200, state: 'taken' })
+    expect([net.talksTo(customer), talk.row.status]).toEqual([OTHER, 'completed'])
+    net.pass(25); net.hangUp(person)
+    expect(customer.row.status).toBe('completed')
+    await written(); await written()
+    expect([logged(), logged(OTHER), fake.queues]).toMatchObject([[{ status: 'completed', direction: 'out', who: SAM, sec: 60 }], [], []])
+    expect(fake.recordings.map(r => r.duration)).toEqual(['25', '15'])
+    expect(get('select size from files where id = ?', logged()[0].file).size).toBe(fake.recordings.reduce((sum, r) => sum + `audio ${r.sid}`.length, 0))
+  })
+  it('brings back whom we called when the other one does not pick up', async () => {
+    const { sid, customer } = await calling(), out = net.legs.find(l => l.row.sid === sid)!, talk = await asks(SAM, out, { phone: OTHER })
+    net.decline(OTHER); expect([talk.row.status, customer.queue?.name]).toEqual(['no-answer', sid])
+    expect((await phone(SAM, 'POST', '/handover/back', { sid })).http).toBe(200)
+    net.pickUp(browser(SAM)); expect(net.talksTo(customer)).toBe(browser(SAM))
+    net.pass(10); net.hangUp(customer); await written()
+    expect(logged()).toMatchObject([{ status: 'completed', direction: 'out', who: SAM, sec: 25 }])
+  })
   it('never to a number that costs more, one of our own, or the customer', async () => {
     const customer = await talking(SAM), before = customer.row.status
     for (const phone of ['+19005550123', '+442079460123', '+18765550123', MAIN, CUSTOMER, 'nonsense', '']) expect((await give(SAM, customer, { phone })).http).toBe(400)
@@ -493,6 +516,62 @@ describe('one\'s own phone', () => {
   })
 })
 
+describe('the hours kept at Twilio', () => {
+  const SAMS_PHONE = '+14155550121', OTHER = '+14155550144', HOURS = /POST .*Variables/, daily = (end: string) => Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(d => [d, [{ start: '09:00', end }]])), week = daily('17:00')
+  const plan = (ring: unknown) => phone(FIRST_ID, 'PATCH', `/lines/${lineOf(MAIN).sid}`, { ring }), asked = () => at(MAIN).voice_url.split('?ring=')[1]
+  const kept = () => [...fake.services.values()].flatMap(s => s.variables).map((v: any) => v.key).filter(k => k.startsWith('HOURS_')).sort()
+  const loose = () => fake.numbers.flatMap(n => [...n.voice_url.matchAll(/p\d+h([a-z0-9]+)/g)].map(m => `HOURS_${m[1]}`)).filter(h => !kept().includes(h))
+  const seen: string[] = []
+  const night = (on = true) => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + (on ? 9 : -9) * 3_600_000 }), phones = () => { const c = net.callIn(CUSTOMER, MAIN), all = net.ringing(); net.hangUp(c); return all.filter(x => x.startsWith('+')) }
+  beforeEach(async () => {
+    seen.length = 0
+    for (const id of [SAM, KIM]) savePerson(id, { timezone: NOON, hours: week, ringInHours: true })
+    savePerson(SAM, { phone: SAMS_PHONE, ringPhone: true }); savePerson(KIM, { phone: '+14155550111' })
+    globalThis.fetch = async (url, init) => { try { return await real(url, init) } finally { seen.push(...loose()) } }
+  })
+  afterEach(() => { vi.useRealTimers() })
+  it('are there before a number names them, and go after the last one that does', async () => {
+    await plan([[SAM]]); await sendRingPlans(); expect([asked(), kept()]).toEqual(['sam333_p14155550121hsam333', ['HOURS_sam333']])
+    await plan([[SAM], [`${OTHER}@${KIM}`]]); expect([asked(), kept()]).toEqual(['sam333_p14155550121hsam333-p14155550144hkim222', ['HOURS_kim222', 'HOURS_sam333']])
+    savePerson(SAM, { ringInHours: false }); await sendRingPlans(); expect([asked(), kept()]).toEqual(['sam333_p14155550121-p14155550144hkim222', ['HOURS_kim222']])
+    savePerson(SAM, { ringInHours: true }); await sendRingPlans(); expect([asked(), kept()]).toEqual(['sam333_p14155550121hsam333-p14155550144hkim222', ['HOURS_kim222', 'HOURS_sam333']])
+    savePerson(SAM, { ringPhone: false }); fake.break(/POST .*IncomingPhoneNumbers\/PN/, 'fail', 2); await sendRingPlans(); expect(kept()).toEqual(['HOURS_kim222', 'HOURS_sam333'])
+    fake.trouble.length = 0; await sendRingPlans(); expect([asked(), kept()]).toEqual(['sam333-p14155550144hkim222', ['HOURS_kim222']])
+    await plan([[SAM]]); expect([asked(), kept(), seen]).toEqual(['sam333', [], []])
+  })
+  it('have the CRM decide for as long as Twilio does not take them', async () => {
+    savePerson(SAM, { ringPhone: false }); await plan([[SAM]]); savePerson(SAM, { ringPhone: true })
+    fake.break(HOURS, 'fail', 1_000)
+    await sendRingPlans().catch(() => {}); expect([asked(), phones()]).toEqual(['sam333_p14155550121', [SAMS_PHONE]])
+    night(); await sendRingPlans().catch(() => {}); expect([asked(), phones()]).toEqual(['none', []])
+    fake.trouble.length = 0; await sendRingPlans(); await sendRingPlans(); expect([asked(), phones()]).toEqual(['p14155550121hsam333', []])
+    night(false); await sendRingPlans(); expect([phones(), seen]).toEqual([[SAMS_PHONE], []])
+    fake.break(HOURS, 'fail', 1_000); savePerson(SAM, { hours: daily('10:00') }); await sendRingPlans().catch(() => {}); expect([asked(), phones()]).toEqual(['none', []])
+  })
+  it('are sent again when nobody knows whether they got there', async () => {
+    await plan([[SAM]]); await sendRingPlans(); const theirs = () => [...fake.services.values()].flatMap(s => s.variables).find((v: any) => v.key === 'HOURS_sam333').value
+    fake.break(HOURS, 'lose'); savePerson(SAM, { hours: daily('10:00') }); expect((await phone(FIRST_ID, 'PATCH', '/settings', { ringSeconds: 20 })).http).not.toBe(200); expect(theirs()).toMatch(/09:00-10:00/)
+    savePerson(SAM, { hours: week }); await sendRingPlans(); expect([theirs(), asked(), seen]).toEqual([expect.stringMatching(/09:00-17:00/), 'sam333_p14155550121hsam333', []])
+  })
+  it('are put right when a number took an address and the answer got lost', async () => {
+    savePerson(SAM, { ringPhone: false }); await plan([[SAM]])
+    fake.break(/POST .*IncomingPhoneNumbers\/PN/, 'lose', 2); expect((await plan([[SAM], [`${OTHER}@${KIM}`]])).http).toBe(502)
+    fake.trouble.length = 0; await sendRingPlans(); await sendRingPlans(); expect([asked(), kept()]).toEqual(['sam333', []])
+  })
+  it('come in while there is room next to the greetings, and the CRM decides for the rest, without asking again and again', async () => {
+    const many = Array.from({ length: 5 }, (_, i) => `+1415555016${i}`), team = Array.from({ length: 10 }, (_, i) => `m-${i}`); savePerson(SAM, { ringPhone: false })
+    for (const n of many) { await phone(FIRST_ID, 'POST', '/use', { sid: fake.addNumber(n).sid, takeOver: true }); expect((await phone(ADA, 'PATCH', `/lines/${lineOf(n).sid}`, { greeting: 'a'.repeat(400) })).http).toBe(200) }
+    for (const [i, id] of team.entries()) { put('members', { id, name: `Person ${i}`, status: 'active', short: `x0000${i}`, created_at: 10 + i }); savePerson(id, { timezone: NOON, hours: week, phone: `+1415555017${i}`, ringPhone: true, ringInHours: true }) }
+    await plan([team.slice(0, 4), team.slice(4)]).catch(() => {}); await sendRingPlans().catch(() => {}); await sendRingPlans().catch(() => {})
+    expect(kept().length).toBeGreaterThan(0); expect(kept().length).toBeLessThan(10)
+    expect(phones()).toEqual(team.slice(0, 4).map((_, i) => `+1415555017${i}`))
+    fake.requests.length = 0; await sendRingPlans(); expect(fake.requests).toEqual([])
+    night(); await sendRingPlans(); expect([phones(), seen]).toEqual([[], []])
+    expect(asked().match(/h/g)).toHaveLength(kept().length)
+    night(false); const before = kept(); savePerson(team[0], { ringPhone: false }); await sendRingPlans(); await sendRingPlans(); expect([kept().length, kept().includes(before[0]), seen]).toEqual([before.length, false, []])
+  })
+})
+
 it('rings phones in the US and Canada only, here and in the script', () => {
   // Bahamas, Barbados, Bermuda, Jamaica, the Dominican Republic and so on also begin with +1. American Samoa costs as much as they do, and Puerto Rico as much as the rest of the US.
   const far = [242, 246, 264, 268, 284, 345, 441, 473, 649, 658, 664, 684, 721, 758, 767, 784, 809, 829, 849, 868, 869, 876, 900], near = [212, 415, 416, 604, 787, 800, 808, 867, 888, 907, 939]
@@ -606,6 +685,40 @@ describe('one person alone', () => {
     const customer = net.callIn(CUSTOMER, MAIN); net.press(net.pickUp('+14155550123'), '1'); net.pass(20); net.hangUp(customer); await written()
     expect(logged()).toMatchObject([{ status: 'completed', who: null, sec: 20 }])
     await say(FIRST_ID, 'PATCH', `/team/${FIRST_ID}`, { ringPhone: false }); await sendRingPlans()
+    expect(at(MAIN).voice_url).toBe(`https://${getState()!.domain}/voice`)
+  })
+  const OTHER = '+14155550144', plan = (ring: unknown) => phone(FIRST_ID, 'PATCH', `/lines/${lineOf(MAIN).sid}`, { ring }), asked = () => at(MAIN).voice_url.split('?ring=')[1]
+  it('can have calls ring here and then on another phone, and an older script is brought up to date for it', async () => {
+    changeState(s => { s.script = 6 })
+    expect(await plan([[FIRST_ID], [OTHER]])).toMatchObject({ http: 200, lines: expect.arrayContaining([expect.objectContaining({ number: MAIN, ring: [[FIRST_ID], [OTHER]] })]) })
+    expect([getState()!.script, asked()]).toEqual([SCRIPT, '0-p14155550144'])
+    const customer = net.callIn(CUSTOMER, MAIN)
+    expect(net.ringing()).toEqual([browser(FIRST_ID)])
+    net.timeOut(customer); expect(net.ringing()).toEqual([OTHER])
+    const other = net.pickUp(OTHER); expect([other.row.from, other.heard[0], net.talksTo(customer)]).toEqual([MAIN, expect.stringMatching(/^Press 1/), undefined])
+    net.press(other, '1'); expect(net.talksTo(customer)).toBe(OTHER)
+    net.pass(20); net.hangUp(customer); await written()
+    expect(logged()).toMatchObject([{ status: 'completed', who: null, sec: 20 }])
+  })
+  it('can have only another phone ring, whose voicemail does not get the caller', async () => {
+    await plan([[OTHER]]); expect(asked()).toBe('p14155550144')
+    const customer = net.callIn(CUSTOMER, MAIN); expect(net.ringing()).toEqual([OTHER])
+    net.silence(net.pickUp(OTHER)); if (net.ringing().length) net.timeOut(customer)
+    expect(customer.heard.at(-1)).toBe('beep')
+  })
+  it('has the other phone ring only in their hours, and Twilio knows them, so it is right with the computer off', async () => {
+    const day = [{ start: '09:00', end: '17:00' }], there = () => [...fake.services.values()].flatMap(s => s.variables).find((v: any) => v.key === 'HOURS_0')?.value, MINE = `${OTHER}@${FIRST_ID}`
+    await say(FIRST_ID, 'PATCH', '/me', { timezone: 'America/New_York', hours: { mon: day, tue: day } })
+    await plan([[FIRST_ID, OTHER]]); expect([asked(), there()]).toEqual(['0_p14155550144', undefined])
+    await plan([[FIRST_ID, MINE]]); expect([asked(), there()]).toEqual(['0_p14155550144h0', 'America/New_York 09:00-17:00MonTue'])
+    const rings = (at: string) => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(at) }); try { const c = net.callIn(CUSTOMER, MAIN), who = net.ringing(); net.hangUp(c); return who } finally { vi.useRealTimers() } }
+    expect(['2026-12-07T14:00Z', '2026-12-07T21:59Z', '2026-12-07T22:00Z', '2026-12-09T17:00Z'].map(rings)).toEqual([[browser(FIRST_ID), OTHER], [browser(FIRST_ID), OTHER], [browser(FIRST_ID)], [browser(FIRST_ID)]])
+    await plan([[MINE]]); expect(rings('2026-12-07T23:00Z')).toEqual([])
+    await say(FIRST_ID, 'PATCH', '/me', { hours: { wed: day } }); await sendRingPlans(); expect(there()).toBe('America/New_York 09:00-17:00Wed')
+    await plan(null); expect(there()).toBeUndefined()
+  })
+  it('takes no phone abroad, none of its own numbers and no half one', async () => {
+    for (const [to, error] of [['+442079460123', /US and Canada/], [MAIN, /CRM itself/], ['+1415', /whole phone number/]] as const) expect(await plan([[FIRST_ID, to]])).toMatchObject({ http: 400, error: expect.stringMatching(error) })
     expect(at(MAIN).voice_url).toBe(`https://${getState()!.domain}/voice`)
   })
 })

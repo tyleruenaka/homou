@@ -24,7 +24,7 @@ export function InterestMenu({ value, onChange, name, align = 'start', className
       </DropdownMenuTrigger>
       {/* In a table row, a click in the menu must not also open the row. */}
       <DropdownMenuContent align={align} className="w-44" onClick={e => e.stopPropagation()}>
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Their answer means</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Their reply means</DropdownMenuLabel>
         {INTERESTS.map(i => <DropdownMenuItem key={i} onSelect={() => { if (i !== value) onChange(i) }}><span className={cn('size-2 rounded-full', DOT[i])} />{INTEREST_LABELS[i]}{i === value && <Check className="ml-auto" />}</DropdownMenuItem>)}
         {value && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onChange(null)}>No label</DropdownMenuItem></>}
       </DropdownMenuContent>
@@ -49,7 +49,7 @@ export function StateBadge({ workflow: w, className }: { workflow: Pick<Workflow
 export const CampaignBadge = () => <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-brand-soft px-1.5 text-xs font-medium whitespace-nowrap text-brand">Email campaign</span>
 /** A rate with the count behind it. Says so when it is not measured, because 0% would be wrong. */
 export function Rate({ n, of, tracked = true, className }: { n: number; of: number; tracked?: boolean; className?: string }) {
-  if (!tracked && !n && of) return <span className={cn('text-xs whitespace-nowrap text-muted-foreground', className)} title="Opens are not counted">Not counted</span>
+  if (!tracked && !n && of) return <span className={cn('text-xs whitespace-nowrap text-muted-foreground', className)} title="Opens are not tracked">Not tracked</span>
   const p = percent(n, of)
   return <span className={cn('tabular-nums', !p && 'text-muted-foreground', className)}>{p ?? '–'}{p && <span className="block text-xs text-muted-foreground">{n.toLocaleString()}</span>}</span>
 }

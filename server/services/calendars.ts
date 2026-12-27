@@ -14,7 +14,7 @@ import { render } from '../lib/merge.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
 import { heldBefore, undoWindow } from '../lib/undo.ts'
 import { forgetActivity, logActivity, notify } from './activity.ts'
-import { letFollowersGo } from './assign.ts'
+import { adder, letFollowersGo } from './assign.ts'
 import { findContact, touchContact } from './contacts.ts'
 import { buildContext, inWords, personRecord } from './context.ts'
 import { slug } from './fields.ts'
@@ -136,7 +136,7 @@ export function slotRules(cal: Calendar): SlotRules {
   return { id, timezone: getAccount().timezone, durationMin, intervalMin, bufferBeforeMin, bufferAfterMin, minNoticeMin, maxDaysAhead: Math.min(maxDaysAhead, 365), perSlot, availability, daysOff: daysOff.map(d => ({ from: d.from, to: d.to })), dailyLimit: dailyLimits[id] ?? null }
 }
 /** Everybody of the team who is in it. What nobody has is from before there was a team, or was left to the first person. */
-const peopleIn = (a: Pick<Appointment, 'assignedId' | 'withIds'>) => [...new Set([a.assignedId ?? FIRST_ID, ...a.withIds])]
+export const peopleIn = (a: Pick<Appointment, 'assignedId' | 'withIds'>) => [...new Set([a.assignedId ?? FIRST_ID, ...a.withIds])]
 /** Everything that takes up time, of every type, with the free time each wants around it, and who of the team is in it. */
 export function bookedTimes(from: number, to: number, ignoreId?: string): (Booked & { appt: Appointment; who: string[] })[] {
   const types = new Map(listCalendars().map(c => [c.id, c]))
@@ -295,12 +295,11 @@ export function manageTokenOf(a: Pick<Appointment, 'id' | 'manageToken'>) {
 /** Writing down or tidying up one that is over is not news, so no workflow or agent starts because of it. */
 const newsUntil = (at: number) => (at < Date.now() ? { ...currentActor(), depth: 99 } : currentActor())
 
-/** Whose time it takes when nobody said so. By hand it is the contact's own person for a type that is with nobody in particular, or else whoever books. */
 function hostsFor(cal: Calendar, t: Busy, contactId: string | null | undefined): Pick<Appointment, 'assignedId' | 'withIds'> {
-  const { actor, by } = currentActor(), hand = actor === 'me' && by
+  const { by } = currentActor(), hand = adder()
   if (!contactId) return { assignedId: by ?? FIRST_ID, withIds: [] }
   if (cal.team || !hand) return pickHosts(cal, t, { contactId })
-  return { assignedId: whom({ kind: 'assigned' }, { contactId })[0] ?? by, withIds: [] }
+  return { assignedId: hand, withIds: [] }
 }
 /** The others in it: whoever is in the team, and not the one it is with already. */
 const others = (ids: string[], assignedId: string | null) => whom({ kind: 'members', ids }).filter(id => id !== assignedId)
@@ -319,7 +318,7 @@ function book({ onlyIfFree, ...input }: NewAppointment) {
   const cal = getCalendar(input.calendarId), { actor, by } = currentActor(), single = alone()
   const endAt = input.endAt ?? input.startAt + cal.durationMin * MINUTE
   if (endAt <= input.startAt) throw new AppError('The end time must be after the start time')
-  const picked = input.assignedId !== undefined || single ? { assignedId: input.assignedId ?? null, withIds: [] } : hostsFor(cal, { startAt: input.startAt, endAt }, input.contactId)
+  const picked = input.assignedId !== undefined || single ? { assignedId: input.assignedId === undefined ? adder() : input.assignedId, withIds: [] } : hostsFor(cal, { startAt: input.startAt, endAt }, input.contactId)
   const hosts = { assignedId: picked.assignedId, withIds: others([...picked.withIds, ...input.withIds ?? []], picked.assignedId) }
   if (onlyIfFree && !freeSlots(cal.id, input.startAt, input.startAt, undefined, single ? undefined : peopleIn(hosts).join()).includes(input.startAt)) throw new AppError('That time is not open any more. Pick another one.', { status: 409, code: 'slot_taken' })
   const ctx = { ...inWords(buildContext({ contactId: input.contactId })), calendar: { name: cal.name }, ...(!single && { host: personRecord(memberOf(hosts.assignedId)) }) }
@@ -350,10 +349,10 @@ export function offWithPerson(ids: string[], ms: number) { for (const id of ids)
 /** While a change can still be undone, Google is not told and its older copy does not replace it. */
 export const changeHeld = (id: string) => held.has(id) || (off.get(id) ?? 0) > Date.now()
 
-const sameHosts = (a: Appointment, b: Appointment) => a.assignedId === b.assignedId && a.withIds.join() === b.withIds.join()
+const sameHosts = (a: Appointment, b: Appointment) => peopleIn(a).join() === peopleIn(b).join()
 const sameTime = (a: Appointment, b: Appointment) => a.startAt === b.startAt && a.endAt === b.endAt
 function announce(a: AppointmentView, before: AppointmentView) {
-  const link = { contactId: a.contactId, appointmentId: a.id, opportunityId: a.opportunityId }, { by } = currentActor(), given = a.assignedId !== before.assignedId, moved = a.startAt !== before.startAt && !DEAD.includes(a.status)
+  const link = { contactId: a.contactId, appointmentId: a.id, opportunityId: a.opportunityId }, { by } = currentActor(), given = (a.assignedId ?? FIRST_ID) !== (before.assignedId ?? FIRST_ID), moved = a.startAt !== before.startAt && !DEAD.includes(a.status)
   if (a.status !== before.status) emit('appointment.status_changed', { ...link, data: { from: before.status, to: a.status, calendarId: a.calendarId } })
   // A new length is for Google and for waits after the end. Only a new start counts as moved, and not for one that is off. `given`, `from` and `to`: whose it is now, the same as in assign.ts.
   if (!sameHosts(a, before) || (['startAt', 'endAt', 'title', 'location', 'notes', 'contactId', 'calendarId'] as const).some(k => a[k] !== before[k])) runAs(newsUntil(a.startAt), () => emit('appointment.updated', { ...link, data: { moved, calendarId: a.calendarId, ...(a.location !== before.location && { place: true }), ...(given && { given, from: before.assignedId, to: a.assignedId }) } }))
@@ -390,7 +389,7 @@ export function updateAppointment(id: string, patch: AppointmentInput) {
   const logged: string[] = []
   if (!sameTime(after, before)) logged.push(logActivity({ type: 'appointment_moved', title: `Appointment moved: ${after.title}`, contactId: after.contactId, meta: { appointmentId: id, from: before.startAt, to: after.startAt } }).id)
   if (after.status !== before.status) logged.push(logActivity({ type: 'appointment_status', title: `${after.title}: ${after.status.replace('_', '-')}`, contactId: after.contactId, meta: { appointmentId: id, from: before.status, to: after.status } }).id)
-  if (after.assignedId !== before.assignedId) logged.push(logActivity({ type: 'assigned', title: `The meeting "${after.title}": ${after.assignedId ? `given to ${nameOf(after.assignedId)}` : 'unassigned'}`, contactId: after.contactId, meta: { appointmentId: id, from: before.assignedId, to: after.assignedId } }).id)
+  if (after.assignedId !== before.assignedId) logged.push(logActivity({ type: 'assigned', title: `The meeting "${after.title}": ${after.assignedId ? `given to ${nameOf(after.assignedId) || 'you'}` : 'unassigned'}`, contactId: after.contactId, meta: { appointmentId: id, from: before.assignedId, to: after.assignedId } }).id)
   if (!sameHosts(after, before) || after.status !== before.status || after.contactId !== before.contactId) letSee(before.contactId, after.contactId)
   const first = held.get(id)
   if (!byHand || (!first && !logged.length)) announce(after, before)

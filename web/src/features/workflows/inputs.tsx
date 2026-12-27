@@ -226,7 +226,7 @@ const useWritable = (at: Where) => { const { graph } = useBuilder(); return useC
 
 function Fields({ field: f, value, onChange, at }: { field: ConfigField; value: any; onChange: (v: unknown) => void; at: Where }) {
   const { graph, names } = useBuilder(), all = useConditionFields(graph, at).filter(x => !x.mergeOnly), writable = useWritable(at)
-  if (f.input === 'fields') return <MultiSelect options={writable.filter(x => x.path.startsWith('contact.')).map(x => ({ value: x.path, label: x.label }))} value={value ?? []} onChange={onChange} placeholder="Any field" />
+  if (f.input === 'fields') return <MultiSelect options={writable.filter(x => x.path.startsWith('contact.')).map(x => ({ value: x.path, label: x.label, group: x.folder }))} value={value ?? []} onChange={onChange} placeholder="Any field" />
   const dates = all.filter(x => x.kind === 'date' && !x.filterOnly && (at.stepId || x.path.startsWith('contact.')))
   return <FieldSelect fields={dates} onSelect={x => onChange(x.path)}><Button variant="outline" className={cn('w-full justify-start font-normal', !value && 'text-muted-foreground')}>{value ? names.field(value)?.label ?? 'This was deleted' : 'Choose a date'}</Button></FieldSelect>
 }

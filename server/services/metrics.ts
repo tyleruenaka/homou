@@ -34,7 +34,7 @@ function catalog() {
 export function catalogInfo(): SourceInfo[] {
   return catalog().map(s => ({
     key: s.key, label: s.label, description: s.description, date: s.date, metrics: s.metrics.map(({ key, label, help }) => ({ key, label, help })), dates: s.cols.filter(c => c.kind === 'date').map(c => ({ path: c.path, label: c.label })),
-    fields: s.cols.map(({ path, label, kind, options, group, number, unit }) => ({ path, label, kind, group, number, ...(options ? { options } : {}), ...(unit ? { unit } : {}) })),
+    fields: s.cols.map(({ path, label, kind, options, group, number, unit, folder }) => ({ path, label, kind, group, number, ...(options ? { options } : {}), ...(unit ? { unit } : {}), ...(folder ? { folder } : {}) })),
   }))
 }
 

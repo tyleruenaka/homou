@@ -70,9 +70,9 @@ it('answers the last email they really got, on every path', async () => {
   // Nobody hears "just following up" who did not hear anything before.
   expect(got(yes)).toEqual([['Subject 1', 'own'], ['Re: Subject 1', 0], ['Subject 3', 'own'], ['Re: Subject 3', 2]])
   expect(got(no)).toEqual([['Subject 3', 'own'], ['Re: Subject 3', 0]])
-  expect(lines(w, no)).toContain('Skipped: there is no earlier email to answer')
+  expect(lines(w, no)).toContain('Skipped: there is no earlier email to reply to')
   expect(got(loop)).toEqual([['Subject 5', 'own'], ['Subject 3', 'own'], ['Re: Subject 3', 1]])
-  expect(checkWorkflow(w.id).warnings).toContainEqual(expect.objectContaining({ stepId: 'send_email_2', message: expect.stringMatching(/^Email \d answers the email before it\. People who come by "none" have had none, so they skip it$/), fix: { label: 'Start a new email', step: { id: 'send_email_2', config: { thread: 'new' } } } }))
+  expect(checkWorkflow(w.id).warnings).toContainEqual(expect.objectContaining({ stepId: 'send_email_2', message: expect.stringMatching(/^Email \d replies to the email before it\. People who come by "none" have had none, so they skip it$/), fix: { label: 'Start a new email', step: { id: 'send_email_2', config: { thread: 'new' } } } }))
 })
 it('passes over an email that was skipped, came back or is deleted since', async () => {
   const c = person(), d = person(), w = flow([mail(1), pause(1), mail(2), pause(1, 'days', 2), reply(3)]); addPeople(w.id, { contactIds: [c.id, d.id] }); publish(w.id)
@@ -144,7 +144,7 @@ it('says once that opens cannot be known, and leads to where that is put right',
   try {
     const opened = (id: string) => ({ field: `emails.${id}.opened`, op: 'is_true' as const })
     const w = flow([mail(1), pause(2), mail(2), pause(2, 'days', 2), s('if_else_1', {}, [b('Yes', [], { filters: { match: 'any', conditions: [opened('send_email_1'), opened('send_email_2')] } }), b('No')])], { email: { trackOpens: true, textOnly: 'off' } })
-    expect(checkWorkflow(w.id).problems.filter(p => p.need)).toEqual([{ stepId: 'if_else_1', tab: 'settings', at: 'tracking', need: 'opens_clicks', message: 'Counting opens and clicks needs Cloudflare, and "If / else" asks about that' }])
+    expect(checkWorkflow(w.id).problems.filter(p => p.need)).toEqual([{ stepId: 'if_else_1', tab: 'settings', at: 'tracking', need: 'opens_clicks', message: 'Tracking opens and clicks needs Cloudflare, and "If / else" asks about that' }])
   } finally { page.on = true }
 })
 it('does not go on with a gap where your own name belongs', () => {

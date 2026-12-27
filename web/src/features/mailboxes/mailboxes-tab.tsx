@@ -147,7 +147,7 @@ function List({ mailboxes, wanted, picked, onPick, onOpen, onAllow, canAdd }: Pi
   const domains = [...new Set([...mailboxes.map(m => m.email), ...wanted].map(domainOf))], grouped = domains.length > 1 || wanted.length > 0
   return (
     <div>
-      {mailboxes.length > 0 && <div className={cn(COLUMNS, 'px-3 pb-2 text-xs text-muted-foreground @max-3xl:hidden')}><span title="Automations send from it">{picked ? '' : 'On'}</span><span>Address</span><span>Today</span><span className="text-right">Sent, 30 days</span><span className="text-right" title="Last 30 days">Answered</span><span className="text-right" title="Last 30 days">Came back</span></div>}
+      {mailboxes.length > 0 && <div className={cn(COLUMNS, 'px-3 pb-2 text-xs text-muted-foreground @max-3xl:hidden')}><span title="Automations send from it">{picked ? '' : 'On'}</span><span>Address</span><span>Today</span><span className="text-right">Sent, 30 days</span><span className="text-right" title="Last 30 days">Replied</span><span className="text-right" title="Last 30 days">Bounced</span></div>}
       <div className="space-y-4">
         {domains.map(domain => {
           const mine = mailboxes.filter(m => domainOf(m.email) === domain), works = mine.some(m => m.connected && m.fix !== 'sign_in')

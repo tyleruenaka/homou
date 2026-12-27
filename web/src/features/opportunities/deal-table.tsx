@@ -5,23 +5,23 @@ import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { PersonAvatar } from '@/components/app/person'
 import { AssignButton, SelectionBar } from '@/features/contacts/bulk-bar'
 import { RecordTable, type RecordColumn } from '@/features/contacts/record-table'
 import { AssignedCell, openAssign, useAssignKey, useMay } from '@/features/records/assign'
+import { EditManyButton } from '@/features/records/edit-many'
 import { useSheet } from '@/features/records/sheets'
 import { dayLabel, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { daysInStage, isStale, moveDeal, patchDeal, pickStatus, STATUSES, statusOf, useMoney, type StageView } from './deals'
 import { toCents } from './inputs'
 
-/** Only offered with a team, and then on from the start. */
-export const ASSIGNED_COLUMN = { key: 'assigned', label: 'Assigned to' }
 export const TABLE_COLUMNS = [
+  { key: 'assigned', label: 'Assigned to' },
   { key: 'contact', label: 'Contact' }, { key: 'company', label: 'Company' }, { key: 'stage', label: 'Stage' }, { key: 'value', label: 'Value' }, { key: 'close', label: 'Expected close' },
   { key: 'status', label: 'Status' }, { key: 'source', label: 'Source' }, { key: 'days', label: 'Days in stage' }, { key: 'created', label: 'Added on' },
 ]
-export const DEFAULT_TABLE_COLUMNS = ['contact', 'stage', 'value', 'close', 'status', 'days']
+export const DEFAULT_TABLE_COLUMNS = ['assigned', 'contact', 'stage', 'value', 'close', 'status', 'days']
 const cell = 'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50'
 /** A cell is a button until it is clicked. After a change by key the cursor goes back to that button, so the next key is not lost. */
 function useBack() {
@@ -76,39 +76,36 @@ export function sortDeals(deals: OpportunityView[], stages: StageView[], { by, d
 }
 
 export function DealTable({ place, deals, stages, columns: shown, sort, onSort, onOpen, openId, compact }: { place: string; deals: OpportunityView[]; stages: StageView[]; columns: string[]; sort: ListSort; onSort: (sort: ListSort) => void; onOpen: (id: string) => void; openId?: string | null; compact: boolean }) {
-  const money = useMoney(), team = usePeople().team.length > 0, ticks = useMay()('give') && team, { kind: sheet } = useSheet()
-  // Ticking several is only there for giving them away.
+  const money = useMoney(), may = useMay(), ticks = may('write'), gives = may('give'), { kind: sheet } = useSheet()
   const [ticked, setTicked] = useState<Set<string>>(new Set()), selected = useMemo(() => new Set(deals.filter(o => ticked.has(o.id)).map(o => o.id)), [deals, ticked]), clear = () => setTicked(new Set())
-  useAssignKey(() => (sheet || !selected.size ? null : 'ticked'))
+  useAssignKey(() => (sheet || !gives || !selected.size ? null : 'ticked'))
   const onAssign = (id: string) => { if (compact || !shown.includes('assigned')) { onOpen(id); openAssign(`deal:${id}`) } else openAssign(`row:${id}`) }
   const columns = useMemo(() => {
     const byId = new Map(stages.map(s => [s.id, s]))
     const dot = (s: StageView) => <><span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="truncate">{s.name}</span></>
-    const name: RecordColumn<OpportunityView> = { id: 'name', label: 'Name', width: compact ? 300 : team ? 210 : 250, cell: o => (
+    const name: RecordColumn<OpportunityView> = { id: 'name', label: 'Name', width: compact ? 300 : 210, cell: o => (
       <span className="block min-w-0"><a href={`/opportunities?deal=${o.id}`} data-open tabIndex={-1} title={o.name} className="block truncate font-medium">{o.name}</a>{compact && <span className="block truncate text-xs text-muted-foreground">{[o.status === 'open' ? o.stageName : statusOf(o.status).label, o.valueCents > 0 && money.full(o.valueCents), o.contactName].filter(Boolean).join(' · ')}</span>}</span>
     ) }
-    if (compact && team) { const plain = name.cell; name.cell = o => <span className="flex min-w-0 items-center gap-2 *:first:flex-1">{plain(o)}{o.assignedId && <PersonAvatar id={o.assignedId} alone />}</span> }
-    if (compact) return [name]
+    if (compact) { const plain = name.cell; return [{ ...name, cell: o => <span className="flex min-w-0 items-center gap-2 *:first:flex-1">{plain(o)}{o.assignedId && <PersonAvatar id={o.assignedId} alone />}</span> }] }
     const all: Record<string, Omit<RecordColumn<OpportunityView>, 'id' | 'label'>> = {
-      // Everything else gets a little narrower with a team, so the last column is still on a small screen.
       assigned: { width: 100, cell: o => <AssignedCell things={{ what: 'opportunities', ids: [o.id], name: o.name, about: o.contactName }} value={o.assignedId} name={`row:${o.id}`} /> },
-      contact: { width: team ? 140 : 160, cell: o => <ContactLink id={o.contactId} name={o.contactName} /> },
+      contact: { width: 140, cell: o => <ContactLink id={o.contactId} name={o.contactName} /> },
       company: { width: 160, cell: o => o.companyName && <span className="text-muted-foreground">{o.companyName}</span> },
-      stage: { width: team ? 160 : 190, bare: true, cell: o => { const s = byId.get(o.stageId); return <MenuCell label={`Stage: ${o.stageName}`} options={stages.map(x => ({ value: x.id, label: dot(x) }))} onPick={id => id !== o.stageId && moveDeal(o, byId.get(id)!)}>{s && dot(s)}</MenuCell> } },
-      value: { width: team ? 100 : 120, right: true, descFirst: true, bare: true, cell: o => <TextCell label="Value" numeric value={o.valueCents ? String(o.valueCents / 100) : ''} shown={money.full(o.valueCents)} className="justify-end pr-5 text-right tabular-nums" onSave={v => void patchDeal(o.id, { valueCents: toCents(v, o.valueCents) })} /> },
-      close: { width: team ? 120 : 130, bare: true, cell: o => <DateCell label={`Expected close: ${o.expectedCloseAt ? dayLabel(o.expectedCloseAt) : 'not set'}`} value={o.expectedCloseAt} onSave={expectedCloseAt => void patchDeal(o.id, { expectedCloseAt })} /> },
-      status: { width: team ? 90 : 110, bare: true, cell: o => <MenuCell label={`Status: ${statusOf(o.status).label}`} options={STATUSES.map(s => ({ value: s.value, label: s.label }))} onPick={s => pickStatus(o, s)}><span className={cn(o.status !== 'open' && 'font-medium', o.status !== 'open' && statusOf(o.status).className)}>{statusOf(o.status).label}</span></MenuCell> },
+      stage: { width: 160, bare: true, cell: o => { const s = byId.get(o.stageId); return <MenuCell label={`Stage: ${o.stageName}`} options={stages.map(x => ({ value: x.id, label: dot(x) }))} onPick={id => id !== o.stageId && moveDeal(o, byId.get(id)!)}>{s && dot(s)}</MenuCell> } },
+      value: { width: 100, right: true, descFirst: true, bare: true, cell: o => <TextCell label="Value" numeric value={o.valueCents ? String(o.valueCents / 100) : ''} shown={money.full(o.valueCents)} className="justify-end pr-5 text-right tabular-nums" onSave={v => void patchDeal(o.id, { valueCents: toCents(v, o.valueCents) })} /> },
+      close: { width: 120, bare: true, cell: o => <DateCell label={`Expected close: ${o.expectedCloseAt ? dayLabel(o.expectedCloseAt) : 'not set'}`} value={o.expectedCloseAt} onSave={expectedCloseAt => void patchDeal(o.id, { expectedCloseAt })} /> },
+      status: { width: 90, bare: true, cell: o => <MenuCell label={`Status: ${statusOf(o.status).label}`} options={STATUSES.map(s => ({ value: s.value, label: s.label }))} onPick={s => pickStatus(o, s)}><span className={cn(o.status !== 'open' && 'font-medium', o.status !== 'open' && statusOf(o.status).className)}>{statusOf(o.status).label}</span></MenuCell> },
       source: { width: 130, bare: true, cell: o => <TextCell label="Source" value={o.source ?? ''} onSave={v => void patchDeal(o.id, { source: v || null })} /> },
-      days: { width: team ? 90 : 110, descFirst: true, cell: o => <span className={cn('text-muted-foreground tabular-nums', isStale(o, byId.get(o.stageId)) && 'font-medium text-warning')}>{daysInStage(o) < 1 ? 'Today' : plural(daysInStage(o), 'day')}</span> },
+      days: { width: 90, descFirst: true, cell: o => <span className={cn('text-muted-foreground tabular-nums', isStale(o, byId.get(o.stageId)) && 'font-medium text-warning')}>{daysInStage(o) < 1 ? 'Today' : plural(daysInStage(o), 'day')}</span> },
       created: { width: 120, descFirst: true, cell: o => <span className="text-muted-foreground tabular-nums">{dayLabel(o.createdAt)}</span> },
     }
-    return [name, ...[...(team ? [ASSIGNED_COLUMN] : []), ...TABLE_COLUMNS].filter(c => shown.includes(c.key)).map(c => ({ id: c.key, label: c.key === 'days' ? 'In stage' : c.label, ...all[c.key] }))]
-  }, [stages, money, shown, compact, team])
+    return [name, ...TABLE_COLUMNS.filter(c => shown.includes(c.key)).map(c => ({ id: c.key, label: c.key === 'days' ? 'In stage' : c.label, ...all[c.key] }))]
+  }, [stages, money, shown, compact])
   const ids = useMemo(() => deals.map(o => o.id), [deals]), rowAt = useCallback((i: number) => deals[i], [deals])
   return (
     <div className="relative h-full">
-      <RecordTable place={place} name="opportunity" columns={columns} ids={ids} rowAt={rowAt} sort={sort} onSort={onSort} rowHeight={compact ? 60 : 44} onOpen={onOpen} openId={openId} {...(ticks && { selected, onSelect: setTicked, onAssign })} />
-      {selected.size > 0 && <SelectionBar label="Actions for the selected opportunities" count={selected.size} total={ids.length} onSelectAll={() => setTicked(new Set(ids))} onClear={clear}><AssignButton things={{ what: 'opportunities', ids: [...selected] }} onDone={clear} /></SelectionBar>}
+      <RecordTable place={place} name="opportunity" columns={columns} ids={ids} rowAt={rowAt} sort={sort} onSort={onSort} rowHeight={compact ? 60 : 44} onOpen={onOpen} openId={openId} {...(ticks && { selected, onSelect: setTicked })} onAssign={gives ? onAssign : undefined} />
+      {selected.size > 0 && <SelectionBar label="Actions for the selected opportunities" count={selected.size} total={ids.length} onSelectAll={() => setTicked(new Set(ids))} onClear={clear}><AssignButton things={{ what: 'opportunities', ids: [...selected] }} onDone={clear} /><EditManyButton what="opportunities" ids={[...selected]} /></SelectionBar>}
     </div>
   )
 }

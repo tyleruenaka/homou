@@ -44,6 +44,7 @@ export type PhoneState = {
   /** The settings of the script as they were last sent. */
   sent?: string
 }
+export const sentTo = (s: PhoneState | null): Record<string, string> => JSON.parse(s?.sent ?? '{}')
 /** Until now there was one number, and it sat right in the state. */
 type OldState = Omit<PhoneState, 'lines'> & { lines?: Line[]; numberSid?: string; number?: string; original?: Json; readyAt?: number }
 export function getState(): PhoneState | null {

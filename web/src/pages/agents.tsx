@@ -51,9 +51,9 @@ export default function AgentsPage() {
         {error && !agents ? <EmptyState icon={Bot} title="Agents did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
           : !agents || asking ? <div className={CARDS}>{[0, 1, 2].map(i => <Skeleton key={i} className="h-62 rounded-xl" />)}</div>
           : !some ? (
-            <div>
-              <div className="mb-4 flex items-end gap-2.5">{[{ color: 1, face: 1 }, { color: 0, face: 0 }, { color: 3, face: 8 }].map((look, i) => <AgentFace key={i} look={look} className={i === 1 ? 'size-20' : 'size-14'} />)}</div>
-              <div className="mb-6 max-w-2xl"><h2 className="text-lg font-semibold tracking-tight">Hand over a job you keep repeating</h2><p className="mt-1 text-pretty text-muted-foreground">An agent watches for something, looks things up and gets it done: answering questions, following up, keeping records straight. It asks before it messages anyone, until you say otherwise.</p></div>
+            <div className="mx-auto max-w-3xl">
+              <div className="mb-4 flex items-end justify-center gap-2.5">{[{ color: 1, face: 1 }, { color: 0, face: 0 }, { color: 3, face: 8 }].map((look, i) => <AgentFace key={i} look={look} className={i === 1 ? 'size-20' : 'size-14'} />)}</div>
+              <div className="mx-auto mb-6 max-w-xl text-center"><h2 className="text-lg font-semibold tracking-tight text-balance">Hand over a job you keep repeating</h2><p className="mt-1 text-pretty text-muted-foreground">An agent watches for something, looks things up and gets it done: answering questions, following up, keeping records straight. It asks before it messages anyone, until you say otherwise.</p></div>
               <NewAgent />
             </div>
           ) : !shown?.length ? <EmptyState icon={Search} title="No agent fits that"><Button variant="outline" onClick={clear}>Show all agents</Button></EmptyState>

@@ -234,7 +234,7 @@ export async function callModel({ urgent = true, timeoutMs = 120_000, driver, on
     throw problemError(err, about(err.until))
   }
 }
-function problemError({ code, message }: ClaudeProblem, data: ModelErrorData) {
+export function problemError({ code, message }: ClaudeProblem, data: ModelErrorData) {
   if (code === 'signin' || code === 'key') return new AppError(message, { status: 409, code: 'not_connected', data })
   if (code === 'plan_limit' || code === 'credits') return new AppError(message, { status: 429, code: 'ai_limit', data })
   return new AppError(message, { status: 503, code: code === 'offline' ? 'offline' : 'ai_busy', data })

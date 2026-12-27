@@ -9,21 +9,21 @@ import { MultiSelect } from './multi-select'
 import { DateTimePicker } from './date-time'
 import { PersonPicker } from './person'
 
-type Props = { kind: FieldKind; value: any; onChange: (value: any) => void; options?: { value: string; label: string }[]; id?: string; placeholder?: string; className?: string }
+type Props = { kind: FieldKind; value: any; onChange: (value: any) => void; options?: { value: string; label: string }[]; id?: string; placeholder?: string; className?: string; required?: boolean }
 const NONE = '__none'
 
 /** The right input for any field type. Text saves on blur or Enter; everything else saves straight away. */
-export function FieldInput({ kind, value, onChange, options = [], id, placeholder, className }: Props) {
+export function FieldInput({ kind, value, onChange, options = [], id, placeholder, className, required }: Props) {
   if (kind === 'checkbox') return <Checkbox id={id} checked={value === true} onCheckedChange={v => onChange(v === true)} className={className} />
   if (kind === 'date') return <DateTimePicker withTime={false} value={value == null || value === '' ? null : typeof value === 'number' ? value : new Date(`${value}T00:00`).getTime()} onChange={onChange} className={className} />
   // A teammate. It is kept as an id and shown as a name.
-  if (kind === 'member') return <PersonPicker evenAlone value={typeof value === 'string' && value ? value : null} onChange={onChange} nobody="Nobody" className={className} aria-label="Teammate" />
+  if (kind === 'member') return <PersonPicker value={typeof value === 'string' && value ? value : null} onChange={onChange} nobody="Nobody" className={className} aria-label="Teammate" />
   if (kind === 'multiselect') return <MultiSelect id={id} options={options} value={Array.isArray(value) ? value : value ? [value] : []} onChange={onChange} placeholder={placeholder} className={className} />
   if (kind === 'select')
     return (
-      <Select value={value || NONE} onValueChange={v => onChange(v === NONE ? null : v)}>
+      <Select value={value || (required ? '' : NONE)} onValueChange={v => onChange(v === NONE ? null : v)}>
         <SelectTrigger id={id} className={className ?? 'w-full'}><SelectValue placeholder={placeholder ?? 'Choose'} /></SelectTrigger>
-        <SelectContent>{[{ value: NONE, label: 'None' }, ...options].map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+        <SelectContent>{[...(required ? [] : [{ value: NONE, label: 'None' }]), ...options].map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
       </Select>
     )
   return <TextField kind={kind} value={value} onChange={onChange} id={id} placeholder={placeholder} className={className} />

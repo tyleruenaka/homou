@@ -338,12 +338,10 @@ export function failMessage(id: string, error: string, alert = true) {
 export const toWriter = (m: Pick<Message, 'source' | 'memberId'>) => { const id = m.memberId ?? (m.source === 'me' ? FIRST_ID : null); return id ? { to: [id] } : {} }
 /** For a message that goes out by itself, long after it was written: still their doing. */
 export const asWriter = (m: Pick<Message, 'source' | 'memberId' | 'runId'>) => ({ actor: m.source, runId: m.runId ?? undefined, depth: 0, by: m.source === 'me' || m.source === 'agent' ? m.memberId : null })
-/** How the error of an email that was returned to us starts. */
-export const CAME_BACK = 'This email came back.'
+export const BOUNCED = 'This email bounced.', hasBounced = (error?: string | null) => /^This email (bounced|came back)\./.test(error ?? '')
 export async function retryMessage(id: string) {
   const was = db.select().from(messages).where(eq(messages.id, id)).get()
-  // Without its old ID an email that came back is really sent again. With it, the copy in Sent would count as this one.
-  const { changes } = db.update(messages).set({ status: 'queued', providerId: null, rfcMessageId: sql`iif(${messages.error} like ${`${CAME_BACK}%`}, null, ${messages.rfcMessageId})` }).where(and(eq(messages.id, id), eq(messages.status, 'failed'))).run()
+  const { changes } = db.update(messages).set({ status: 'queued', providerId: null, ...(hasBounced(was?.error) && { rfcMessageId: null }) }).where(and(eq(messages.id, id), eq(messages.status, 'failed'))).run()
   if (!changes) throw new AppError('Only failed messages can be sent again')
   // Twilio may have it all the same, also when the CRM was closed since and forgot that it tried.
   if (was?.provider === 'twilio' && !was.providerId && !triedAt(id)) checkFirst(id, was.createdAt)

@@ -117,7 +117,7 @@ const PLACE: (keyof GoogleState)[] = ['historyId', 'mailCheckedAt', 'calendarTok
 export function patchState(patch: Partial<GoogleState>) {
   if ((Object.keys(patch) as (keyof GoogleState)[]).every(k => PLACE.includes(k))) return setQuietly(mine('google'), { ...state(), ...patch })
   setSetting(mine('google'), { ...state(), ...patch })
-  changed('google', 'mailboxes')
+  changed('google', 'mailboxes', ...('problem' in patch ? ['me'] : []))
 }
 
 type Tokens = { refreshToken: string; accessToken: string; expiresAt: number }
@@ -467,15 +467,14 @@ export async function signOut() {
     const { syncMail, newContactsFromMail, syncCalendar, signatureFromCrm, inviteGuests, outbox } = state(), { clientId } = getSetting<{ clientId?: string }>('google') ?? {}
     setSetting('google', { clientId, syncMail, newContactsFromMail, syncCalendar, signatureFromCrm, inviteGuests, outbox })
   } else removeSetting(mine('google'))
-  changed('google', 'mailboxes')
+  changed('google', 'mailboxes', 'me')
   forgetOldApps()
   if (current) await fetch(`${urls.oauth}/revoke`, { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: current.refreshToken }) }).catch(() => {})
 }
 
 /** A page of the Google console, for the project of the app. A client ID starts with the number of its project. */
 const consoleLink = (path: string) => { const project = googleApp()?.clientId.split('-')[0]; return `https://console.cloud.google.com/${path}${project ? `?project=${project}` : ''}` }
-/** What each problem is called on screen and what fixes it. `sign_in` means the button next to it does. */
-export function describeProblem(code: ProblemCode): { message: string; fix: 'sign_in' | { label: string; url: string } | null } {
+export function describeProblem(code: ProblemCode): { message: string; fix: 'sign_in' | { label: string; url: string } | null; quiet?: true } {
   switch (code) {
     case 'sign_in': return { message: (state().endsAt ?? Infinity) < Date.now() + 3_600_000 ? 'Google signed it out after 7 days, because your Google app is not published yet. Publish it first, then sign in again.' : 'Google needs you to sign in again. Emails you send now wait here and go out once you do.', fix: 'sign_in' }
     case 'denied': return { message: 'Google was not given permission. Sign in again and choose Allow.', fix: 'sign_in' }
@@ -492,8 +491,8 @@ export function describeProblem(code: ProblemCode): { message: string; fix: 'sig
     case 'calendar_off': return { message: 'Google Calendar is turned off in your Google project. Turn it on, wait a minute, then try again.', fix: { label: 'Turn on Calendar', url: consoleLink('apis/library/calendar-json.googleapis.com') } }
     case 'taken': return { message: 'That mailbox is connected here already, and belongs to somebody else.', fix: null }
     case 'elsewhere': return { message: 'This sign-in was started in another browser. Start it again in this one.', fix: 'sign_in' }
-    case 'offline': return { message: 'Could not reach Google. Check your internet. Everything catches up by itself.', fix: null }
-    case 'busy': return { message: 'Google asked the CRM to slow down. It tries again by itself.', fix: null }
-    case 'failed': return { message: 'Google answered with an error. The CRM tries again by itself.', fix: null }
+    case 'offline': return { message: 'Could not reach Google. Check your internet. Everything catches up by itself.', fix: null, quiet: true }
+    case 'busy': return { message: 'Google asked the CRM to slow down. It tries again by itself.', fix: null, quiet: true }
+    case 'failed': return { message: 'Google answered with an error. The CRM tries again by itself.', fix: null, quiet: true }
   }
 }

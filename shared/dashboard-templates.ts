@@ -22,14 +22,14 @@ export const DASHBOARD_TEMPLATES: DashboardTemplate[] = [
     ],
   },
   {
-    key: 'cold_email', name: 'Cold email', description: 'Sends, opens, replies and good answers, per automation, email and mailbox', icon: 'send', range: '30d',
+    key: 'cold_email', name: 'Cold email', description: 'Sends, opens, replies and good replies, per automation, email and mailbox', icon: 'send', range: '30d',
     widgets: [
-      number('Emails sent', 'emails', 'sent', cold), number('Open rate', 'emails', 'open_rate', cold), number('Reply rate', 'emails', 'reply_rate', cold), number('Good answers', 'emails', 'positive', cold),
+      number('Emails sent', 'emails', 'sent', cold), number('Open rate', 'emails', 'open_rate', cold), number('Reply rate', 'emails', 'reply_rate', cold), number('Good replies', 'emails', 'positive', cold),
       number('Opportunities', 'automation_results', 'opportunities', fromCold), number('Meetings', 'automation_results', 'meetings', fromCold), number('Won', 'automation_results', 'won', fromCold), number('Won value', 'automation_results', 'won_value', fromCold),
       { title: 'Sent over time', type: 'bar', w: 6, h: 5, query: { source: 'emails', measures: m('sent'), ...over, ...cold } },
       { title: 'Opened and replied', type: 'line', w: 6, h: 5, query: { source: 'emails', measures: m('opened', 'replied', 'positive'), ...over, ...cold } },
       { title: 'Email campaigns', type: 'table', w: 12, h: 5, query: { source: 'emails', measures: m('contacted', 'sent', 'open_rate', 'reply_rate', 'positive_rate', 'bounce_rate'), groupBy: { field: 'email.workflow_id' }, ...cold } },
-      { title: 'From first email to good answer', type: 'funnel', w: 4, h: 5, query: { source: 'emails', measures: m('contacted', 'opened', 'replied', 'positive'), ...cold } },
+      { title: 'From first email to good reply', type: 'funnel', w: 4, h: 5, query: { source: 'emails', measures: m('contacted', 'opened', 'replied', 'positive'), ...cold } },
       { title: 'Reply rate per email', type: 'bar', w: 4, h: 5, query: { source: 'emails', measures: m('reply_rate'), groupBy: { field: 'email.step' }, ...cold } },
       { title: 'Mailboxes', type: 'table', w: 4, h: 5, query: { source: 'emails', measures: m('sent', 'reply_rate', 'bounce_rate'), groupBy: { field: 'email.mailbox_id' }, ...cold } },
     ],

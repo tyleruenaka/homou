@@ -4,7 +4,7 @@ import type { TaskView } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { dayLabel } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { PersonAvatar, useAssignees } from '@/components/app/person'
 import { useMay } from '@/features/records/assign'
 import { AssignedCell, ContactCell, DueCell, NotesCell, PriorityCell, TitleCell, TypeCell, type CellProps } from './cells'
 import { dueLabel, repeatLabel } from './parse'
@@ -16,13 +16,12 @@ import { DraftContext, NEW } from './use-draft'
 const Field = ({ label, children }: { label: string; children: ReactNode }) => <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-2"><span aria-hidden className="pt-1.5 text-[13px] text-muted-foreground">{label}</span>{children}</div>
 /** All the cells of one task below each other, for where a row has no room for them. */
 function Fields({ children, ...props }: CellProps & { children: ReactNode }) {
-  const team = usePeople().team.length > 0
   return (
     <div data-boxed className="group/row space-y-2">
       <TitleCell {...props} lines />
       {/* In a new one it is filled in already. Later it can still turn out to be about someone else. */}
       {!(props.within?.contactId && props.task.id === NEW) && <Field label="Contact"><ContactCell {...props} /></Field>}
-      {team && <Field label="Assigned to"><AssignedCell {...props} /></Field>}
+      <Field label="Assigned to"><AssignedCell {...props} /></Field>
       <Field label="Due"><DueCell {...props} /></Field>
       <Field label="Type"><TypeCell {...props} /></Field>
       <Field label="Priority"><PriorityCell {...props} /></Field>
@@ -49,7 +48,7 @@ export function AddTaskLine({ onAdd, className }: { onAdd: () => void; className
 
 /** One task in two calm lines. A tap opens all of it in place. */
 export function TaskRow({ task: t, open, onOpenChange, within, sheet }: CellProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { team, me } = usePeople(), { ticked, tick } = useTick(t), act = useTaskAction(), ref = useRef<HTMLLIElement>(null)
+  const { team, me } = useAssignees(), { ticked, tick } = useTick(t), act = useTaskAction(), ref = useRef<HTMLLIElement>(null)
   const type = TASK_TYPES.find(x => x.value === t.type)!, priority = PRIORITIES.find(p => p.value === t.priority)!
   const late = !t.completedAt && !!t.dueAt && t.dueAt < Date.now(), can = t.type !== 'todo' && !!t.contactId && !t.completedAt
   useEffect(() => { if (open) ref.current?.scrollIntoView({ block: 'nearest' }) }, [open])
@@ -78,7 +77,7 @@ export function TaskRow({ task: t, open, onOpenChange, within, sheet }: CellProp
         </span>
         {(when || about) && <span className="block truncate text-[13px] text-muted-foreground tabular-nums">{when && <span className={cn(late && 'text-destructive')}>{when}</span>}{when && about && ' · '}{about}</span>}
       </button>
-      {team.length > 0 && t.assignedId && t.assignedId !== me.id && <PersonAvatar id={t.assignedId} alone />}
+      {t.assignedId && (team.length === 1 || t.assignedId !== me.id) && <PersonAvatar id={t.assignedId} alone />}
       {can && <Button variant="outline" size="xs" aria-label={actionLabel(t)} onClick={() => void act(t)}><type.icon />{type.label}</Button>}
     </li>
   )

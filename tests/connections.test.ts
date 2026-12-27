@@ -7,6 +7,7 @@ import { saveAiSettings, useFakeModel } from '../server/ai/client.ts'
 import { app } from '../server/app.ts'
 import { aiRuns, appointments, contacts, conversations, db, emailSends, forgotten, googleEvents, messages, notifications, settings } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
+import { onChanged } from '../server/lib/bus.ts'
 import { otherKey } from '../server/lib/keys.ts'
 import { setAccount } from '../server/lib/settings.ts'
 import * as cloud from '../server/providers/cloud.ts'
@@ -86,11 +87,18 @@ describe('Claude', () => {
   it('says what is wrong, in the test and on the card', async () => {
     useFakeModel(async () => { throw new ClaudeProblem('credits', 'Your Anthropic account is out of credits.') })
     expect((await tryIt('claude')).by(/Answering/)).toMatchObject({ state: 'failed', text: 'Your Anthropic account is out of credits.' })
-    expect((await card('claude')).problem).toMatchObject({ text: 'Your Anthropic account is out of credits.' })
+    expect((await card('claude')).problem).toMatchObject({ text: 'Your Anthropic account is out of credits.', quiet: false })
     // Trying again is also what clears it.
     useFakeModel(async () => ({ text: 'Ready' }))
     await tryIt('claude')
     expect((await card('claude')).problem).toBeNull()
+  })
+  it('leaves what passes by itself to the card, and out of the bar on every screen', async () => {
+    const quiet = async (...problem: ConstructorParameters<typeof ClaudeProblem>) => { useFakeModel(async () => { throw new ClaudeProblem(...problem) }); await tryIt('claude'); return (await card('claude')).problem!.quiet }
+    expect(await quiet('offline', 'Claude could not be reached.')).toBe(true)
+    expect(await quiet('plan_limit', 'You have reached your limit for now.', Date.now() + 60_000)).toBe(true)
+    expect(await quiet('plan_limit', 'You have reached your limit for now.', Date.now() + 5 * 3_600_000)).toBe(false)
+    useFakeModel(async () => ({ text: 'Ready' })); await tryIt('claude')
   })
   it('stops at the first step while AI is paused, and asks nothing', async () => {
     const ask = vi.fn(async () => ({ text: 'Ready' }))
@@ -157,8 +165,26 @@ describe('Google', () => {
   })
   it('warns before Google signs an unpublished app out', async () => {
     inAccount(MAIN, () => patchState({ endsAt: Date.now() + 86_400_000 }))
-    expect((await card('google')).problem!.text).toMatch(/Google signs it out on .* not published/)
+    expect((await card('google')).problem).toMatchObject({ text: expect.stringMatching(/Google signs it out on .* not published/), quiet: false })
+    inAccount(MAIN, () => patchState({ endsAt: Date.now() + 6 * 86_400_000 }))
+    expect((await card('google')).problem!.quiet).toBe(true)
     inAccount(MAIN, () => patchState({ endsAt: null }))
+  })
+  it('tells a lost sign-in from Google not answering for a while, and names only the lost one', async () => {
+    const ann = google.add('ann@quiet.test')
+    await google.signIn(app, {}, ann)
+    const annId = accountIds().find(id => id !== MAIN)!, heard: string[] = [], off = onChanged(topics => { heard.push(...topics) })
+    inAccount(MAIN, () => patchState({ problem: 'busy' }))
+    expect((await card('google')).problem).toMatchObject({ text: expect.stringMatching(/slow down/), quiet: true })
+    inAccount(annId, () => patchState({ problem: 'sign_in' }))
+    const { problem } = await card('google')
+    expect(problem).toMatchObject({ text: expect.stringMatching(/^ann@quiet.test: Google needs you to sign in again/), fix: { label: 'Sign in again', account: { id: annId } } })
+    expect(problem!.quiet).toBeFalsy(); expect(problem!.text).not.toMatch(/1 more account/)
+    await vi.waitFor(() => expect(heard).toContain('me')); heard.length = 0
+    inAccount(MAIN, () => patchState({ problem: null }))
+    await vi.waitFor(() => expect(heard).toContain('me')); heard.length = 0
+    await disconnectAccount(annId, false)
+    await vi.waitFor(() => expect(heard).toContain('me')); off()
   })
 })
 
@@ -193,6 +219,7 @@ describe('Supabase', () => {
     project.status = 'INACTIVE'
     expect((await tryIt('supabase')).steps[0]).toMatchObject({ state: 'failed', text: expect.stringMatching(/project is paused/), fix: { label: 'Open Supabase', url: expect.stringContaining(project.ref) } })
     expect((await card('supabase')).problem).toMatchObject({ text: expect.stringMatching(/paused/), fix: { label: 'Open Supabase' } })
+    expect((await card('supabase')).problem!.quiet).toBeFalsy()
     project.status = 'ACTIVE_HEALTHY'
     await req('POST', '/supabase/sync')
     expect((await card('supabase')).problem).toBeNull()
@@ -236,7 +263,7 @@ describe('the public page', () => {
   it('says so when opens are not written down', async () => {
     cloudflare.trouble = path => (path.startsWith('/o/') ? 200 : null)
     const test = await tryIt('cloud')
-    expect(test.by(/Counting/)).toMatchObject({ state: 'failed', text: expect.stringMatching(/did not write the open down/) })
+    expect(test.by(/Tracking/)).toMatchObject({ state: 'failed', text: expect.stringMatching(/did not write the open down/) })
     expect(test.by(/Cleaning/).state).toBe('ok')
   })
 })
@@ -268,7 +295,7 @@ describe('the phone', () => {
     expect(test.steps.map(s => [s.state, s.text]), JSON.stringify(test.steps)).toMatchObject([['ok', '(415) 555-0199'], ['ok', expect.any(String)], ['ok', expect.any(String)], ['ok', '$20.50 left'], ['note', expect.stringMatching(/start when your registration is approved/)]])
     expect(spent()).toEqual([])
     expect(await now()).toEqual(before)
-    expect((await card('phone')).problem!.text).toMatch(/^Texts from \(415\) 555-0199 do not get through yet/)
+    expect((await card('phone')).problem).toMatchObject({ text: expect.stringMatching(/^Texts from \(415\) 555-0199 do not get through yet/), quiet: true })
   })
   it('warns when the money runs out', async () => {
     twilio.balance = '1.2'
@@ -279,9 +306,19 @@ describe('the phone', () => {
     number.voice_url = 'https://other.example/voice'
     const test = await tryIt('phone')
     expect(test.steps[0]).toMatchObject({ state: 'failed', text: 'Calls to (415) 555-0199 go to other.example now.' })
-    expect((await card('phone')).problem!.text).toBe('Calls to (415) 555-0199 go to other.example now.')
+    expect((await card('phone')).problem).toMatchObject({ text: 'Calls to (415) 555-0199 go to other.example now.', quiet: false })
     number.voice_url = mine
     await tryIt('phone')
+  })
+  it('tells a key that is refused from Twilio not answering', async () => {
+    const look = async (times: number) => { for (let i = 0; i < times; i++) await syncPhone().catch(() => {}); return (await card('phone')).problem }
+    twilio.break(/Messages\.json/, 'fail', 99)
+    expect(await look(3)).toMatchObject({ text: expect.stringMatching(/cannot be reached/), quiet: true })
+    twilio.trouble.length = 0
+    const keys = [...twilio.keys]; twilio.keys.clear()
+    expect(await look(1)).toMatchObject({ text: expect.stringMatching(/no longer accepts the saved key/), quiet: false })
+    for (const [sid, secret] of keys) twilio.keys.set(sid, secret)
+    await syncPhone()
   })
   it('does not pay for a text that carriers would block, and says where to register', async () => {
     const test = await tryIt('phone', { kind: 'text', phone: MINE })

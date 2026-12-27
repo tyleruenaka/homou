@@ -19,7 +19,7 @@ export function PeopleTiles({ stats: { people: now, previous, now: state }, curr
     <Stats className="grid-cols-2 @xl:grid-cols-[1.4fr_1fr_1fr_1fr_1.4fr] [&>:first-child]:col-span-2 @xl:[&>:first-child]:col-span-1 [&>:last-child:nth-child(odd)]:col-span-1!">
       <Tile label="People" value={now.people.toLocaleString()} change={change('people')} explain="Everyone who started. Below it is where all of them are right now, whatever dates you pick. Tests are left out."
         note={`${state.going.toLocaleString()} in it now, ${state.waiting.toLocaleString()} waiting, ${(state.over - state.leftOut).toLocaleString()} through${state.leftOut ? `, ${state.leftOut.toLocaleString()} left out` : ''}`} />
-      <Tile label="Answered" value={now.answered.toLocaleString()} note={share(now.answered)} change={change('answered')} explain="People who wrote back, texted back, called you, or picked up when you called them for one of its tasks. By the day of the first time. Whoever still waits for their turn is not in the percent." />
+      <Tile label="Replied" value={now.answered.toLocaleString()} note={share(now.answered)} change={change('answered')} explain="People who wrote back, texted back, called you, or picked up when you called them for one of its tasks. By the day of the first time. Whoever still waits for their turn is not in the percent." />
       <Tile label="Interested" value={now.interested.toLocaleString()} note={share(now.interested)} change={change('interested')} explain="People with the label Interested, Wants to meet or Has a question, set by a rule, by AI or by you. By the day of the label." />
       <Tile label="Meetings" value={now.meetings.toLocaleString()} note={now.meetings === 1 ? 'person booked' : 'people booked'} change={change('meetings')} explain="People who booked an appointment after this was the last to reach them, for 90 days. Cancelled ones do not count." />
       <Tile label="Won" value={now.won.toLocaleString()} note={worth} change={change('won')} explain="People whose opportunity was won after this was the last to reach them, by the day it was won. Automations that email a list are only compared with each other, so a reminder never takes a win from them." />
@@ -33,7 +33,7 @@ export function ByTeammate({ rows, currency }: { rows: TeammateStats[]; currency
   return (
     <StepTable title="By teammate" explain="People in this automation by whose they are now." first="Teammate" wide={false}
       columns={[
-        { label: 'People', explain: 'Their people who started.', cell: (r: TeammateStats) => <Count n={r.people} /> }, { label: 'Answered', explain: 'How many of them answered, by the day of the first time.', cell: r => <Both n={r.answered} of={r.people} /> },
+        { label: 'People', explain: 'Their people who started.', cell: (r: TeammateStats) => <Count n={r.people} /> }, { label: 'Replied', explain: 'How many of them replied, by the day of the first time.', cell: r => <Both n={r.answered} of={r.people} /> },
         { label: 'Meetings', explain: 'How many of them booked an appointment after this was the last to reach them.', cell: r => <Count n={r.meetings} /> }, { label: 'Won', explain: 'How many of them had an opportunity that was won after this was the last to reach them.', cell: r => <span title={r.wonCents ? money(r.wonCents, currency) : undefined}><Count n={r.won} /></span> },
         { label: 'Sent as', explain: 'Emails and texts that went out in the name of this teammate, whoever the person belongs to.', cell: r => <Count n={r.sent} /> },
       ]}

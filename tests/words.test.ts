@@ -34,11 +34,10 @@ const filesIn = (dir: string) => fs.readdirSync(path.join(ROOT, dir), { recursiv
 /** An automation that emails a list is still called an email campaign where that kind is meant, and only here. */
 const KIND = [
   // The badge, the filter and what they lead to.
-  'Email campaign', 'Email campaigns', 'email campaign', 'No email campaigns yet', 'All email campaigns', 'Your email campaign. Import a CSV or pick contacts. Sends a little each day from your mailboxes.',
+  'Email campaign', 'Email campaigns', 'email campaign', 'No email campaigns', 'No email campaigns yet', 'All email campaigns', 'Your email campaign. Import a CSV or pick contacts. Sends a little each day from your mailboxes.',
   'Also write to people in another email campaign', 'Answer campaign replies',
-  // Agents that work with their answers.
-  'Only answers to email campaigns', 'No answers to email campaigns', 'From any email campaign', 'People from your email campaigns who wrote back.', 'Leaves people from your email campaigns to other agents.',
-  'When someone answers one of your email campaigns', 'When someone who answers an email campaign is interested', 'When someone got every email of an email campaign and never answered', 'Answers email campaigns', 'what people write back to your email campaigns',
+  'Only replies to email campaigns', 'No replies to email campaigns', 'From any email campaign', 'People from your email campaigns who wrote back.', 'Leaves people from your email campaigns to other agents.',
+  'When someone replies to one of your email campaigns', 'When someone who replies to an email campaign is interested', 'When someone got every email of an email campaign and never replied', 'Answers campaign replies', 'what people write back to your email campaigns',
   // Found by the old words in the search, never shown.
   'workflows campaigns outreach', 'create make workflow email campaign', 'blocklist unsubscribed',
   // Runs from before the change have this sentence saved.

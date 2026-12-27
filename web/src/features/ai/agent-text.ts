@@ -6,7 +6,7 @@ import { filterText, NO_NAMES, type Names } from '@/features/workflows/describe'
 import { ago } from '@/lib/format'
 
 export const DAYS: [DayKey, string][] = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']]
-const SAY: Record<string, string> = { appointment_status: 'When an appointment is confirmed, showed, missed or cancelled', campaign_interested: 'When someone who answers an email campaign is interested', campaign_finished: 'When someone got every email of an email campaign and never answered' }
+const SAY: Record<string, string> = { appointment_status: 'When an appointment is confirmed, showed, missed or cancelled', campaign_interested: 'When someone who replies to an email campaign is interested', campaign_finished: 'When someone got every email of an email campaign and never replied' }
 export const eventText = (event: string) => SAY[event] ?? TRIGGERS.find(t => t.type === event)?.description ?? 'When something happens'
 export const eventScopes = (event: string): FilterScope[] => TRIGGERS.find(t => t.type === (event.startsWith('campaign_') ? 'automation_event' : event))?.scopes ?? ['contact']
 
@@ -20,8 +20,7 @@ export function scheduleText(s: Schedule) {
   return `On the ${nth(s.dayOfMonth ?? 1)} of each month at ${at(s.time)}`
 }
 const ENDED: Record<string, string> = { confirmed: 'confirmed', showed: 'kept', no_show: 'missed', cancelled: 'cancelled', won: 'won', lost: 'lost' }
-/** The same for an agent or a ready-made one, which may only take answers to email campaigns. */
-export const startsText = ({ trigger, scope }: Pick<Agent, 'trigger'> & Partial<Pick<Agent, 'scope'>>, names?: Names) => (kindOf({ trigger, scope: scope ?? {} }) === 'campaigns' ? 'When someone answers one of your email campaigns' : triggerText(trigger, names))
+export const startsText = ({ trigger, scope }: Pick<Agent, 'trigger'> & Partial<Pick<Agent, 'scope'>>, names?: Names) => (kindOf({ trigger, scope: scope ?? {} }) === 'campaigns' ? 'When someone replies to one of your email campaigns' : triggerText(trigger, names))
 /** When an agent runs, as a sentence. `names` turns the ids in its conditions into words. */
 export function triggerText(t: AgentTrigger, names: Names = NO_NAMES) {
   if (t.type === 'manual') return 'Only when you start it'
@@ -36,7 +35,7 @@ export function triggerText(t: AgentTrigger, names: Names = NO_NAMES) {
 // ---- What kind of agent it is ----
 
 export type AgentKind = 'replies' | 'campaigns' | 'event' | 'schedule' | 'manual'
-export const KINDS: Record<AgentKind, string> = { replies: 'Answers people', campaigns: 'Answers email campaigns', event: 'Steps in when something happens', schedule: 'Works on a schedule', manual: 'Works when you start it' }
+export const KINDS: Record<AgentKind, string> = { replies: 'Answers people', campaigns: 'Answers campaign replies', event: 'Steps in when something happens', schedule: 'Works on a schedule', manual: 'Works when you start it' }
 export const kindOf = ({ trigger, scope }: Pick<Agent, 'trigger' | 'scope'>): AgentKind => (trigger.type !== 'event' ? trigger.type : trigger.event !== 'customer_replied' ? 'event' : scope?.workflowIds ? 'campaigns' : 'replies')
 /** `rest`: it is on, but has used up its month. An agent you start by hand is neither on nor off. */
 export type AgentState = 'on' | 'off' | 'rest' | null

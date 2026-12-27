@@ -49,7 +49,7 @@ export type ConnectionCard = {
   /** What it costs the way it is used now. Null: what is said about it in general. */
   costs: string | null
   /** What is not working right now, in plain words. */
-  problem: { text: string; fix?: Fix; /** What is inside the card says it too, so it is not said twice while that is open. */ inside?: boolean } | null
+  problem: { text: string; fix?: Fix; /** What is inside the card says it too, so it is not said twice while that is open. */ inside?: boolean; quiet?: boolean } | null
   /** What "Test it" does, for whoever is about to click it. */
   tries: string
   /** Accounts to choose from when there is more than one. */

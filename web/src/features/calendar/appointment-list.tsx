@@ -2,7 +2,7 @@ import { CalendarClock, CalendarDays, CalendarPlus, Ellipsis, Pencil, Trash2 } f
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { AppointmentView } from '@shared/types'
-import { PersonAvatar, usePeople } from '@/components/app/person'
+import { PersonAvatar, useAssignees } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -40,7 +40,7 @@ export function AppointmentList({ contactId }: { contactId: string }) {
 const Group = ({ label, children }: { label: string; children: React.ReactNode }) => <section className="flex flex-col gap-1.5"><h3 className="text-xs font-medium text-muted-foreground">{label}</h3><ul className="divide-y rounded-lg border">{children}</ul></section>
 
 function AppointmentRow({ appt, onEdit }: { appt: AppointmentView; onEdit: () => void }) {
-  const { setStatus, remove } = useAppointmentActions(), { me } = usePeople()
+  const { setStatus, remove } = useAppointmentActions(), { team, me } = useAssignees()
   // Past and nobody said how it went yet.
   const unanswered = appt.endAt < Date.now() && (appt.status === 'confirmed' || appt.status === 'unconfirmed')
   return (
@@ -51,7 +51,7 @@ function AppointmentRow({ appt, onEdit }: { appt: AppointmentView; onEdit: () =>
         <span className="block truncate text-[13px] text-muted-foreground">{appt.title}</span>
         {appt.location && <span className="block truncate text-[13px] text-muted-foreground">{placeName(appt.location)}</span>}
       </button>
-      {me && appt.assignedId !== me.id && <PersonAvatar id={appt.assignedId} alone />}
+      {(team.length > 1 ? appt.assignedId !== me.id : appt.assignedId) && <PersonAvatar id={appt.assignedId} alone />}
       <div className="ml-auto flex items-center gap-1">
         {unanswered ? <><Button variant="outline" size="xs" onClick={() => setStatus(appt, 'showed')}>Showed</Button><Button variant="outline" size="xs" onClick={() => setStatus(appt, 'no_show')}>No-show</Button></> : <StatusMenu value={appt.status} onChange={s => setStatus(appt, s)} />}
         <DropdownMenu>

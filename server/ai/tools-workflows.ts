@@ -52,25 +52,25 @@ const state = (w: WorkflowSummary) => [
 ].filter(Boolean).join(', ')
 const starts = (w: Workflow, list = !!w.settings.sending) => [...(list ? ['A list of people'] : []), ...w.draft.triggers.map(t => triggerDef(t.type)?.label ?? t.type)].join(', ') || 'People added by hand'
 const crowdOf = ({ people: p }: WorkflowSummary) => (p.total ? `${many(p.total)}: ${p.waiting} waiting, ${p.going} in it now, ${p.over} through` : 'Nobody in it yet')
-const line = (w: WorkflowSummary) => `${to(w)} (workflowId ${w.id}), ${state(w)}. Starts with: ${starts(w)}. ${crowdOf(w)}${w.opened != null ? `, ${Math.round(w.opened * 100)}% opened` : ''}${w.answered != null ? `, ${Math.round(w.answered * 100)}% answered` : ''}${w.failedRuns ? `, ${w.failedRuns} failed` : ''}.${w.holdUp ? ` ${w.holdUp.text}` : w.nextSendAt ? ` Next email ${when(w.nextSendAt)}.` : ''}`
+const line = (w: WorkflowSummary) => `${to(w)} (workflowId ${w.id}), ${state(w)}. Starts with: ${starts(w)}. ${crowdOf(w)}${w.opened != null ? `, ${Math.round(w.opened * 100)}% opened` : ''}${w.answered != null ? `, ${Math.round(w.answered * 100)}% replied` : ''}${w.failedRuns ? `, ${w.failedRuns} failed` : ''}.${w.holdUp ? ` ${w.holdUp.text}` : w.nextSendAt ? ` Next email ${when(w.nextSendAt)}.` : ''}`
 
 const outcomes = (s: Pick<PeopleStats, 'opportunities' | 'opportunityCents' | 'meetings' | 'won' | 'wonCents'>) => `${many(s.meetings, 'meeting')}, ${many(s.opportunities, 'opportunity', 'opportunities')} worth ${money(s.opportunityCents)}, ${s.won} won worth ${money(s.wonCents)}`
 /** A rate nobody can measure must not read as zero. */
 const emailNumbers = (s: EmailStats) => [
-  `${many(s.contacted)} written to`, `${many(s.sent, 'email')} sent`, s.openable ? `${s.opened} opened${share(s.opened, s.openable)}` : 'opens are not counted', s.clickable ? `${s.clicked} clicked${share(s.clicked, s.clickable)}` : 'clicks are not counted',
-  `${s.replied} answered${share(s.replied, s.contacted)}`, `${s.positive} interested`, `${s.autoReplied} automatic replies`, `${s.bounced} bounced${share(s.bounced, s.sent)}`, `${s.unsubscribed} unsubscribed`, outcomes(s),
+  `${many(s.contacted)} written to`, `${many(s.sent, 'email')} sent`, s.openable ? `${s.opened} opened${share(s.opened, s.openable)}` : 'opens are not tracked', s.clickable ? `${s.clicked} clicked${share(s.clicked, s.clickable)}` : 'clicks are not tracked',
+  `${s.replied} replied${share(s.replied, s.contacted)}`, `${s.positive} interested`, `${s.autoReplied} automatic replies`, `${s.bounced} bounced${share(s.bounced, s.sent)}`, `${s.unsubscribed} unsubscribed`, outcomes(s),
 ].join(', ')
-const got = (s: EmailStats) => `${s.contacted} got it, ${s.openable ? `${s.opened} opened${share(s.opened, s.openable)}` : 'opens not counted'}, ${s.replied} answered${share(s.replied, s.contacted)}, ${s.positive} interested`
+const got = (s: EmailStats) => `${s.contacted} got it, ${s.openable ? `${s.opened} opened${share(s.opened, s.openable)}` : 'opens not tracked'}, ${s.replied} replied${share(s.replied, s.contacted)}, ${s.positive} interested`
 const byEmail = (r: Pick<EmailReport, 'steps'>) => lines(r.steps.filter(s => s.sent).flatMap(s => [`${s.name}${s.removed ? ' (deleted since)' : ''}: ${got(s)}`, ...(s.variants.length > 1 ? s.variants.map(v => `  Wording ${v.letter}${v.subject ? ` "${inline(v.subject, 80)}"` : ''}${v.off ? ' (off)' : ''}: ${got(v)}`) : [])]), 'No email was sent yet.')
-const byMailbox = (r: EmailReport) => lines(r.mailboxes.map(m => `${m.email}: ${many(m.sent, 'email')}, ${m.contacted} people, ${m.replied} answered${share(m.replied, m.contacted)}, ${m.bounced} bounced`), 'Nothing was sent.')
+const byMailbox = (r: EmailReport) => lines(r.mailboxes.map(m => `${m.email}: ${many(m.sent, 'email')}, ${m.contacted} people, ${m.replied} replied${share(m.replied, m.contacted)}, ${m.bounced} bounced`), 'Nothing was sent.')
 const byDay = (r: EmailReport) => r.byDay.filter(d => d.sent || d.replied).slice(-31).map(d => `${d.day}: ${d.sent}, ${d.replied}`).join('\n')
-const peopleNumbers = (p: PeopleStats, all: boolean) => `${many(p.people)} started, ${p.answered} answered${all ? share(p.answered, p.reached) : ''}, ${p.interested} interested, ${outcomes(p)}`
+const peopleNumbers = (p: PeopleStats, all: boolean) => `${many(p.people)} started, ${p.answered} replied${all ? share(p.answered, p.reached) : ''}, ${p.interested} interested, ${outcomes(p)}`
 function statsText(s: AutomationStats, ranged: boolean) {
   const kind = (title: string, rows: string[]) => rows.length > 0 && `${title}:\n${lines(rows)}`, labels = s.email?.interests.map(i => `${i.interest ? INTEREST_LABELS[i.interest] : 'No label'}: ${i.count}`) ?? [], name = (x: { name: string; removed?: boolean }) => `${inline(x.name, 80)}${x.removed ? ' (deleted since)' : ''}`
   return [
     s.practice && 'It is in practice, so these numbers were only played.', `People: ${peopleNumbers(s.people, !ranged)}.${s.previous ? ` The same stretch before: ${peopleNumbers(s.previous, false)}.` : ''}`, `Right now: ${s.now.waiting} waiting, ${s.now.going} in it, ${s.now.over - s.now.leftOut} through${s.now.leftOut ? `, ${s.now.leftOut} left out before they started` : ''}${s.now.failed ? `, ${s.now.failed} stopped because a step failed` : ''}.`,
-    s.email && `Only the emails: ${emailNumbers(s.email.totals)}.\nBy email:\n${byEmail(s.email)}`, labels.length && `What answers meant: ${labels.join(', ')}.`,
-    kind('Texts', s.texts.map(t => `${name(t)}: ${t.sent} sent to ${many(t.people)}, ${t.delivered} delivered, ${t.failed} failed, ${t.answered} answered${share(t.answered, t.people)}, ${t.stopped} said stop, ${t.meetings} meetings, ${t.won} won`)),
+    s.email && `Only the emails: ${emailNumbers(s.email.totals)}.\nBy email:\n${byEmail(s.email)}`, labels.length && `What replies meant: ${labels.join(', ')}.`,
+    kind('Texts', s.texts.map(t => `${name(t)}: ${t.sent} sent to ${many(t.people)}, ${t.delivered} delivered, ${t.failed} failed, ${t.answered} replied${share(t.answered, t.people)}, ${t.stopped} said stop, ${t.meetings} meetings, ${t.won} won`)),
     kind('Calls', s.calls.map(c => `${name(c)}: ${c.tasks} to call, ${c.done} done, ${c.open} open, ${c.late} late, ${c.called} called, ${c.reached} reached, ${c.meetings} meetings, ${c.won} won`)),
     kind('Tasks', s.tasks.map(t => `${name(t)}: ${t.added} added, ${t.done} done, ${t.open} open, ${t.late} late`)),
     kind('Other steps', s.other.map(o => `${name(o)}: ${o.done} done${o.skipped ? `, ${o.skipped} skipped` : ''}${o.failed ? `, ${o.failed} failed` : ''}${o.here ? `, ${o.here} there now` : ''}${o.paths.length ? `. Paths: ${o.paths.map(p => `${inline(p.name, 60)} ${p.runs}`).join(', ')}` : ''}`)),
@@ -83,14 +83,14 @@ const boxName = (id: string) => listMailboxes().find(m => m.id === id)?.email ??
 const yes = (on: string, off: string) => (v: boolean) => (v ? on : off)
 /** What each setting means, in the words of the settings screen. */
 const SAYS: Record<string, (v: any) => string> = {
-  stopOnResponse: yes('it stops for whoever answers', 'it carries on when they answer'), allowReentry: yes('people can go through it more than once', 'people go through it once'), window: v => (v ? `texts and emails only ${hours(v)}` : 'texts and emails at any time'),
+  stopOnResponse: yes('it stops for whoever replies', 'it carries on when they reply'), allowReentry: yes('people can go through it more than once', 'people go through it once'), window: v => (v ? `texts and emails only ${hours(v)}` : 'texts and emails at any time'),
   'email.mailboxes': v => (v.length ? `emails go out from ${v.map(boxName).join(', ')}` : 'emails go out from the main mailbox'), 'email.mailboxTags': v => (v.length ? `emails go out from every mailbox tagged ${v.join(', ')}` : 'no mailboxes by tag'), 'email.shares': v => (v ? `shared as ${Object.entries(v).map(([id, n]) => `${boxName(id)} ${n}%`).join(', ')}` : 'the mailboxes take turns'),
-  'email.trackOpens': yes('opens are counted', 'opens are not counted'), 'email.trackClicks': yes('clicks are counted', 'clicks are not counted'), 'email.textOnly': v => ({ off: 'emails with formatting', first: 'the first email is plain text', all: 'every email is plain text' })[v as 'off'],
+  'email.trackOpens': yes('opens are tracked', 'opens are not tracked'), 'email.trackClicks': yes('clicks are tracked', 'clicks are not tracked'), 'email.textOnly': v => ({ off: 'emails with formatting', first: 'the first email is plain text', all: 'every email is plain text' })[v as 'off'],
   'email.cc': v => (v.length ? `Cc ${v.join(', ')}` : 'no Cc'), 'email.bcc': v => (v.length ? `Bcc ${v.join(', ')}` : 'no Bcc'), 'email.optOut': v => ({ line: 'a line at the end says how to say no', link: 'an unsubscribe link at the end', none: 'nothing at the end about unsubscribing' })[v as 'line'], 'email.optOutText': v => `that line is "${short(v, 200)}"`,
   'email.optOutHeader': yes('mail apps show an unsubscribe button', 'no unsubscribe button in mail apps'), 'email.autoPick': v => (v ? `the wording with the most ${v} wins by itself` : 'no wording is dropped by itself'),
   'sending.windows': v => `sends ${v.map(hours).join(' and ')}`, 'sending.timezone': v => `in the timezone ${v}`, 'sending.startDate': v => (v ? `from ${v}` : 'no first day'), 'sending.endDate': v => (v ? `until ${v}` : 'no last day'),
   'sending.dailyLimit': v => `at most ${many(v, 'email')} a day`, 'sending.newPerDay': v => (v ? `at most ${v} new people a day` : 'no limit of its own for new people'), 'sending.followUpsFirst': yes('follow-ups before new people', 'new people before follow-ups'), 'sending.gapMin': v => (v ? `at least ${v} minutes between two emails of a mailbox` : 'the gap of the mailbox'), 'sending.gapRandom': v => (v ? `plus up to ${v} minutes at random` : 'no random extra of its own'),
-  'sending.perCompanyDay': v => (v ? `at most ${many(v)} per company a day` : v === 0 ? 'no limit per company' : 'the general limit per company'), 'sending.stopOnAutoReply': yes('stops on automatic answers too', 'goes on after an automatic answer'), 'sending.stopForCompany': yes('one answer stops the whole company', 'an answer only stops that person'), 'sending.pauseOnBounces': yes('pauses when too many bounce', 'does not pause on bounces'), 'sending.bounceLimit': v => (v ? `pauses when more than ${v}% bounce` : 'the general bounce limit'),
+  'sending.perCompanyDay': v => (v ? `at most ${many(v)} per company a day` : v === 0 ? 'no limit per company' : 'the general limit per company'), 'sending.stopOnAutoReply': yes('stops on automatic replies too', 'goes on after an automatic reply'), 'sending.stopForCompany': yes('one reply stops the whole company', 'a reply only stops that person'), 'sending.pauseOnBounces': yes('pauses when too many bounce', 'does not pause on bounces'), 'sending.bounceLimit': v => (v ? `pauses when more than ${v}% bounce` : 'the general bounce limit'),
   'sending.onInterested': v => (v ? `adds an opportunity in "${sources().pipelines.flatMap(p => p.stages).find(s => s.id === v.stageId)?.name ?? 'a deleted stage'}" when someone is interested` : 'adds no opportunity by itself'),
   'sending.includeCustomers': yes('customers are not left out', 'customers are left out'), 'sending.includeBusy': yes('also people in the middle of another email campaign', 'nobody who is in the middle of another email campaign'), 'sending.sharedAddresses': yes('also addresses like info@', 'no addresses like info@'),
 }
@@ -138,8 +138,8 @@ function parts(id: string) {
     ran: () => { const names = new Map<string, string>(); eachStep(w.draft.steps, x => { names.set(x.id, stepName(x)) }); const rows = Object.entries(counts(id)).filter(([x]) => names.has(x)).map(([x, n]) => `${names.get(x)} (${x}): ${n.done} done${n.waiting ? `, ${n.waiting} there now` : ''}${n.failed ? `, ${n.failed} failed` : ''}`); return rows.length ? `How often each step ran:\n${lines(rows, '', 30)}` : '' },
     failed: () => { const rows = listRuns(id, 'failed').slice(0, 5); return rows.length ? `What went wrong lately:\n${lines(rows.map(r => `${inline(r.contactName, 60) || 'Someone'} at "${inline(r.stepName, 80)}", ${when(r.finishedAt ?? r.createdAt)}: ${inline(r.reason, 300)}`))}` : '' },
     stats: () => `Numbers, all time:\n${statsText(automationStats(id), false)}`,
-    answers: () => { const rows = listActivity(id, { type: 'reply', limit: 8 }); return rows.length ? `Latest answers:\n${rows.map(a => `${when(a.at)}, ${a.contactId ? contactLink({ id: a.contactId, name: a.name }) : 'a deleted contact'}:\n${fence(a.name, a.detail ?? '', 300)}`).join('\n')}` : '' },
-    answered: () => { const { rows, total } = listPeople(id, { show: 'answered,interested', limit: 20 }); return total ? `Who answered or is interested: ${total}.\n${lines(rows.map(personLine))}${total > rows.length ? `\n(${total - rows.length} more)` : ''}` : '' },
+    answers: () => { const rows = listActivity(id, { type: 'reply', limit: 8 }); return rows.length ? `Latest replies:\n${rows.map(a => `${when(a.at)}, ${a.contactId ? contactLink({ id: a.contactId, name: a.name }) : 'a deleted contact'}:\n${fence(a.name, a.detail ?? '', 300)}`).join('\n')}` : '' },
+    answered: () => { const { rows, total } = listPeople(id, { show: 'answered,interested', limit: 20 }); return total ? `Who replied or is interested: ${total}.\n${lines(rows.map(personLine))}${total > rows.length ? `\n(${total - rows.length} more)` : ''}` : '' },
     /** Narrowed and sorted like the tab itself, by what is in its address. */
     people: (query = new URLSearchParams()) => {
       const show = SHOWS.find(x => x === query.get('show')), search = query.get('q') ?? '', [sort, dir] = query.get('sort')?.split(':') ?? []
@@ -153,11 +153,11 @@ const text = (found: (string | false | null | undefined)[]) => found.filter(Bool
 // ---- Reading ----
 
 add({
-  name: 'list_workflows', label: 'List automations', group, risk: 'read', wide: true, description: 'All automations, email campaigns included: whether they are on, how many people are in them, how many opened and answered, and what holds them up.', input: z.object({}), title: () => 'List automations',
+  name: 'list_workflows', label: 'List automations', group, risk: 'read', wide: true, description: 'All automations, email campaigns included: whether they are on, how many people are in them, how many opened and replied, and what holds them up.', input: z.object({}), title: () => 'List automations',
   run: () => lines(listSummaries().map(line), 'No automations yet.'),
 })
 add({
-  name: 'get_workflow', label: 'Read an automation', group, risk: 'read', wide: true, description: 'One automation or email campaign: what starts it, every step and email, settings, numbers, what is missing, who answered and what it meant.', input: z.object({ workflowId: automation }), title: a => `Read the automation "${flow(a.workflowId).name}"`,
+  name: 'get_workflow', label: 'Read an automation', group, risk: 'read', wide: true, description: 'One automation or email campaign: what starts it, every step and email, settings, numbers, what is missing, who replied and what it meant.', input: z.object({ workflowId: automation }), title: a => `Read the automation "${flow(a.workflowId).name}"`,
   run: a => { const p = parts(flow(a.workflowId).id); return text([p.head(), p.missing(), p.settings(), p.steps(), p.stats(), p.ran(), p.failed(), p.answered(), p.answers()]) },
 })
 add({
@@ -167,9 +167,9 @@ add({
   run: ({ workflowId, kind = 'campaigns', range: dates }) => {
     if (dates && !isRange(dates)) throw new AppError(`"${dates}" is not a range. Use ${RANGE_WORDS}`, { code: 'invalid' })
     const range = resolveRange(dates ?? ALL_TIME, todayIn(getAccount().timezone)), span = range ? `${range.from} to ${range.to}` : 'all time'
-    if (workflowId) { const w = flow(workflowId), s = automationStats(w.id, range ?? {}); return text([`${to(w)}, ${span}:`, statsText(s, !!range), s.email && `By mailbox:\n${byMailbox(s.email)}`, s.email && byDay(s.email) && `Emails by day (sent, answered):\n${byDay(s.email)}`]) }
+    if (workflowId) { const w = flow(workflowId), s = automationStats(w.id, range ?? {}); return text([`${to(w)}, ${span}:`, statsText(s, !!range), s.email && `By mailbox:\n${byMailbox(s.email)}`, s.email && byDay(s.email) && `Emails by day (sent, replied):\n${byDay(s.email)}`]) }
     const r = reportAll(range ?? {}, kind), all = listSummaries().filter(w => !w.practice && w.people.total && (kind === 'all' || w.campaign))
-    return text([`${kind === 'all' ? 'The emails of all automations' : 'All email campaigns'}, ${span}: ${emailNumbers(r.totals)}.`, range && `Before that, ${range.before.from} to ${range.before.to}: ${emailNumbers(r.previous)}.`, `By mailbox:\n${byMailbox(r)}`, byDay(r) && `By day (sent, answered):\n${byDay(r)}`, `One by one, all time:\n${lines(all.map(line), 'None.')}`])
+    return text([`${kind === 'all' ? 'The emails of all automations' : 'All email campaigns'}, ${span}: ${emailNumbers(r.totals)}.`, range && `Before that, ${range.before.from} to ${range.before.to}: ${emailNumbers(r.previous)}.`, `By mailbox:\n${byMailbox(r)}`, byDay(r) && `By day (sent, replied):\n${byDay(r)}`, `One by one, all time:\n${lines(all.map(line), 'None.')}`])
   },
 })
 
@@ -250,7 +250,7 @@ add({
 // Mailboxes by address, because that is how the owner talks about them.
 const settingsInput = settingsPatchInput.extend({ email: settingsPatchInput.shape.email.unwrap().extend({ mailboxes: z.array(z.string().max(320)).max(200).optional(), shares: z.record(z.string().max(320), z.number()).nullable().optional() }).optional() })
 briefs.set(settingsInput, `Only what changes. {"stopOnResponse":true,"allowReentry":false,"window":{"days":["mon"],"start":"09:00","end":"17:00"} or null (when texts and emails may reach people who are not from a list. A new one starts with 08:00 to 20:00 every day, null is at any hour),
-"email":{"mailboxes":["a@example.com"],"mailboxTags":[],"shares":{"a@example.com":60,"b@example.com":40} (whole percents of exactly the chosen mailboxes, adding up to 100) or null (they take turns),"trackOpens":true,"trackClicks":true,"textOnly":"off|first|all" (plain text lands in the inbox more often and cannot count opens),"cc":[],"bcc":[],"optOut":"line|link|none","optOutText":"","optOutHeader":true,"autoPick":"replies|opens|clicks" or null},
+"email":{"mailboxes":["a@example.com"],"mailboxTags":[],"shares":{"a@example.com":60,"b@example.com":40} (whole percents of exactly the chosen mailboxes, adding up to 100) or null (they take turns),"trackOpens":true,"trackClicks":true,"textOnly":"off|first|all" (plain text lands in the inbox more often and cannot track opens),"cc":[],"bcc":[],"optOut":"line|link|none","optOutText":"","optOutHeader":true,"autoPick":"replies|opens|clicks" or null},
 "sending":{"windows":[{"days":["mon"],"start":"09:00","end":"17:00"}],"timezone":"America/New_York","startDate":"2026-03-04" or null,"endDate":null,"dailyLimit":100,"newPerDay":20 or null,"followUpsFirst":true,"gapMin":10 or null,"gapRandom":5 or null,"perCompanyDay":2 (0: no limit) or null,"stopOnAutoReply":false,"stopForCompany":true,"pauseOnBounces":true,"bounceLimit":5 or null,"onInterested":{"pipelineId":"","stageId":""} or null,"includeCustomers":false,"includeBusy":false,"sharedAddresses":false} (only for people who were added, null means everything goes out right away)}`)
 type GivenSettings = z.infer<typeof settingsInput>
 /** Addresses become ids, and shares that do not add up are said before anyone is asked. */
@@ -266,7 +266,7 @@ function settingsOf(w: Workflow, { email: given, ...rest }: GivenSettings): Sett
   return { ...rest, email: { ...email, ...(ids && { mailboxes: ids }), ...(split !== undefined && { shares: split }) } } as SettingsPatch
 }
 own({
-  name: 'set_workflow_settings', label: 'Change the settings of an automation', group, risk: 'write', description: 'Which mailboxes an automation sends from and in which shares, hours and days, limits per day, counting opens, when it stops, how people can say no. Counts at once, also for people in it.',
+  name: 'set_workflow_settings', label: 'Change the settings of an automation', group, risk: 'write', description: 'Which mailboxes an automation sends from and in which shares, hours and days, limits per day, tracking opens, when it stops, how people can say no. Counts at once, also for people in it.',
   input: z.object({ workflowId: automation, settings: settingsInput }), careful: a => running(a.workflowId),
   title: a => { const w = flow(a.workflowId); return `Change the settings of "${w.name}": ${settingsSaid(settingsOf(w, a.settings)).join('; ') || 'nothing'}` },
   run: a => { const w = flow(a.workflowId), patch = settingsOf(w, a.settings); saveWorkflow(w.id, { settings: patch }); return `Saved for ${to(w)}: ${settingsSaid(patch).join('; ') || 'nothing changed'}.` },
@@ -336,8 +336,8 @@ add({
   run: a => { const w = flow(a.workflowId), row = rowOf(a.contactId, w.id); return row && updatePeople(w.id, { ids: [row.id], action: 'stop' }) ? 'Removed' : 'They were not in it' },
 })
 add({
-  name: 'label_answer', label: 'Label an answer', group, risk: 'write', description: 'Says what someone\'s answer to an email campaign means. Good ones may add an opportunity, if it is set up that way.',
-  input: z.object({ contactId, interest: z.enum(INTERESTS).nullable().describe('null takes the label off'), workflowId: automation.optional().describe('Leave out for the one they answered last') }), title: a => `Mark ${findContact(a.contactId)?.name ?? 'someone'} as "${a.interest ? INTEREST_LABELS[a.interest].toLowerCase() : 'no label'}"`,
+  name: 'label_answer', label: 'Label a reply', group, risk: 'write', description: 'Says what someone\'s reply to an email campaign means. Good ones may add an opportunity, if it is set up that way.',
+  input: z.object({ contactId, interest: z.enum(INTERESTS).nullable().describe('null takes the label off'), workflowId: automation.optional().describe('Leave out for the one they replied to last') }), title: a => `Mark ${findContact(a.contactId)?.name ?? 'someone'} as "${a.interest ? INTEREST_LABELS[a.interest].toLowerCase() : 'no label'}"`,
   run: a => { const row = rowOf(a.contactId, a.workflowId && flow(a.workflowId).id); if (!row) throw new AppError('They are not in an automation'); return labelPeople(row.workflowId, [row.id], a.interest) ? 'Labelled' : 'It already had that label' },
 })
 
@@ -345,17 +345,17 @@ add({
 
 const MAX = 6000
 const TABS: Record<string, () => { label: string; text: string; ideas?: string[] }> = {
-  mailboxes: () => ({ label: 'Mailboxes', ideas: ['Which mailbox gets the most answers?', 'Is anything wrong with my mailboxes?'], text: `Mailboxes that automations send from:\n${lines(listMailboxes().map(m => `${m.email}: ${m.pausedReason ?? (canSendNow(m).why || 'can send now')}. ${m.sentToday} of ${m.limitToday} sent today. Last 30 days: ${m.stats30d.sent} sent, ${m.stats30d.replied} people answered, ${m.stats30d.bounced} bounced.${m.healthNote ? ` ${m.healthNote}` : ''}`), 'None connected yet.')}` }),
+  mailboxes: () => ({ label: 'Mailboxes', ideas: ['Which mailbox gets the most replies?', 'Is anything wrong with my mailboxes?'], text: `Mailboxes that automations send from:\n${lines(listMailboxes().map(m => `${m.email}: ${m.pausedReason ?? (canSendNow(m).why || 'can send now')}. ${m.sentToday} of ${m.limitToday} sent today. Last 30 days: ${m.stats30d.sent} sent, ${m.stats30d.replied} people replied, ${m.stats30d.bounced} bounced.${m.healthNote ? ` ${m.healthNote}` : ''}`), 'None connected yet.')}` }),
   'never-email': () => { const all = listBlocked(); return { label: 'Never email', text: `The never-email list: ${all.length} addresses and domains that no automation and no agent may write to.\n${lines(all.slice(0, 30).map(b => `${inline(b.value)}, ${{ manual: 'added by the owner', unsubscribed: 'unsubscribed', bounced: 'bounced' }[b.reason]}`), 'Empty.')}` } },
-  'email-stats': () => ({ label: 'Email stats', ideas: ['Which email campaign gets the most answers?', 'How is this month compared with last month?'], text: `The numbers of all email campaigns, all time: ${emailNumbers(reportAll().totals)}.\n\nOne by one:\n${lines(listSummaries().filter(w => w.campaign && w.people.total).map(line), 'None yet.', 25)}` }),
+  'email-stats': () => ({ label: 'Email stats', ideas: ['Which email campaign gets the most replies?', 'How is this month compared with last month?'], text: `The numbers of all email campaigns, all time: ${emailNumbers(reportAll().totals)}.\n\nOne by one:\n${lines(listSummaries().filter(w => w.campaign && w.people.total).map(line), 'None yet.', 25)}` }),
 }
 describe('/workflows', (_, query) => {
   const tab = TABS[query.get('tab') ?? '']?.()
   if (tab) return { ...tab, text: clip(tab.text, MAX) }
-  const words = query.get('q')?.toLowerCase(), show = query.get('show'), rows = listSummaries().filter(w => (!words || w.name.toLowerCase().includes(words)) && (!show || w.campaign === (show === 'campaigns')))
+  const words = query.get('q')?.toLowerCase(), show = query.get('show'), folder = query.get('folder'), rows = listSummaries().filter(w => (!folder || w.folder === folder) && (!words || w.name.toLowerCase().includes(words)) && (!show || w.campaign === (show === 'campaigns')))
   return {
-    label: 'Automations', text: clip(`Automations${show === 'campaigns' ? ', only email campaigns' : show ? ', without email campaigns' : ''}: ${rows.length}.\n${lines(rows.map(line), 'None yet.', 30)}`, MAX),
-    ideas: rows.some(w => w.people.total) ? ['Which automation gets the most answers?', 'Who answered this week?', 'Which ones had problems lately?'] : ['Write a cold email campaign for me', 'Text every new lead within a minute', 'What should I automate first?'],
+    label: 'Automations', text: clip(`Automations${folder ? ` in the folder "${inline(folder)}"` : ''}${show === 'campaigns' ? ', only email campaigns' : show ? ', without email campaigns' : ''}: ${rows.length}.\n${lines(rows.map(line), 'None yet.', 30)}`, MAX),
+    ideas: rows.some(w => w.people.total) ? ['Which automation gets the most replies?', 'Who replied this week?', 'Which ones had problems lately?'] : ['Write a cold email campaign for me', 'Text every new lead within a minute', 'What should I automate first?'],
   }
 })
 describe('/workflows/new', () => ({ label: 'New automation', text: 'The page where a new automation is made: describe it in a sentence, begin with a list of people (an email campaign), begin with something that happens, or start from a ready-made one.', ideas: ['Email 400 startup founders, call the ones who open it', 'Text new leads and follow up twice', 'What should I automate first?'] }))
@@ -369,6 +369,6 @@ describe('/workflows/:id', ({ id }, query) => {
   const some = summaryOf(id)
   return {
     label: w.name, contactId: run?.contactId, text: clip(text([`The page of one automation${tab ? `, on its tab "${inline(tab, 20)}"` : ''}. ${p.head()}`, open, ...seen]), MAX),
-    ideas: !w.draft.steps.length ? ['Build this one: welcome new leads and follow up twice', 'What should this one do?'] : some.answered ? ['Which step gets the most answers?', 'Who is interested?', 'How can the messages get better?'] : some.people.total ? ['How is it going?', 'What could go wrong here?', 'Explain what this does'] : ['Explain what this does', 'What is missing before I turn it on?', n ? 'Make the first email shorter' : 'Add a wait of two days before the last step'],
+    ideas: !w.draft.steps.length ? ['Build this one: welcome new leads and follow up twice', 'What should this one do?'] : some.answered ? ['Which step gets the most replies?', 'Who is interested?', 'How can the messages get better?'] : some.people.total ? ['How is it going?', 'What could go wrong here?', 'Explain what this does'] : ['Explain what this does', 'What is missing before I turn it on?', n ? 'Make the first email shorter' : 'Add a wait of two days before the last step'],
   }
 })

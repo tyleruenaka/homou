@@ -1,7 +1,9 @@
+import { defaultFilter } from 'cmdk'
 import { ListFilter, Plus, X } from 'lucide-react'
 import { OPERATORS, type FieldDef } from '@shared/fields'
 import { NO_VALUE_OPERATORS, OPERATOR_LABELS } from '@shared/conditions'
 import type { Condition, ConditionGroup, Operator } from '@shared/types'
+import { hasWords } from '@shared/words'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
@@ -83,7 +85,9 @@ export function FilterBuilder({ value, onChange, fields, addLabel = 'Add conditi
   )
 }
 function ValueInput({ field, condition: c, onChange }: { field: FieldDef; condition: Condition; onChange: (v: unknown) => void }) {
-  if (field.kind === 'select' || field.kind === 'multiselect' || field.kind === 'member') return <MultiSelect aria-label={field.label} options={field.options ?? []} value={Array.isArray(c.value) ? c.value : []} onChange={onChange} className="h-8" />
+  const chosen = Array.isArray(c.value) ? c.value : []
+  if (field.kind === 'member') return <MultiSelect aria-label={field.label} options={(field.options ?? []).filter((o, i, all) => !i || all.length > 2 || chosen.includes(o.value))} value={chosen} onChange={onChange} className="h-8" />
+  if (field.kind === 'select' || field.kind === 'multiselect') return <MultiSelect aria-label={field.label} options={field.options ?? []} value={chosen} onChange={onChange} className="h-8" />
   if (field.kind === 'date' && !DAY_OPS.includes(c.op)) return <DateTimePicker withTime={false} value={c.value as number | null} onChange={onChange} />
   if (field.kind === 'time') {
     const hours = { start: '', end: '', ...(c.value as object | undefined) }
@@ -92,20 +96,19 @@ function ValueInput({ field, condition: c, onChange }: { field: FieldDef; condit
   const numeric = field.kind === 'number' || field.kind === 'money' || field.kind === 'date'
   return <Input className="h-8" type={numeric ? 'number' : 'text'} placeholder={DAY_OPS.includes(c.op) ? 'Days' : 'Value'} value={(c.value as string | number | undefined) ?? ''} onChange={e => onChange(numeric && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />
 }
-/** Searchable field menu, grouped by record. */
 export function FieldSelect({ fields, onSelect, children }: { fields: FieldDef[]; onSelect: (field: FieldDef) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
-  const groups = Map.groupBy(fields, f => f.path.split('.')[0])
+  const groups = Map.groupBy(fields, f => { const on = f.path.split('.')[0], name = GROUP_NAMES[on] ?? on; return f.folder ? `${name}: ${f.folder}` : name })
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
-        <Command>
+      <PopoverContent className="w-64 p-0" align="start" onCloseAutoFocus={e => { if (document.activeElement !== document.body) e.preventDefault() }}>
+        <Command filter={(value, typed, more) => (hasWords([value, ...(more ?? [])].join(' '), typed) ? defaultFilter(value, typed, more) : 0)}>
           <CommandInput placeholder="Search fields" />
           <CommandList><CommandEmpty>No fields found</CommandEmpty>
             {[...groups].map(([name, items]) => (
-              <CommandGroup key={name} heading={GROUP_NAMES[name] ?? name}>
-                {items.map(f => <CommandItem key={f.path} value={`${f.label} ${f.path}`} onSelect={() => { onSelect(f); setOpen(false) }}>{f.label}</CommandItem>)}
+              <CommandGroup key={name} heading={name}>
+                {items.map(f => <CommandItem key={f.path} value={`${f.label} ${f.path}`} keywords={f.folder ? [f.folder] : undefined} onSelect={() => { onSelect(f); setOpen(false) }}>{f.label}</CommandItem>)}
               </CommandGroup>
             ))}
           </CommandList>

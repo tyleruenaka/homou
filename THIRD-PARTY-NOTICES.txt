@@ -486,7 +486,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-@hono/node-server 2.1.13 (MIT)
+@hono/node-server 2.2.0 (MIT)
 ================================================================================
 
 MIT License
@@ -763,64 +763,64 @@ Apache License
    limitations under the License.
 
 ================================================================================
-@radix-ui/react-accessible-icon 1.2.5 (MIT)
-@radix-ui/react-accordion 1.3.6 (MIT)
-@radix-ui/react-alert-dialog 1.2.6 (MIT)
-@radix-ui/react-arrow 1.1.21 (MIT)
-@radix-ui/react-aspect-ratio 1.2.4 (MIT)
-@radix-ui/react-avatar 1.3.5 (MIT)
-@radix-ui/react-checkbox 1.4.6 (MIT)
-@radix-ui/react-collapsible 1.2.6 (MIT)
-@radix-ui/react-collection 1.2.4 (MIT)
+@radix-ui/react-accessible-icon 1.2.6 (MIT)
+@radix-ui/react-accordion 1.3.7 (MIT)
+@radix-ui/react-alert-dialog 1.2.7 (MIT)
+@radix-ui/react-arrow 1.1.22 (MIT)
+@radix-ui/react-aspect-ratio 1.2.5 (MIT)
+@radix-ui/react-avatar 1.3.6 (MIT)
+@radix-ui/react-checkbox 1.4.7 (MIT)
+@radix-ui/react-collapsible 1.2.7 (MIT)
+@radix-ui/react-collection 1.2.5 (MIT)
 @radix-ui/react-compose-refs 1.1.7 (MIT)
 @radix-ui/react-context 1.3.2 (MIT)
-@radix-ui/react-context-menu 2.5.1 (MIT)
-@radix-ui/react-dialog 1.3.6 (MIT)
+@radix-ui/react-context-menu 2.5.2 (MIT)
+@radix-ui/react-dialog 1.3.7 (MIT)
 @radix-ui/react-direction 1.2.2 (MIT)
-@radix-ui/react-dismissable-layer 1.2.5 (MIT)
-@radix-ui/react-dropdown-menu 2.3.1 (MIT)
-@radix-ui/react-focus-guards 1.2.2 (MIT)
-@radix-ui/react-focus-scope 1.3.5 (MIT)
-@radix-ui/react-form 0.3.5 (MIT)
-@radix-ui/react-hover-card 1.3.1 (MIT)
-@radix-ui/react-id 1.1.7 (MIT)
-@radix-ui/react-label 2.1.21 (MIT)
-@radix-ui/react-menu 2.3.1 (MIT)
-@radix-ui/react-menubar 1.3.1 (MIT)
-@radix-ui/react-navigation-menu 1.4.6 (MIT)
-@radix-ui/react-one-time-password-field 0.2.6 (MIT)
-@radix-ui/react-password-toggle-field 0.2.6 (MIT)
-@radix-ui/react-popover 1.4.1 (MIT)
-@radix-ui/react-popper 1.5.1 (MIT)
-@radix-ui/react-portal 1.3.1 (MIT)
-@radix-ui/react-presence 1.1.15 (MIT)
-@radix-ui/react-primitive 2.2.4 (MIT)
-@radix-ui/react-progress 1.2.5 (MIT)
-@radix-ui/react-radio-group 1.5.6 (MIT)
-@radix-ui/react-roving-focus 1.2.6 (MIT)
-@radix-ui/react-scroll-area 1.4.5 (MIT)
-@radix-ui/react-select 2.5.1 (MIT)
-@radix-ui/react-separator 1.2.4 (MIT)
-@radix-ui/react-slider 1.7.1 (MIT)
-@radix-ui/react-slot 1.5.4 (MIT)
-@radix-ui/react-switch 1.4.6 (MIT)
-@radix-ui/react-tabs 1.2.6 (MIT)
-@radix-ui/react-toast 1.3.6 (MIT)
-@radix-ui/react-toggle 1.2.5 (MIT)
-@radix-ui/react-toggle-group 1.2.6 (MIT)
-@radix-ui/react-toolbar 1.2.6 (MIT)
-@radix-ui/react-tooltip 1.5.1 (MIT)
-@radix-ui/react-use-callback-ref 1.1.7 (MIT)
-@radix-ui/react-use-controllable-state 1.3.4 (MIT)
-@radix-ui/react-use-effect-event 0.0.7 (MIT)
-@radix-ui/react-use-escape-keydown 1.1.8 (MIT)
+@radix-ui/react-dismissable-layer 1.3.0 (MIT)
+@radix-ui/react-dropdown-menu 2.3.2 (MIT)
+@radix-ui/react-focus-guards 1.2.3 (MIT)
+@radix-ui/react-focus-scope 1.4.0 (MIT)
+@radix-ui/react-form 0.3.6 (MIT)
+@radix-ui/react-hover-card 1.3.2 (MIT)
+@radix-ui/react-id 1.1.8 (MIT)
+@radix-ui/react-label 2.1.22 (MIT)
+@radix-ui/react-menu 2.3.2 (MIT)
+@radix-ui/react-menubar 1.3.2 (MIT)
+@radix-ui/react-navigation-menu 1.4.7 (MIT)
+@radix-ui/react-one-time-password-field 0.3.0 (MIT)
+@radix-ui/react-password-toggle-field 0.2.7 (MIT)
+@radix-ui/react-popover 1.5.0 (MIT)
+@radix-ui/react-popper 1.5.2 (MIT)
+@radix-ui/react-portal 1.3.2 (MIT)
+@radix-ui/react-presence 1.1.16 (MIT)
+@radix-ui/react-primitive 2.2.5 (MIT)
+@radix-ui/react-progress 1.2.6 (MIT)
+@radix-ui/react-radio-group 1.5.7 (MIT)
+@radix-ui/react-roving-focus 1.3.0 (MIT)
+@radix-ui/react-scroll-area 1.4.6 (MIT)
+@radix-ui/react-select 2.5.2 (MIT)
+@radix-ui/react-separator 1.2.5 (MIT)
+@radix-ui/react-slider 1.7.2 (MIT)
+@radix-ui/react-slot 1.5.5 (MIT)
+@radix-ui/react-switch 1.4.7 (MIT)
+@radix-ui/react-tabs 1.2.7 (MIT)
+@radix-ui/react-toast 1.3.7 (MIT)
+@radix-ui/react-toggle 1.2.6 (MIT)
+@radix-ui/react-toggle-group 1.2.7 (MIT)
+@radix-ui/react-toolbar 1.2.7 (MIT)
+@radix-ui/react-tooltip 1.5.2 (MIT)
+@radix-ui/react-use-callback-ref 1.1.8 (MIT)
+@radix-ui/react-use-controllable-state 1.3.5 (MIT)
+@radix-ui/react-use-effect-event 0.0.8 (MIT)
+@radix-ui/react-use-escape-keydown 1.1.9 (MIT)
 @radix-ui/react-use-is-hydrated 0.1.5 (MIT)
-@radix-ui/react-use-layout-effect 1.1.6 (MIT)
+@radix-ui/react-use-layout-effect 1.1.7 (MIT)
 @radix-ui/react-use-previous 1.1.6 (MIT)
-@radix-ui/react-use-size 1.1.8 (MIT)
-@radix-ui/react-visually-hidden 1.2.17 (MIT)
-@radix-ui/utils 0.0.6 (MIT)
-radix-ui 1.9.1 (MIT)
+@radix-ui/react-use-size 1.1.9 (MIT)
+@radix-ui/react-visually-hidden 1.2.18 (MIT)
+@radix-ui/utils 0.0.7 (MIT)
+radix-ui 1.10.0 (MIT)
 ================================================================================
 
 MIT License
@@ -1002,8 +1002,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-@tanstack/query-core 5.108.9 (MIT)
-@tanstack/react-query 5.108.9 (MIT)
+@tanstack/query-core 5.108.10 (MIT)
+@tanstack/react-query 5.108.10 (MIT)
 ================================================================================
 
 MIT License
@@ -1056,8 +1056,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-@tanstack/react-table 9.3.7 (MIT)
-@tanstack/table-core 9.3.7 (MIT)
+@tanstack/react-table 9.3.8 (MIT)
+@tanstack/table-core 9.3.8 (MIT)
 ================================================================================
 
 MIT License
@@ -2428,9 +2428,7 @@ domelementtype 2.3.0 (BSD-2-Clause)
 domelementtype 3.0.0 (BSD-2-Clause)
 domhandler 5.0.3 (BSD-2-Clause)
 domhandler 6.0.1 (BSD-2-Clause)
-domutils 3.2.2 (BSD-2-Clause)
 domutils 4.1.2 (BSD-2-Clause)
-entities 4.5.0 (BSD-2-Clause)
 entities 7.0.1 (BSD-2-Clause)
 entities 9.0.0 (BSD-2-Clause)
 nth-check 3.0.1 (BSD-2-Clause)
@@ -2727,22 +2725,6 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-================================================================================
-dom-serializer 2.0.0 (MIT)
-================================================================================
-
-License
-
-(The MIT License)
-
-Copyright (c) 2014 The cheeriojs contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the 'Software'), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 dom-serializer 3.2.0 (MIT)
@@ -4174,7 +4156,7 @@ SOFTWARE.
 
 ================================================================================
 hono 4.13.28 (MIT)
-hono 5.0.5 (MIT)
+hono 5.0.6 (MIT)
 ================================================================================
 
 MIT License
@@ -4324,7 +4306,6 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-immer 10.2.0 (MIT)
 immer 11.2.26 (MIT)
 ================================================================================
 
@@ -4544,7 +4525,7 @@ SOFTWARE.
 ================================================================================
 isexe 2.0.0 (ISC)
 once 1.4.0 (ISC)
-semver 7.7.4 (ISC)
+semver 7.8.6 (ISC)
 which 2.0.2 (ISC)
 wrappy 1.0.2 (ISC)
 ================================================================================
@@ -6814,7 +6795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-react-resizable-panels 4.28.0 (MIT)
+react-resizable-panels 4.28.1 (MIT)
 ================================================================================
 
 The MIT License (MIT)
@@ -6946,7 +6927,7 @@ IN THE SOFTWARE.
 """
 
 ================================================================================
-recharts 3.8.0 (MIT)
+recharts 3.11.3 (MIT)
 ================================================================================
 
 The MIT License (MIT)
@@ -6998,7 +6979,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-reselect 5.1.1 (MIT)
+reselect 5.2.0 (MIT)
 reselect 5.4.0 (MIT)
 ================================================================================
 
@@ -7883,7 +7864,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-victory-vendor 37.4.1 (MIT AND ISC AND BSD-3-Clause)
+victory-vendor 38.2.1 (MIT AND ISC AND BSD-3-Clause)
 ================================================================================
 
 The MIT License (MIT)

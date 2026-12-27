@@ -47,7 +47,7 @@ export function ConnectionCard({ connection, card, open, linked, onToggle, child
   )
 }
 /** What solves it: a page elsewhere, a new sign-in, or something inside the card. */
-function Solve({ fix, onOpen }: { fix: Fix; onOpen?: () => void }) {
+export function Solve({ fix, onOpen }: { fix: Fix; onOpen?: () => void }) {
   if (fix.account) { const { id, email } = fix.account; return <Button size="sm" variant="outline" onClick={() => { onOpen?.(); openGoogle({ account: id, email }) }}>{fix.label}</Button> }
   if (!fix.url) return onOpen ? <Button size="sm" variant="outline" onClick={onOpen}>{fix.label}</Button> : null
   return <Button asChild size="sm" variant="outline">{fix.url.startsWith('/') ? <Link to={fix.url}>{fix.label}</Link> : <a href={fix.url} target="_blank" rel="noreferrer">{fix.label}<ExternalLink /></a>}</Button>

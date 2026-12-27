@@ -4,7 +4,7 @@ import { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { z } from 'zod'
 import type { addPeopleInput, meInput, personInput, teamSettingsInput } from '../../shared/inputs.ts'
 import { nameFromEmail, type Cover, type MeNow } from '../../shared/people.ts'
-import { COLORS, FIRST_ID, MEMBER_RIGHTS, RIGHTS, type AssignWhat, type Give, type MemberView, type Right, type TeamSettings, type Todo } from '../../shared/team.ts'
+import { COLORS, FIRST_ID, MEMBER_RIGHTS, RIGHTS, isPhone, type AssignWhat, type Give, type MemberView, type Right, type Ring, type TeamSettings, type Todo } from '../../shared/team.ts'
 import { appointments, assignLog, contacts, db, files, links, mailboxes, memberLogins, members, notifications, numbers, sessions, tasks, turns } from '../db/index.ts'
 import * as schema from '../db/schema.ts'
 import { pageFor, teamAddress } from '../lib/address.ts'
@@ -18,6 +18,7 @@ import { notify } from './activity.ts'
 import { assign, undoAssign } from './assign.ts'
 import { note } from './audit.ts'
 import { listConversations } from './conversations.ts'
+import { deleteFile } from './files.ts'
 import { emailTaken, endLinks, hasPassword, throwOut } from './logins.ts'
 import { alone, can, firstPerson, isAdmin, lite, memberOf, newContacts, noRight, savePerson, startTeam, team, type Person } from './members.ts'
 import { cannotRing } from './phone-numbers.ts'
@@ -76,6 +77,7 @@ function tidy(id: string, { email, phone, ...patch }: z.infer<typeof personInput
 export function changeMe(id: string, patch: z.infer<typeof meInput>): Person {
   const was = memberOf(id)!, now = savePerson(id, tidy(id, patch))
   if (was.email !== now.email) { note('changed', { about: id, detail: { email: { from: was.email, to: now.email } } }); tellOldAddress(was, now, was) }
+  if (was.photoId && was.photoId !== now.photoId && db.select({ id: files.id }).from(files).where(and(eq(files.id, was.photoId), eq(files.folder, 'Profile pictures'), sql`coalesce(${files.memberId}, ${FIRST_ID}) = ${id}`)).get()) deleteFile(was.photoId)
   return now
 }
 
@@ -276,7 +278,8 @@ export function endCover(id: string): { back: number; left: number } {
 }
 
 export function teamSettings(): TeamSettings {
-  const known = new Set(db.select({ n: numbers.number }).from(numbers).where(sql`${numbers.memberId} is not null or ${numbers.ring} is not null`).all().map(r => r.n)), asked = getSetting<string[]>('team_asked') ?? []
+  const firstOnly = (ring: Ring) => ring.flat().includes(FIRST_ID) && ring.every(g => g !== 'everyone' && g.every(id => id === FIRST_ID || isPhone(id)))
+  const known = new Set(db.select().from(numbers).all().filter(r => r.memberId || (r.ring && !firstOnly(r.ring))).map(r => r.number)), asked = getSetting<string[]>('team_asked') ?? []
   return {
     newContacts: newContacts(), online: teamAddress() !== null, address: teamAddress(), doorProblem: teamDoor.problem,
     ask: { ring: asked.includes('ring') || alone() ? [] : myNumbers().map(n => n.number).filter(n => !known.has(n)), unassigned: alone() ? 0 : db.select({ n: sql<number>`count(*)` }).from(contacts).where(isNull(contacts.assignedId)).get()!.n },

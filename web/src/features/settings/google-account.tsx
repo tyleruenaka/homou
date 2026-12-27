@@ -33,7 +33,7 @@ export function AccountUses({ account: m }: { account: MailboxView }) {
   return (
     <div className="space-y-4">
       {asks && <AskWhose boxes={[m]} />}
-      <Choice label="Bring in its email" hint={theirs ? 'What it sends and receives from now on shows up in your conversations. Everybody who sees a contact can read it with them.' : 'What it sends and receives shows up in your conversations. With people in your contacts, the last 90 days come in too. Answers to automations come in either way.'} checked={m.syncMail} onChange={syncMail => void patchMailbox(m.id, { syncMail })} />
+      <Choice label="Bring in its email" hint={theirs ? 'What it sends and receives from now on shows up in your conversations. Everybody who sees a contact can read it with them.' : 'What it sends and receives shows up in your conversations. With people in your contacts, the last 90 days come in too. Replies to automations come in either way.'} checked={m.syncMail} onChange={syncMail => void patchMailbox(m.id, { syncMail })} />
       {!asks && <WhoseMail account={m} />}
       <Choice label={m.main || theirs ? 'Use its calendar' : 'Use its calendar too'} hint={m.calendarAllowed || m.syncCalendar ? 'Appointments can go there, and nobody can book over what is in it.' : 'Appointments can go there, and nobody can book over what is in it. Google asks you to allow it first.'}
         // Google has to be asked in a window of its own, so the switch follows once that is done.

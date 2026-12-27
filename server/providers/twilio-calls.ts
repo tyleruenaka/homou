@@ -11,7 +11,7 @@ import { contactsById, everybodyAt, findByAddress, getContact } from '../service
 import { holdLine, lineCalls, mayCall, practiceCall, wrongNumbers, wrongNumberText } from '../services/call-list.ts'
 import { picked, setResult } from '../services/call-results.ts'
 import { assertCanContact, saveCall } from '../services/messages.ts'
-import { assign } from '../services/assign.ts'
+import { adder, assign } from '../services/assign.ts'
 import { alone, newContacts, personForNew, whoseContact } from '../services/members.ts'
 import { byHand, numberFor, personOf, ringsFirst } from '../services/phone-numbers.ts'
 import { foundIn } from '../services/search.ts'
@@ -68,7 +68,7 @@ function keepLogged(input: Logged): Call | Resulted {
   // It was handed to them, or came back. It is the same call, whichever way it began.
   const handed = known && handoverOf(input.sid!) && (input.answered ? pickedUp(input.sid!, by ?? FIRST_ID) : known)
   if (handed) return handed
-  const why = input.direction === 'out' ? 'You called them' : 'They called you', contact = input.contactId ? comeBack(input.contactId, why) : contactFor(input.phone, 'Call', why, () => (incoming ? personForNew(personOf(input.line)) : by))
+  const why = input.direction === 'out' ? 'You called them' : 'They called you', contact = input.contactId ? comeBack(input.contactId, why) : contactFor(input.phone, 'Call', why, () => (incoming ? personForNew(personOf(input.line)) : adder()))
   const line = input.line || (defaultLine()?.number ?? null), other = normalizePhone(input.phone) ?? input.phone
   const call = saveCall({
     contactId: contact.id, direction: input.direction, providerSid: input.sid, simulated: input.practice,

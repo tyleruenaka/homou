@@ -4,6 +4,7 @@ import { buildPage, type Built } from '../../cloud/build.ts'
 import { liveCalendar, onPush, receivers, sources, type Pulled } from './cloud-hooks.ts'
 import type { CloudStatus } from '../../shared/booking.ts'
 import type { EmailSend } from '../../shared/campaigns.ts'
+import { whenFree } from '../../shared/host.ts'
 import { contacts, db, emailSends } from '../db/index.ts'
 import { ownDomain, teamAddress } from '../lib/address.ts'
 import { changed, onEvent, runAs, tabsOpen } from '../lib/bus.ts'
@@ -164,7 +165,7 @@ async function reinstall(s: Online, why: 'update' | 'repair') {
 }
 
 const pageProblem = (status: number) => status === 0 ? 'Could not reach your address at Cloudflare. Check your internet connection. Nothing is lost, it is collected as soon as you are back.'
-  : status === 429 ? 'Cloudflare\'s free limit for today is used up. It starts again at midnight UTC, and nothing costs money.'
+  : status === 429 ? `Cloudflare's free limit for today is used up. It starts again ${whenFree()}, and nothing costs money.`
   : status === 401 || status === 404 ? 'Your address at Cloudflare is not there any more. The CRM puts it back by itself.' : 'Your address at Cloudflare has a problem right now. Nothing is lost, and the CRM keeps trying.'
 
 async function check() {

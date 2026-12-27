@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, ne, sql } from 'drizzle-orm'
+import { and, eq, inArray, like, ne } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { importRow } from '../../shared/inputs.ts'
 import type { Give } from '../../shared/team.ts'
@@ -12,7 +12,7 @@ import { formatPhone, normalizeEmail, normalizePhone } from '../lib/phone.ts'
 import { getSetting, setSetting } from '../lib/settings.ts'
 import { openings, zonesOf } from '../lib/their-time.ts'
 import { logActivity } from './activity.ts'
-import { adder, assign, chooser, tell } from './assign.ts'
+import { adder, assign, chooser, tellNew } from './assign.ts'
 import { wrongNumbers } from './call-list.ts'
 import { companyRecord } from './companies.ts'
 import { consentFor, consentOf, heldBackAmong, noteConsent, phonesOf } from './consent.ts'
@@ -78,7 +78,7 @@ export function importContacts(input: { rows: (ContactInput & { texts?: Texts })
     for (const c of away.size ? everybody.toSorted((a, b) => Number(away.has(a.id)) - Number(away.has(b.id))) : everybody) { firstNames.set(c.id, c.firstName); claim(c.id, [c.email, c.phone, ...c.additionalEmails, ...c.additionalPhones]) }
     // A file names the same few tags and companies over and over.
     const once = <T>(find: (name: string) => T) => { const known = new Map<string, T>(); return (name: string) => { const key = name.trim().toLowerCase(); if (!known.has(key)) known.set(key, find(name.trim())); return known.get(key)! } }
-    const tagOf = once(resolveTag), companyOf = once(findOrCreateCompany)
+    const tagOf = once(resolveTag), companyOf = once(name => findOrCreateCompany(name, null))
     // New people are put in together. Someone further down who turns out to be one of them needs them to be there.
     const fresh: { id: string; values: Partial<Contact>; tags: Tag[] }[] = [], waiting = new Set<string>()
     const putIn = () => { insertContacts(fresh.splice(0)); waiting.clear() }
@@ -163,12 +163,11 @@ export function importContacts(input: { rows: (ContactInput & { texts?: Texts })
 
 /** The same for a file with tens of thousands of people. The row numbers stay those of the whole file. */
 export async function importMany({ to, ...input }: Omit<Parameters<typeof importContacts>[0], 'whose'> & { /** Whose the new ones are when the file does not say it. */ to?: Give }): Promise<ImportResult> {
-  const me = acting(), choose = to && !alone() ? chooser(to) : null
+  const me = acting(), choose = to ? chooser(to) : null
   if (me && to && !(to.kind === 'member' && to.id === me.id) && !can(me, 'give')) throw noRight('give')
   const parts = await inParts(input.rows, 500, (rows, from) => { const r = importContacts({ ...input, rows, ...(choose && { whose: () => choose({ contactId: null, opportunityId: null }) ?? null }) }); return { ...r, problems: r.problems.map(p => ({ ...p, row: p.row + from })) } })
-  // One line in the bell of each, however many they got.
   const added = parts.flatMap(p => p.added)
-  if (me) for (const [id, some] of Map.groupBy(db.select({ id: contacts.id, to: contacts.assignedId }).from(contacts).where(sql`${contacts.id} in (select value from json_each(${JSON.stringify(added)}))`).all(), c => c.to)) if (id && id !== me.id) tell(id, some.map(c => ({ what: 'contacts', id: c.id, contactId: c.id })))
+  tellNew(added)
   return { added, back: parts.flatMap(p => p.back), updated: [...new Set(parts.flatMap(p => p.updated))], skipped: parts.reduce((n, p) => n + p.skipped, 0), taken: parts.reduce((n, p) => n + p.taken, 0), problems: parts.flatMap(p => p.problems) }
 }
 

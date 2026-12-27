@@ -174,7 +174,7 @@ function Answers({ stepId }: { stepId: string }) {
   // A reply to a reply still has the subject the thread began with.
   let first = last.length === 1 ? last[0] : undefined
   for (const seen = new Set<string>(); first && threadOf(graph, first.step) === 'reply';) { if (seen.has(first.step.id)) { first = undefined; break } seen.add(first.step.id); const next = of(first.step.id); first = next.length === 1 ? next[0] : undefined }
-  const subject = first && say(wordingsOf(first.step)[0].subject), text = !last.length ? 'Answers the email they wrote' : last.length === 1 ? `Answers ${last[0].name}${subject ? `, "${subject}"` : ''}` : `Answers the last email they got, ${either(last.map(e => e.name))}`
+  const subject = first && say(wordingsOf(first.step)[0].subject), text = !last.length ? 'Replies to the email they wrote' : last.length === 1 ? `Replies to ${last[0].name}${subject ? `, "${subject}"` : ''}` : `Replies to the last email they got, ${either(last.map(e => e.name))}`
   return <p title={text} className="flex min-h-10 items-center border-b px-3.5 py-1.5 text-[13px] text-muted-foreground"><span className="line-clamp-2">{text}</span></p>
 }
 const PlainNote = () => <p className="min-w-0 px-1.5 text-xs text-pretty text-muted-foreground">Goes out as plain text. <Link to="?tab=settings#look" title="Plain text lands in the inbox more often" className="rounded underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Change</Link></p>

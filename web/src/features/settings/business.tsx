@@ -1,20 +1,22 @@
 import { EditorContent } from '@tiptap/react'
-import { Check, ChevronsUpDown, ImagePlus } from 'lucide-react'
+import { Check, ChevronsUpDown, ImagePlus, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { AccountSettings } from '@shared/types'
 import { FieldInput } from '@/components/app/field-input'
+import { Mark } from '@/components/app/logo'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormatButtons, useEmailEditor } from '@/features/conversations/email-editor'
+import { WriteAbout } from '@/features/ai/write-about'
 import { useWanted } from '@/features/needs/ask'
 import { api, showError } from '@/lib/api'
 import { queryClient, useAccount, type Account } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Group } from './group'
 
-type Key = keyof AccountSettings
+type Key = keyof AccountSettings | 'logo'
 type Save = (key: Key, value: string) => void
 /** Saves one detail at a time and says "Saved" next to it for a moment. */
 function useSave() {
@@ -35,7 +37,7 @@ function useSave() {
 
 export function BusinessSettings() {
   const { data: account } = useAccount()
-  const { saved, save } = useSave()
+  const { saved, save } = useSave(), [asked, setAsked] = useState(false)
   if (!account) return <div className="space-y-6"><Skeleton className="h-64" /><Skeleton className="h-48" /></div>
   const text = (key: Key, label: string, kind: 'text' | 'url' | 'longtext' = 'text', more: { hint?: ReactNode; placeholder?: string; className?: string } = {}) => (
     <Row key={key} name={key} label={label} saved={saved === key} hint={more.hint}>{id => <FieldInput id={id} kind={kind} value={account[key]} onChange={v => save(key, v ?? '')} placeholder={more.placeholder} className={more.className} />}</Row>
@@ -43,15 +45,19 @@ export function BusinessSettings() {
   return (
     <div className="space-y-8">
       <Group title="Details" description="Your business shows up in messages and on calendar invites.">
-        <div className="cols-72 gap-4">
-          {text('businessName', 'Business name')}{text('website', 'Website', 'url', { placeholder: 'https://' })}{text('address', 'Address')}
+        <Row label="Logo" saved={saved === 'logo'} hint="Stands at the top left of the menu.">{id => <Logo id={id} value={account.logo} onChange={v => save('logo', v)} />}</Row>
+        <div className="cols-72 mt-4 gap-4">
+          {text('businessName', 'Business name')}{text('website', 'Website', 'url', { placeholder: 'https://', hint: asked && !account.website && <span role="alert">Add your website first. AI reads it and writes about your business from it.</span> })}{text('address', 'Address')}
           <Row label="Time zone" saved={saved === 'timezone'}>{id => <TimeZone id={id} value={account.timezone} onChange={v => save('timezone', v)} />}</Row>
           <Row label="Currency" saved={saved === 'currency'}>{id => <Currency id={id} value={account.currency} onChange={v => save('currency', v)} />}</Row>
         </div>
       </Group>
       <Group id="about" title="For AI" description="Read by AI before it writes anything for you. The more it knows, the less you fix.">
         <div className="cols-104 gap-4">
-          {text('aboutBusiness', 'About your business', 'longtext', { className: 'min-h-32', placeholder: 'What you do, who you help, what it costs, what makes you different, and anything AI should never promise.' })}
+          <div className="min-w-0 space-y-2">
+            {text('aboutBusiness', 'About your business', 'longtext', { className: 'min-h-32', placeholder: 'What you do, who you help, what it costs, what makes you different, and anything AI should never promise.' })}
+            <WriteAbout website={account.website} value={account.aboutBusiness} onWrite={v => save('aboutBusiness', v)} onNoWebsite={() => { setAsked(true); document.querySelector<HTMLElement>('#website input')?.focus() }} />
+          </div>
           {text('aiVoice', 'How you write', 'longtext', { className: 'min-h-32', placeholder: 'For example: short and friendly, first names, no exclamation marks. Paste a message you like as an example.' })}
         </div>
       </Group>
@@ -74,11 +80,33 @@ function Row({ name, label, hint, saved, children }: { /** For links that lead t
   )
 }
 
+const opened = (file: File) => createImageBitmap(file).catch(() => { throw new Error('This picture could not be read. Try a JPG or a PNG.') })
+async function smallLogo(file: File) {
+  const image = await opened(file), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!
+  for (let scale = Math.min(1, 320 / image.width, 96 / image.height); ; scale *= 0.8) {
+    const w = canvas.width = Math.max(1, Math.round(image.width * scale)), h = canvas.height = Math.max(1, Math.round(image.height * scale))
+    ctx.drawImage(image, 0, 0, w, h)
+    const src = canvas.toDataURL('image/png')
+    if (src.length <= 60_000) return src
+  }
+}
+function Logo({ id, value, onChange }: { id: string; value: string; onChange: (src: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="flex items-center gap-3">
+      <span className="grid h-14 min-w-14 shrink-0 place-items-center rounded-lg border p-2">{value ? <img src={value} alt="Your logo" className="max-h-9 max-w-36 object-contain" /> : <Mark className="size-7 text-muted-foreground" />}</span>
+      <input ref={input} type="file" accept="image/*" hidden aria-label="Logo" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void smallLogo(file).then(onChange, showError) }} />
+      <Button id={id} variant="outline" size="sm" onClick={() => input.current?.click()}><ImagePlus />{value ? 'Change logo' : 'Add a logo'}</Button>
+      {value && <Button variant="ghost" size="icon-sm" aria-label="Remove the logo" title="Remove the logo" className="-ml-2 text-muted-foreground" onClick={() => onChange('')}><Trash2 /></Button>}
+    </div>
+  )
+}
+
 /** What fits under every email without anybody noticing, also in letters. */
 const LIGHT = 12_000
 /** A picture as part of the text: at most 160 wide and 80 high, with twice as many dots, so it is sharp on every screen. */
 async function smallPicture(file: File) {
-  const image = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be read. Try a JPG or a PNG.') }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!
+  const image = await opened(file), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!
   for (let scale = Math.min(1, 320 / image.width, 160 / image.height); ; scale *= 0.8) {
     const w = canvas.width = Math.max(1, Math.round(image.width * scale)), h = canvas.height = Math.max(1, Math.round(image.height * scale))
     ctx.drawImage(image, 0, 0, w, h)

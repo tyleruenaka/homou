@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { Check, ChevronDown, ChevronsUpDown, Search, Split, UserRound, UsersRound, X } from 'lucide-react'
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import type { MemberLite, Share, Shares, Whose } from '@shared/team'
 import { byName, fold, hasWords } from '@shared/words'
 import { Fit, waysToSay } from '@/components/app/multi-select'
@@ -9,43 +9,41 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { initials } from '@/lib/format'
-import { useMe, usePref, useTeam } from '@/lib/queries'
+import { useMe, usePref, useTeam, useTeamOrMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-
-/**
- * Teammates on screen, everywhere the same. A full, solid circle is a teammate, a pale one is a contact. None of this draws anything while you work alone, so no screen
- * has to ask. The words are Team, teammate, Assigned to, Unassigned, Mine, Everyone's. Never "user".
- */
 
 /** From nine on there is a search box, and the ones chosen last come first. */
 const FEW = 8
 const first = (name: string) => name.split(' ')[0]
 const gone = (p: MemberLite) => p.status === 'left' || p.status === 'leaving'
 /** How to call people. `callIt`: "You", or the first name, with a letter more when two share it. `nameOf`: the whole name. Who is gone from the team keeps theirs. */
-export function usePeople() {
-  const team = useTeam(), me = team[0], by = (id: string | null | undefined) => team.find(p => p.id === id)
+export const usePeople = () => peopleOf(useTeam())
+export const useAssignees = () => peopleOf(useTeamOrMe())
+function peopleOf(team: MemberLite[]) {
+  const me = team[0], by = (id: string | null | undefined) => team.find(p => p.id === id)
   const short = (p: MemberLite) => (team.filter(x => first(x.name) === first(p.name)).length > 1 && p.name.includes(' ') ? `${first(p.name)} ${p.name.split(' ').at(-1)![0]}.` : first(p.name))
   return { team, by, me, nameOf: (id: string | null | undefined) => by(id)?.name ?? '', callIt: (id: string | null | undefined) => { const p = by(id); return !p ? '' : p.id === me.id ? 'You' : short(p) } }
 }
 
 /** The circle itself. Without a person it is nobody, a dashed one. */
 export function Face({ person: p, className, ...said }: { person: MemberLite | undefined } & ComponentProps<'span'>) {
+  const [lost, setLost] = useState<string | null>(null)
   if (!p) return <span aria-hidden {...said} className={cn('grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground', className)}><UserRound className="size-[55%]" /></span>
   return (
     <span aria-hidden {...said} className={cn('@container grid size-5 shrink-0 place-items-center overflow-hidden rounded-full leading-none font-semibold tracking-tight text-white', gone(p) && 'grayscale', className)} style={{ background: gone(p) ? '#64748B' : p.color }}>
-      {p.photoId ? <img src={`/api/files/${p.photoId}/content`} alt="" className="size-full object-cover" /> : <span className="text-[45cqw]">{initials(p.name || 'You')}</span>}
+      {p.photoId && p.photoId !== lost ? <img src={`/api/files/${p.photoId}/content`} alt="" onError={() => setLost(p.photoId)} className="size-full object-cover" /> : <span className="text-[45cqw]">{initials(p.name || 'You')}</span>}
     </span>
   )
 }
 /** `id` null: nobody. Without the name next to it, the name is said to a screen reader and on pointing (`alone`). 20 px in lists, `size-6` on cards, `size-8` on the Team page, `size-11` in a sheet. */
 export function PersonAvatar({ id, alone, className }: { id: string | null | undefined; alone?: boolean; className?: string }) {
-  const { team, by } = usePeople(), p = by(id), said = p?.name ?? 'Unassigned'
+  const { team, by } = useAssignees(), p = by(id), said = p?.name ?? 'Unassigned'
   if (!team.length) return null
   return <Face person={p} className={className} {...(alone && { 'aria-hidden': undefined, role: 'img', 'aria-label': said, title: said })} />
 }
 /** Face and name, as they stand in a table or a line. `full` has the whole name. */
 export function PersonName({ id, full, empty = null, className }: { id: string | null | undefined; full?: boolean; empty?: ReactNode; className?: string }) {
-  const { team, by, callIt } = usePeople(), p = by(id)
+  const { team, by, callIt } = useAssignees(), p = by(id)
   if (!team.length) return null
   return p ? <span className={cn('flex min-w-0 items-center gap-2', className)}><PersonAvatar id={p.id} /><span className="truncate">{full && callIt(p.id) !== 'You' ? p.name : callIt(p.id)}</span></span> : <>{empty}</>
 }
@@ -56,6 +54,7 @@ const aside = (p: MemberLite) => (p.status === 'invited' ? 'Not joined yet' : p.
 const choices = (team: MemberLite[], without?: string, past = false) => team.filter((p, i) => p.id !== without && (!i || past || p.status === 'active' || p.status === 'invited')).map((p, i) => ({ ...p, label: i ? p.name : 'You' })).sort((a, b) => Number(b.label === 'You') - Number(a.label === 'You') || byName(a.name, b.name))
 type Choice = ReturnType<typeof choices>[number]
 
+const pressed = (e: KeyboardEvent) => { if (e.key === 'Enter') e.stopPropagation() }
 /** The one list of teammates. In a picker of its own, or inside something bigger. */
 function PeopleList({ people, on, onPick, top, bottom, everybody }: { people: Choice[]; on: (id: string) => boolean; onPick: (id: string) => void; top?: ReactNode; bottom?: ReactNode; /** All of them are in it because everybody is. */ everybody?: boolean }) {
   const long = people.length > FEW, [last] = usePref<string[]>('last_people', []), recent = long ? last.map(id => people.find(p => p.id === id)).filter(p => p != null) : [], [active, setActive] = useState('')
@@ -72,12 +71,12 @@ function PeopleList({ people, on, onPick, top, bottom, everybody }: { people: Ch
       onKeyDown={e => { if (long || e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey) return; const hits = people.filter(p => fold(p.name).startsWith(fold(e.key))), next = hits[(hits.findIndex(p => p.id === active) + 1) % hits.length]; if (next) { e.preventDefault(); setActive(next.id) } }}
     >
       {long && <CommandInput autoFocus placeholder="Find a teammate" />}
-      {top}
+      {top && <div onKeyDown={pressed}>{top}</div>}
       <CommandList className="min-h-0">
         <CommandEmpty>Nobody found</CommandEmpty>
         {long ? <><CommandGroup>{people.slice(0, 1).map(p => row(p))}</CommandGroup>{recent.length > 0 && <CommandGroup heading="Last chosen">{recent.map(p => row(p, ' last'))}</CommandGroup>}<CommandGroup heading="Everybody">{people.slice(1).map(p => row(p))}</CommandGroup></> : <CommandGroup>{people.map(p => row(p))}</CommandGroup>}
       </CommandList>
-      {bottom}
+      {bottom && <div onKeyDown={pressed}>{bottom}</div>}
     </Command>
   )
 }
@@ -101,8 +100,6 @@ type PickerProps = {
   without?: string
   /** It only looks back, so whoever is paused or left can be chosen too. */
   past?: boolean
-  /** Also there while you work alone, with you as the only one. */
-  evenAlone?: boolean
   /** Below the names, such as "Also their opportunities and tasks". */
   foot?: ReactNode
   /** What opens it. Left out, it is a field like any other. */
@@ -112,8 +109,8 @@ type PickerProps = {
   placeholder?: string; className?: string; align?: 'start' | 'center' | 'end'; side?: 'top' | 'bottom'; 'aria-label'?: string
 }
 /** One list to choose somebody, everywhere the same. */
-export function PersonPicker({ value, onChange, onShare, nobody = 'Nobody', without, past, evenAlone, foot, children, open: held, onOpenChange, placeholder = 'Choose a teammate', className, align = 'start', side, 'aria-label': label }: PickerProps) {
-  const all = useTeam(), me = useMe(), team = all.length || !evenAlone || !me ? all : [me], chosen = team.find(p => p.id === value), [free, setFree] = useState(false), open = held ?? free, setOpen = (o: boolean) => { setFree(o); onOpenChange?.(o) }, remember = useLast()
+export function PersonPicker({ value, onChange, onShare, nobody = 'Nobody', without, past, foot, children, open: held, onOpenChange, placeholder = 'Choose a teammate', className, align = 'start', side, 'aria-label': label }: PickerProps) {
+  const team = useTeamOrMe(), chosen = team.find(p => p.id === value), [free, setFree] = useState(false), open = held ?? free, setOpen = (o: boolean) => { setFree(o); onOpenChange?.(o) }, remember = useLast()
   if (!team.length) return null
   const pick = (id: string | null) => { setOpen(false); if (id && id !== team[0].id) remember(id); onChange(id) }
   return (
@@ -204,7 +201,7 @@ export function PeopleShare({ value, onChange, total, shares = true, without, ex
 const WHOSE = { both: 'Mine and unassigned', me: 'Mine', none: 'Unassigned', all: "Everyone's" } as const
 /** One menu for whose things a screen shows, next to its title. Goes with `useWhose` in lib/queries.ts. Whoever only sees their own has none of it. */
 export function PersonFilter({ value, onChange, title, className }: { value: Whose; onChange: (value: Whose) => void; /** It is the title of the screen itself, as in Conversations. */ title?: boolean; className?: string }) {
-  const me = useMe(), { team, by, callIt } = usePeople(), [finding, setFinding] = useState(false), find = useRef(false), [last] = usePref<string[]>('last_people', []), remember = useLast()
+  const me = useMe(), { team, by, callIt } = useAssignees(), [finding, setFinding] = useState(false), find = useRef(false), [last] = usePref<string[]>('last_people', []), remember = useLast()
   if (!me || !team.length || me.sees === 'own') return null
   const others = choices(team).slice(1), long = team.length > FEW, person = by(value), limited = me.sees !== 'all'
   // Somebody who left is only here while the screen still shows theirs.
@@ -222,7 +219,7 @@ export function PersonFilter({ value, onChange, title, className }: { value: Who
         {/* Only once the menu is gone, because it gives the keys back to its button and that would close the search right away. */}
         <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={e => { if (find.current) { e.preventDefault(); find.current = false; setFinding(true) } }}>
           <DropdownMenuRadioGroup value={value} onValueChange={choose}>
-            {Object.entries(WHOSE).filter(([k]) => k !== 'all' || !limited).map(([k, label]) => <DropdownMenuRadioItem key={k} value={k}>{label}</DropdownMenuRadioItem>)}
+            {Object.entries(WHOSE).filter(([k]) => (k !== 'all' || !limited) && (k !== 'both' || !me.alone)).map(([k, label]) => <DropdownMenuRadioItem key={k} value={k}>{label}</DropdownMenuRadioItem>)}
             {shown.length + rest.length > 0 && <DropdownMenuSeparator />}
             {[...rest, ...shown].map(p => <DropdownMenuRadioItem key={p.id} value={p.id}><PersonAvatar id={p.id} />{p.name}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>

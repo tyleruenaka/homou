@@ -227,13 +227,14 @@ own({
 })
 const field = (value: string) => { const f = listFields().find(x => x.id === value || `${x.object}.${x.key}` === value || same(x.name, value)); if (!f) throw new AppError(`There is no field "${value}". There is: ${listFields().map(x => `${x.object}.${x.key}`).join(', ')}`); return f }
 own({
-  name: 'save_field', label: 'Make or change a field', group: 'Set up', risk: 'write', description: 'Makes a custom field on contacts, companies or opportunities, or renames one or changes its choices.', input: z.object({ field: z.string().max(200).optional().describe('Leave out for a new one. Otherwise like contact.industry'), object: fieldInput.shape.object.optional(), name: z.string().min(1).max(200).optional(), type: fieldInput.shape.type.exclude(['member']).optional(), options: fieldInput.shape.options.optional().describe('The choices, for select and multiselect') }),
-  title: a => (a.field ? `Change the field "${field(a.field).name}"${a.name ? `, call it "${a.name}"` : ''}${a.options ? `, choices: ${a.options.join(', ')}` : ''}` : `Add the ${a.object ?? 'contact'} field "${a.name ?? ''}"${a.options?.length ? `: ${a.options.join(', ')}` : ''}`),
+  name: 'save_field', label: 'Make or change a field', group: 'Set up', risk: 'write', description: 'Makes a custom field on contacts, companies or opportunities, or renames one, changes its choices or puts it in a folder.', input: z.object({ field: z.string().max(200).optional().describe('Leave out for a new one. Otherwise like contact.industry'), object: fieldInput.shape.object.optional(), name: z.string().min(1).max(200).optional(), type: fieldInput.shape.type.exclude(['member']).optional(), options: fieldInput.shape.options.optional().describe('The choices, for select and multiselect'), folder: z.string().max(80).optional().describe('The folder it is shown in. Empty takes it out') }),
+  title: a => (a.field ? `Change the field "${field(a.field).name}"${a.name ? `, call it "${a.name}"` : ''}${a.options ? `, choices: ${a.options.join(', ')}` : ''}${a.folder === undefined ? '' : a.folder.trim() ? `, in the folder "${a.folder.trim()}"` : ', in no folder'}` : `Add the ${a.object ?? 'contact'} field "${a.name ?? ''}"${a.options?.length ? `: ${a.options.join(', ')}` : ''}${a.folder?.trim() ? ` in the folder "${a.folder.trim()}"` : ''}`),
   run: a => {
-    const { field: at, object = 'contact', name, type, options } = a
-    if (at) { const f = updateField(field(at).id, { ...(name ? { name } : {}), ...(options ? { options } : {}) }); return `Saved "${f.name}"` }
+    const { field: at, object = 'contact', name, type, options } = a, was = at ? field(at) : null, wish = a.folder?.trim()
+    const folder = wish === undefined ? undefined : listFields(was?.object ?? object).find(x => x.folder && same(x.folder, wish))?.folder ?? (wish || null)
+    if (was) { const f = updateField(was.id, { ...(name ? { name } : {}), ...(options ? { options } : {}), ...(folder === undefined ? {} : { folder }) }); return `Saved "${f.name}"` }
     if (!name) throw new AppError('The field needs a name')
-    const f = createField({ object, name, type: type ?? (options?.length ? 'select' : 'text'), options: options ?? [] })
+    const f = createField({ object, name, type: type ?? (options?.length ? 'select' : 'text'), options: options ?? [], folder })
     return `Added the field "${f.name}" (${f.object}.${f.key})`
   },
 })

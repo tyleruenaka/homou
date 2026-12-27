@@ -54,6 +54,10 @@ export type OnlineState = {
 
 /** One thing to know or to do before the move. `stop`: it cannot start before that is done. */
 export type HostNote = { key: string; text: string; stop?: boolean; link?: string; copy?: string }
+export const FREE = { read: 5_000_000, written: 100_000, requests: 100_000 }
+export const nextFreeDay = (now = Date.now()) => (Math.floor(now / 86_400_000) + 1) * 86_400_000
+export const whenFree = (until = nextFreeDay()) => `${new Date(until).toDateString() === new Date().toDateString() ? '' : 'tomorrow '}at ${new Date(until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+export type HostUsage = { share: number; until: number }
 /** `GET /api/host` on the owner's computer, and in a smaller form online. */
 export type HostView = {
   phase: HomePhase
@@ -85,6 +89,7 @@ export type HostView = {
   connected: Partial<Record<HostKey, { account: string }>>
   /** Only online: how much is stored there, and when a copy was downloaded last. */
   stored: { bytes: number; copiedAt: number | null } | null
+  usage: HostUsage | null
 }
 /** `GET /api/host/before`: what is still to do or to know before the move. */
 export type HostBefore = { notes: HostNote[]; signIn: { email: string | null; password: boolean; code: boolean } }

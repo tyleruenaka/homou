@@ -100,6 +100,7 @@ describe('what opens over a page', () => {
 const IN_THE_MIDDLE: Record<string, string> = {
   'features/contacts/bulk-bar.tsx': 'floats over a list', 'features/workflows/people-tab.tsx': 'floats over a list', 'features/opportunities/board.tsx': 'floats over the board while a card is held',
   'pages/setup.tsx': 'a page of its own', 'features/team/frame.tsx': 'signing in',
+  'pages/find-leads.tsx': 'the question before there is a platform', 'pages/agents.tsx': 'the welcome before there is an agent',
 }
 describe('a wide window', () => {
   it('is used from the left edge on every screen', () => {

@@ -7,11 +7,13 @@ import { changed, currentActor, runAs } from '../lib/bus.ts'
 import { normalizeEmail, normalizePhone } from '../lib/phone.ts'
 import { getAccount } from '../lib/settings.ts'
 import { FREE_MAIL } from '../providers/mail-kind.ts'
+import { chooser, tellNew } from '../services/assign.ts'
 import { pickContacts } from '../services/contact-bulk.ts'
 import { askedBefore, clean, findContact, getContact, insertContact } from '../services/contacts.ts'
 import { getConversation } from '../services/conversations.ts'
 import { lookUp } from '../services/mail-domains.ts'
 import { listMailboxes } from '../services/mailboxes.ts'
+import { acting, can, noRight } from '../services/members.ts'
 import { blockedAs, BLOCKED, domainOf } from '../services/never-email.ts'
 import { protection } from '../services/protection.ts'
 import { bringBack } from '../services/trash.ts'
@@ -87,7 +89,7 @@ export function gate(w: Workflow, only?: string) {
     if (!s) return null
     if (p.type === 'customer' && !s.includeCustomers) return { reason: 'Already a customer', kind: 'person' }
     if (first && !s.includeBusy && busy().has(p.id)) return { reason: `Already in "${busy().get(p.id)}"`, kind: 'person' }
-    if (first && s.stopForCompany && companyKeys(p).some(k => answered().has(k))) return { reason: 'Someone at their company already answered', kind: 'person' }
+    if (first && s.stopForCompany && companyKeys(p).some(k => answered().has(k))) return { reason: 'Someone at their company already replied', kind: 'person' }
     if (p.id && wrote().has(p.id) && answering(p.id, w.practice || !!p.sample)) return { reason: 'Still waiting for your answer', kind: 'wait' }
     return null
   }
@@ -137,7 +139,8 @@ export function addPeople(workflowId: string, input: PeopleInput): PeopleImport 
   const here = new Map(withDeleted(() => db.all<{ contactId: string; id: string; open: number }>(sql`select p.contact_id contactId, p.id, (p.run_id is null and p.left_out is null) or coalesce(r.status in ('active', 'waiting'), 0) open from workflow_people p left join workflow_runs r on r.id = p.run_id where p.workflow_id = ${w.id}`)).map(p => [p.contactId, p]))
   const been = new Set(w.settings.allowReentry ? [] : withDeleted(() => db.select({ id: workflowRuns.contactId }).from(workflowRuns).where(and(eq(workflowRuns.workflowId, w.id), eq(workflowRuns.test, false))).all()).map(r => r.id))
 
-  const { by, eyes } = currentActor(), limited = !!eyes && eyes.sees !== 'all'
+  const { by, eyes } = currentActor(), limited = !!eyes && eyes.sees !== 'all', me = acting(), choose = input.to && !limited ? chooser(input.to) : null, made: string[] = []
+  if (me && input.to && !(input.to.kind === 'member' && input.to.id === me.id) && !can(me, 'give')) throw noRight('give')
   // First only looked at, because the owner may have to be asked about some of them before anything is saved.
   type New = { vars: Record<string, string>; /** Writes down what is new about them, and returns who they are. */ save: () => string }
   const add: New[] = [], news: (() => void)[] = [], unsure = new Map<EmailStatus, number>(), away = new Set(db.select({ id: trash.id }).from(trash).all().map(t => t.id)), back: string[] = []
@@ -187,7 +190,7 @@ export function addPeople(workflowId: string, input: PeopleInput): PeopleImport 
       const key = good ?? number
       if (key && listed.has(key)) { skip('Already in it'); continue }
       const before = add.length
-      look({ id: '', email: good, phone: free, dnd: askedBefore([good, free]) ?? {}, type: 'cold', sample: false, companyId: (!notOurs && theirs) || null, emailStatus }, vars, () => insertContact({ ...values, ...(limited && { assignedId: by }), companyId: companyId(), email: good, emailStatus, phone: free, type: 'cold', source: input.source ?? values.source ?? 'Automation' }, tags))
+      look({ id: '', email: good, phone: free, dnd: askedBefore([good, free]) ?? {}, type: 'cold', sample: false, companyId: (!notOurs && theirs) || null, emailStatus }, vars, () => { const id = insertContact({ ...values, ...(limited ? { assignedId: by } : choose && { assignedId: choose({ contactId: null, opportunityId: null }) ?? null }), companyId: companyId(), email: good, emailStatus, phone: free, type: 'cold', source: input.source ?? values.source ?? 'Automation' }, tags); made.push(id); return id })
       if (add.length > before) for (const k of [good, number]) if (k) listed.add(k)
     }
   }
@@ -207,6 +210,7 @@ export function addPeople(workflowId: string, input: PeopleInput): PeopleImport 
     }
     if (added.length) db.update(workflows).set({ finishedAt: null, ...(spread && { settings: spreadOut(w) }) }).where(eq(workflows.id, w.id)).run()
   }))
+  if (choose) tellNew(made)
   if (added.length) { changed('workflows', 'contacts', 'companies', 'mailboxes'); void checkDomains(w.id) }
   return { added: added.length, back: back.length, contactIds: added, skipped: skipped(), spread: spread || (ways.email && !!w.settings.sending) }
 }
@@ -374,7 +378,7 @@ function teller(w: Workflow) {
     }
     const { graph, emails } = of(run.versionId), step = run.stepId ? locate(graph, run.stepId)?.step : undefined, at = { ...base, stepId: run.stepId }
     if (status === 'failed') return { ...at, where: `Failed: ${run.reason ?? 'something went wrong'}`, note: run.reason }
-    if (!GOING.includes(run.status)) return { ...base, where: { replied: 'Answered', bounced: 'Their email came back', unsubscribed: 'Unsubscribed', done: 'Went through all of it' }[status as string] ?? 'Stopped', note: run.reason && run.reason !== 'They replied' ? run.reason : status === 'done' && !varsOf(run).sentAt ? whyNothing(run.id) : null }
+    if (!GOING.includes(run.status)) return { ...base, where: { replied: 'Replied', bounced: 'Their email bounced', unsubscribed: 'Unsubscribed', done: 'Went through all of it' }[status as string] ?? 'Stopped', note: run.reason && !['They replied', 'They answered'].includes(run.reason) ? run.reason : status === 'done' && !varsOf(run).sentAt ? whyNothing(run.id) : null }
     if (status === 'paused') return { ...at, where: hold, note: p.pausedReason }
     const { state } = varsOf(run), name = step ? stepTitle(step, graph, emails) : 'The end', inLine = run.turnAt != null, away = (p.awayUntil ?? 0) > Date.now()
     const stuck = inLine && !w.practice && p.mailboxId && box?.why !== null ? `Waits for ${box ? `${box.email}, which ${box.why}` : 'a mailbox that was removed'}` : state?.box ? `Waits for ${state.box}` : null

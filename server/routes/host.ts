@@ -5,6 +5,7 @@ import { connectVercel, disconnectVercel } from '../host/accounts.ts'
 import { copyStream, stored } from '../host/copy.ts'
 import * as move from '../host/move.ts'
 import { VERSION } from '../host/online.ts'
+import { usage } from '../host/usage.ts'
 import { ownDomain, teamAddress } from '../lib/address.ts'
 import { currentActor } from '../lib/bus.ts'
 import { doorOf, visitorOf } from '../lib/door.ts'
@@ -12,6 +13,7 @@ import { AppError } from '../lib/errors.ts'
 import { body } from '../lib/http.ts'
 import { note } from '../services/audit.ts'
 import { assertProved } from '../services/logins.ts'
+import { finishSetup } from '../services/setup.ts'
 
 /** Running the CRM online, for the owner. What the two sides say to each other is in host/online.ts and never comes through here. */
 export const hostRoutes = new Hono()
@@ -26,7 +28,7 @@ hostRoutes.get('/', async c => {
     const address = teamAddress(), name = ownDomain()
     return c.json({
       phase: 'away', online: true, host: { key: ONLINE as HostKey, name: HOST_NAMES[ONLINE as HostKey] }, address, since: null, lines: [], share: null, busy: false, problem: null, version: VERSION, onlineVersion: VERSION,
-      cards: [], connected: {}, leftover: false, up: true, runsOn: false, stored: stored(), domain: name ? { name, works: true, records: [], problem: null } : null,
+      cards: [], connected: {}, leftover: false, up: true, runsOn: false, stored: stored(), usage: usage(), domain: name ? { name, works: true, records: [], problem: null } : null,
     } satisfies HostView)
   }
   move.lookThere()
@@ -42,8 +44,7 @@ hostRoutes.get('/before', c => { const key = host.safeParse(c.req.query('host'))
 /** Cloudflare is connected under /cloud, together with the booking page. */
 hostRoutes.post('/vercel', async c => { const b = await body(c, z.object({ token, account: z.string().max(200).optional() })), { accounts } = await connectVercel(b.token, b.account); if (!accounts) note('connected', { detail: { name: 'Vercel', owners: true } }); return c.json({ ...move.view(), accounts: accounts ?? null }) })
 hostRoutes.delete('/vercel', c => { disconnectVercel(); note('disconnected', { detail: { name: 'Vercel', owners: true } }); return c.json(move.view()) })
-/** Written down before anything is copied, so the line goes along. */
-hostRoutes.post('/begin', async c => { const to = await body(c, z.object({ host })), now = move.begin(to); note('moved', { detail: { to: HOST_NAMES[to.host], owners: true } }); return c.json(now) })
+hostRoutes.post('/begin', async c => { const to = await body(c, z.object({ host })), now = move.begin(to); finishSetup(); note('moved', { detail: { to: HOST_NAMES[to.host], owners: true } }); return c.json(now) })
 /** Null takes it away again. */
 hostRoutes.post('/domain', async c => c.json(await move.setDomain((await body(c, z.object({ name: domain.nullable() }))).name)))
 hostRoutes.get('/domains', async c => c.json(await move.domains()))

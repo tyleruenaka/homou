@@ -10,7 +10,7 @@ import { queryClient } from '../web/src/lib/queries'
 vi.mock('../web/src/features/conversations/composer', () => ({ Composer: () => null, focusComposer: () => {} }))
 vi.mock('../web/src/features/conversations/message-item', () => ({ MessageItem: () => null }))
 
-let root: Root, asked: unknown[] = []
+let root: Root, asked: unknown[] = [], focus = true
 /** The conversation as the server has it. */
 let conversation: Record<string, unknown>
 const pass = () => act(async () => { await new Promise(r => setTimeout(r, 30)) })
@@ -18,7 +18,7 @@ const arrives = async (patch: Record<string, unknown>) => { conversation = { ...
 
 beforeAll(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} disconnect() {} }, IntersectionObserver: class { observe() {} disconnect() {} } })
-  Object.defineProperty(document, 'visibilityState', { value: 'visible' })
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => focus)
 })
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals() })
 
@@ -37,4 +37,6 @@ it('what arrives in the conversation in front of you is read, also STOP and an o
   // Nobody waits for an answer to these, so the time of their last message stays as it is.
   await arrives({ unread: 1, lastMessageAt: 300 }); expect(asked).toEqual([{ unread: 0 }, { unread: 0 }])
   await arrives({ unread: 1 }); expect(asked).toHaveLength(2)
+  focus = false; await arrives({ unread: 1, lastMessageAt: 400 }); expect(asked).toHaveLength(2)
+  focus = true; await act(async () => { window.dispatchEvent(new Event('focus')) }); expect(asked).toHaveLength(3)
 })

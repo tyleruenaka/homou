@@ -29,14 +29,15 @@ const changeKim = (patch: Record<string, unknown>) => { for (const [k, v] of Obj
 const back = async (fn: () => unknown) => { sqlite.exec('savepoint h'); try { await fn(); await eventsSettled() } finally { sqlite.exec('rollback to h; release h') } }
 
 describe('alone', () => {
-  it('nothing is different: one line in the bell, no email, no field and no page about teammates', async () => {
+  it('one line in the bell, no email and no page about teammates, and of the fields only whose something is', async () => {
     put('contacts', { id: 'c', first_name: 'Maya', last_name: 'Chen' }); put('calendars', { id: 'cal', name: 'Demo', slug: 'solo', availability: {} })
     put('tasks', { id: 't', title: 'Call Maya', due_at: NOW + MIN }); put('appointments', { id: 'a', calendar_id: 'cal', contact_id: 'c', title: 'Demo', start_at: NOW + 11 * MIN, end_at: NOW + HOUR })
     remind(NOW); remind(NOW + MIN)
-    expect(db.select().from(notifications).all().map(n => [n.title.replace(/ at .*/, ''), n.memberId, n.kind, n.mail])).toEqual([['Due now: Call Maya', null, null, null], ['Demo starts', null, null, null]])
+    expect(db.select().from(notifications).all().map(n => [n.title.replace(/ at .*/, ''), n.memberId, n.kind, n.mail])).toEqual([['Due now: Call Maya', null, 'task', null], ['Demo starts', null, 'meeting', null]])
     await sendNotices(NOW + 2 * MIN)
     expect(db.select().from(notifications).all()).toHaveLength(2)
-    expect(catalogInfo().some(s => s.key === 'team' || s.fields.some(f => /(assigned|member|decided)_id$/.test(f.path)))).toBe(false)
+    expect(catalogInfo().some(s => s.key === 'team')).toBe(false)
+    expect([...new Set(catalogInfo().flatMap(s => s.fields.map(f => f.path)).filter(p => /(assigned|member|decided|follower)_ids?$/.test(p)))].sort()).toEqual(['company.assigned_id', 'contact.assigned_id', 'opportunity.assigned_id', 'task.assigned_id'])
     expect(catalogInfo().find(s => s.key === 'messages')!.fields.find(f => f.path === 'message.sent_by')!.options![0]).toEqual({ value: 'me', label: 'You' })
     const w = put('workflows', { id: 'solo', name: 'Solo', draft: { triggers: [], steps: [] }, settings: {} })
     expect(automationStats(w)).not.toHaveProperty('teammates')

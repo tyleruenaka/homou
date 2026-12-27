@@ -1,7 +1,7 @@
 import { NOTICE } from '../../shared/calls.ts'
 
 /** Goes up when the scripts below change. A phone that was set up with an older one gets these as soon as it needs them. */
-export const SCRIPT = 6
+export const SCRIPT = 7
 /**
  * Numbers in the US and Canada, never 1-900. Many islands begin with +1 as well and cost up to 50 cents a minute instead of one or two, and American Samoa (684) does too.
  * Twilio's list of voice prices has every area code.
@@ -9,6 +9,7 @@ export const SCRIPT = 6
 export const US_AND_CANADA = /^\+1(?!900|242|246|264|268|284|345|441|473|649|658|664|684|721|758|767|784|809|829|849|868|869|876)[2-9]\d{2}[2-9]\d{6}$/
 /** The variable with the settings a number has of its own. */
 export const ownSettings = (number: string) => `LINE_${number.replace(/\D/g, '')}`
+export const hoursSettings = (short: string) => `HOURS_${short}`
 /**
  * The small script stored inside the owner's Twilio account, one for all numbers. It answers when a call comes in, even with this
  * computer off. Twilio only accepts requests it signed itself ("protected"). It holds no secrets: its settings are variables.
@@ -38,13 +39,23 @@ const run = function (context, event, twiml) {
   const notice = recorded ? (own.notice === undefined && own.record ? '${NOTICE}' : own.notice) : '';
   // Who rings, as the CRM wrote it into the address: "0_k1m2n3-s4a5m6" is the first person together with one teammate, and after them another one.
   // "p14155550123" is somebody's own phone, which has to press 1, and "n14155550123" a number that somebody asks something first.
-  const known = function (x) { return /^(0|[a-z0-9]{6})$/.test(x) || (/^[pn]\\d+$/.test(x) && mayCall('+' + x.slice(1))); };
-  const groups = String(event.ring || '').split('-').map(function (g) { return g.split('_').filter(known).slice(0, 10); }).filter(function (g) { return g.length; }).slice(0, 5);
-  const plan = groups.length ? groups : event.ring === 'none' ? [] : [['0']];
+  // "p14155550123hk1m2n3" is a phone that only rings in the hours of that teammate.
+  const known = function (x) { return /^(0|[a-z0-9]{6})$/.test(x) || (/^[pn]\\d+(h(0|[a-z0-9]{6}))?$/.test(x) && mayCall('+' + /\\d+/.exec(x)[0])); };
+  const named = String(event.ring || '').split('-').map(function (g) { return g.split('_').filter(known).slice(0, 10); }).filter(function (g) { return g.length; }).slice(0, 5);
   // A call that is handed over: "ask" is the talk before it, "give" rings whoever gets it and then whoever had it, "back" only whoever had it.
   const kind = /^(ask|give|back)$/.test(event.kind) ? event.kind : '';
+  // They are kept as "America/New_York 09:00-17:00MonTueWed", and looked at once, when somebody calls. What goes on from there names the phones without them.
+  const timed = /^(p\\d{7,})h(.+)$/;
+  const inHours = function (x) {
+    const parts = timed.exec(x), hours = parts && context['HOURS_' + parts[2]];
+    if (!hours) return true;
+    const now = new Date().toLocaleString('en-US', { timeZone: hours.split(' ')[0], weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), time = now.slice(-5);
+    return hours.split(' ').slice(1).some(function (h) { return h.indexOf(now.slice(0, 3)) > 0 && time >= h.slice(0, 5) && time < h.slice(6, 11); });
+  };
+  const groups = named.map(function (g) { return g.filter(inHours).map(function (x) { return x.replace(timed, '$1'); }); }).filter(function (g) { return g.length; });
+  const plan = groups.length ? groups : named.length || event.ring === 'none' ? [] : [['0']];
   const next = function (step, more) {
-    const to = Object.assign({ step: step, line: line }, event.ring && { ring: event.ring }, kind && { kind: kind, call: event.call || '', who: event.who || '' }, more);
+    const to = Object.assign({ step: step, line: line }, event.ring && { ring: groups.length ? groups.map(function (g) { return g.join('_'); }).join('-') : event.ring }, kind && { kind: kind, call: event.call || '', who: event.who || '' }, more);
     return '/voice?' + new URLSearchParams(to).toString();
   };
   const isPhone = function (x) { return /^[pn]\\d{7}/.test(x); };

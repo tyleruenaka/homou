@@ -8,16 +8,17 @@ import { contacts, db } from '../db/index.ts'
 import { changed, currentActor } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { getAccount } from '../lib/settings.ts'
+import { getWeb, sameSite, takeApart, whyNot, type WebReply } from '../providers/web.ts'
 import { freeSlots, listCalendars } from '../services/calendars.ts'
 import { getContact } from '../services/contacts.ts'
 import { listMessages } from '../services/conversations.ts'
 import { acting, alone } from '../services/members.ts'
-import { askJson, askText } from './client.ts'
+import { askJson, askText, assertReady } from './client.ts'
 import { describeContact } from './context.ts'
 import { parseJson } from './models.ts'
 import { getTool, parseArgs, todayText, type Tool } from './all-tools.ts'
 import { useAs } from './use-as.ts'
-import { nowLine, when } from './voice.ts'
+import { fence, inline, nowLine, when } from './voice.ts'
 
 // ---- Actions the owner can click ----
 
@@ -94,6 +95,35 @@ export async function rewrite(text: string, how: string) {
     prompt: `${Object.hasOwn(REWRITES, how) ? REWRITES[how] : how}\n\nThe message:\n${text}`,
   })
   return { text: out }
+}
+
+const TELLS = /about|service|pric|product|what-we-do|faq/i
+const unreadable = (why: string) => new AppError(`${why.replace(/[^.]*as a note instead\.$/, '').trim().replace(/\.$/, '')}. You can also write it yourself.`, { code: 'unreadable' })
+const tooLittle = (host: string) => new AppError(`There is too little to read on ${host}`)
+const facts = (r: WebReply) => takeApart({ what: 'site', data: r.body, type: r.type, url: r.url.href })
+async function readBusiness(website: string) {
+  const first = await getWeb(website), host = first.url.hostname.replace(/^www\./, ''), why = whyNot(first) ?? (/html|^$/.test(first.type) ? null : 'This address is a file and not a page')
+  if (why) throw new AppError(why)
+  const front = await facts(first)
+  if (!front.description && front.text.length < 40) throw tooLittle(host)
+  const more = [...new Set(front.links.filter(l => /^https?:/.test(l.url) && sameSite(new URL(l.url), first.url) && TELLS.test(l.text + new URL(l.url).pathname)).map(l => l.url.split('#')[0]))].filter(u => u !== first.url.href).slice(0, 3)
+  const others = await Promise.all(more.map(u => getWeb(u, {}, AbortSignal.timeout(8_000)).then(async r => (r.status === 200 && /html/.test(r.type) ? { path: r.url.pathname, text: r.url.href === first.url.href ? '' : (await facts(r)).text } : null)).catch(() => null)))
+  return { host, text: [`Website: ${inline(host)}`, fence('The front page', [front.title, front.description, front.text].filter(Boolean).join('\n'), 8_000), ...others.flatMap(o => (o?.text ? [fence(`The page ${o.path}`, o.text, 3_000)] : []))].join('\n') }
+}
+export async function writeAbout(website: string, text = ''): Promise<{ text: string }> {
+  assertReady()
+  const site = await readBusiness(website).catch(err => { throw err instanceof AppError ? unreadable(err.message) : err })
+  const { data } = await askJson({
+    kind: 'other', title: 'About your business', schema: z.object({ about: z.string().describe('The text. Blank when the pages do not say what the business does') }),
+    system: `You write down what a business does, from its own website. The owner checks it, and from then on every AI in the CRM reads it before it writes to a customer.
+- 60 to 150 words in plain sentences, from the owner's side: "We ...". What they do, for whom, where, what it costs if the pages say so, and what makes them different.
+- Only facts from the pages. No slogans, no praise, and nothing about the website itself.
+- When the owner wrote something before, keep every fact and every rule in it, also when it gets longer. It counts more than the pages.`,
+    prompt: [site.text, text.trim() && fence('What the owner wrote before', text, 20_000), 'Write the text about the business.'].filter(Boolean).join('\n\n'),
+  })
+  const about = data.about.trim().slice(0, 20_000)
+  if (!about) throw unreadable(tooLittle(site.host).message)
+  return { text: about }
 }
 
 // ---- Knowing where things stand ----

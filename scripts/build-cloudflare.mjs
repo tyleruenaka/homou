@@ -15,7 +15,7 @@ const FLAGS = ['nodejs_compat', 'global_fetch_strictly_public']
 const own = name => path.join(HERE, name), ts = file => path.join(ROOT, file)
 /** What a computer has and Cloudflare has not, and what stands in for it. */
 export const PACKAGES = { 'better-sqlite3': 'sqlite.ts', 'node:fs': 'disk.ts', 'node:child_process': 'nothing.ts', '@anthropic-ai/claude-agent-sdk': 'nothing.ts', '@hono/node-server/serve-static': 'nothing.ts', 'node:worker_threads': 'worker-threads.ts', jsdom: 'jsdom.ts', 'node:http': 'http.ts', 'node:https': 'http.ts' }
-export const FILES = { 'server/db/update.ts': 'update.ts', 'server/host/shelf.ts': 'shelf.ts', 'server/lib/backup.ts': 'backup.ts', 'server/lib/ticker.ts': 'ticker.ts' }
+export const FILES = { 'server/db/update.ts': 'update.ts', 'server/host/shelf.ts': 'shelf.ts', 'server/host/usage.ts': 'usage.ts', 'server/lib/backup.ts': 'backup.ts', 'server/lib/ticker.ts': 'ticker.ts' }
 const READER = { 'node:worker_threads': 'reader-port.ts', jsdom: 'jsdom.ts' }
 
 export const swap = (packages, files) => ({ name: 'stand-ins', setup(b) {

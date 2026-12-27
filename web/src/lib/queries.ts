@@ -1,5 +1,5 @@
 import { QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import type { MailboxView } from '@shared/campaigns'
 import type { ConnectionCard } from '@shared/connections'
@@ -8,7 +8,7 @@ import type { AccountSettings, Calendar, ContactView, CustomField, CustomValue, 
 import type { FieldSources } from '@shared/fields'
 import type { NeedStates } from '@shared/needs'
 import type { PhoneChoice, SetupView } from '@shared/views'
-import { api, qs, showError } from './api'
+import { api, qs, showError, stopped } from './api'
 import { START_IT, TEAM_DOOR } from './keys'
 import { withChanges } from './on-the-way'
 import { own } from './format'
@@ -42,7 +42,11 @@ export function useLiveUpdates() {
   useEffect(() => {
     const tabs = new BroadcastChannel('crm-live'), left = new AbortController(), since = Date.now()
     const hear = (news: News) => {
-      if (news === 'away') return void toast.error(TEAM_DOOR ? 'The CRM does not answer' : 'The CRM has stopped', { id: 'away', duration: Infinity, description: `Nothing new comes in. ${START_IT}, and this page carries on by itself.` })
+      if (news === 'away') {
+        if (stopped.forToday) return
+        toast.error(TEAM_DOOR ? 'The CRM does not answer' : 'The CRM has stopped', { id: 'away', duration: Infinity, description: `Nothing new comes in. ${START_IT}, and this page carries on by itself.` })
+        return void api.get('/health').catch(() => {})
+      }
       if (news === 'back') { toast.dismiss('away'); void showNewVersion(); return void qc.invalidateQueries() }
       // It goes online, or is stopped for a moment there. The same address says so, loaded anew.
       if (news.includes('moved')) return location.reload()
@@ -63,7 +67,7 @@ export function useLiveUpdates() {
         source.onerror = () => {
           // A restart takes a moment. Only a longer silence is worth saying.
           away ||= window.setTimeout(() => { said = true; tell('away') }, 5000)
-          if (source.readyState === EventSource.CLOSED) again = window.setTimeout(connect, 3000)
+          if (source.readyState === EventSource.CLOSED) again = window.setTimeout(connect, stopped.forToday ? 60_000 : 3000)
         }
       }
       connect()
@@ -81,11 +85,11 @@ export const ME = queryOptions({ ...ONCE, queryKey: ['me'], queryFn: () => api.g
 /** Who you are, what you may do and who else is here. There before the first screen, so no name or menu comes in later. */
 export const useMe = () => useQuery(ME).data
 const NOBODY: MemberLite[] = []
-/** Everybody in the team, you first. Empty while you work alone, and then nothing of a team shows anywhere. */
 export const useTeam = () => useMe()?.team ?? NOBODY
+export const useTeamOrMe = (): MemberLite[] => { const me = useMe(); return useMemo(() => (me?.alone ? [{ ...me, name: me.name || 'You' }] : me?.team ?? NOBODY), [me]) }
 export { TEAM_DOOR }
 
-export type Account = AccountSettings & { practiceMode: boolean; sampleLoaded: boolean; primaryCalendarId: string | null; dataDir: string }
+export type Account = AccountSettings & { logo: string; practiceMode: boolean; sampleLoaded: boolean; primaryCalendarId: string | null; dataDir: string }
 const ACCOUNT = queryOptions({ ...ONCE, queryKey: ['settings', 'account'], queryFn: () => api.get<Account>('/account').then(a => { own.currency = a.currency; return a }) })
 export const useAccount = () => useQuery(ACCOUNT)
 export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api.get<(Tag & { contactCount: number })[]>('/tags') })
@@ -105,7 +109,7 @@ export const useContactSearch = (search: string) => useQuery({ queryKey: ['conta
 
 /** Everything the filter builder and merge tag menu need to list fields. */
 export function useFieldSources(): FieldSources {
-  const fields = useFields(), tags = useTags(), pipelines = usePipelines(), calendars = useCalendars(), team = useTeam()
+  const fields = useFields(), tags = useTags(), pipelines = usePipelines(), calendars = useCalendars(), team = useTeamOrMe()
   return { customFields: fields.data ?? [], tags: tags.data ?? [], pipelines: pipelines.data ?? [], calendars: calendars.data ?? [], team }
 }
 
@@ -132,14 +136,10 @@ export function usePref<T>(key: string, fallback: T): [T, (value: T) => void, bo
   return [(data?.[key] as T | null | undefined) ?? fallback, save.mutate, isPending]
 }
 
-/**
- * Whose things a screen shows, remembered for each person and screen. `who` goes along to the server as it is, and is left out for everybody's, so while you work alone
- * nothing is different. `preset`: what it is until somebody chooses, and always for whoever only sees their own, who has no menu for it.
- */
 export function useWhose(screen: string, preset: Whose) {
-  const me = useMe(), [saved, setValue] = usePref<Whose>(`whose_${screen}`, preset), team = me?.team ?? NOBODY
+  const me = useMe(), alone = me?.alone !== false, usual = alone ? 'all' : preset, [saved, setValue] = usePref<Whose>(`whose_${alone ? 'alone_' : ''}${screen}`, usual), team = me?.team ?? NOBODY
   // Somebody who left has nothing any more, so it is back to how it was before anybody chose.
-  const value: Whose = !me || me.alone ? 'all' : me.sees === 'own' ? preset : ['me', 'none', 'both', 'all'].includes(saved) || team.some(p => p.id === saved && p.status !== 'left' && p.status !== 'leaving') ? saved : preset
+  const value: Whose = !me ? 'all' : me.sees === 'own' ? preset : ['me', 'none', 'both', 'all'].includes(saved) || team.some(p => p.id === saved && p.status !== 'left' && p.status !== 'leaving') ? saved : usual
   return { value, setValue, who: value === 'all' ? undefined : value }
 }
 
@@ -148,10 +148,11 @@ export const SETUP = queryOptions({ ...ONCE, queryKey: ['settings', 'setup'], qu
 export const NEED_STATES = queryOptions({ ...ONCE, queryKey: ['needs'], queryFn: () => api.get<NeedStates>('/connections/needs') })
 /** What the frame and nearly every screen need to look right the first time. Asked for while the screen itself is still loading. */
 const BASICS = [ME, SETUP, ACCOUNT, CONNECTIONS, PREFS, NEED_STATES]
+const FOR_OWNERS = [...BASICS, { ...CONNECTION_CARDS, refetchInterval: false as const }]
 export const askForBasics = () => {
-  const all = () => { for (const q of BASICS) void queryClient.prefetchQuery(q as typeof SETUP) }
+  const all = (me?: Me) => { for (const q of me && me.role !== 'owner' ? BASICS : FOR_OWNERS) void queryClient.prefetchQuery(q as typeof SETUP) }
   // Whoever has to sign in first would only get an error from each of them.
   if (TEAM_DOOR) void queryClient.fetchQuery(ME).then(all, () => { /* the page to sign in is there then */ }); else all()
 }
 /** One that failed before does not count when it is tried again, or the whole page would go blank for that. */
-export const useBasics = () => useQueries({ queries: BASICS, combine: all => all.every(q => !q.isPending || q.failureCount > 0 || q.errorUpdateCount > 0) })
+export const useBasics = () => useQueries({ queries: useMe()?.role === 'owner' ? FOR_OWNERS : BASICS, combine: all => all.every(q => !q.isPending || q.failureCount > 0 || q.errorUpdateCount > 0) })

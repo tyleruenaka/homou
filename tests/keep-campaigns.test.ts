@@ -37,7 +37,7 @@ describe('what a campaign becomes', () => {
 
   it('keeps a draft that was never started, word for word', () => {
     const { draft, settings, ...w } = one(`select * from workflows where id = 'draft'`)
-    expect(w).toEqual({ id: 'draft', name: 'Spring outreach', description: null, status: 'draft', version_id: null, practice: 0, paused_reason: null, launched_at: null, finished_at: null, wordings_off: '[]', member_id: null, edited_id: null, edited_at: null, created_at: at(1), updated_at: at(2) })
+    expect(w).toEqual({ id: 'draft', name: 'Spring outreach', description: null, status: 'draft', version_id: null, practice: 0, paused_reason: null, launched_at: null, finished_at: null, wordings_off: '[]', member_id: null, edited_id: null, edited_at: null, folder: null, created_at: at(1), updated_at: at(2) })
     const wait = (id: string, days: number) => ({ id, type: 'wait', config: expect.objectContaining({ mode: 'duration', duration: { amount: days, unit: 'days' } }) })
     expect(JSON.parse(draft)).toEqual({ triggers: [], steps: [
       { id: 'd1', type: 'send_email', config: { thread: 'new', approve: false, wordingId: 'd1-a', subject: 'Question about [their product]', html: '<p>Hi {{contact.first_name | there}}, I saw [something specific].</p>' } }, wait('wait_1', 3),
@@ -67,7 +67,7 @@ describe('what a campaign becomes', () => {
     expect(all('select id, status, practice, paused_reason, launched_at, finished_at from workflows order by id')).toEqual([
       { id: 'draft', status: 'draft', practice: 0, paused_reason: null, launched_at: null, finished_at: null }, { id: 'over', status: 'published', practice: 0, paused_reason: null, launched_at: at(3), finished_at: at(4) },
       { id: 'played', status: 'paused', practice: 1, paused_reason: 'Updated. Look it over and carry on', launched_at: NOW - HOUR, finished_at: null }, { id: 'running', status: 'paused', practice: 0, paused_reason: 'Updated. Look it over and carry on', launched_at: at(7), finished_at: null },
-      { id: 'stopped', status: 'paused', practice: 0, paused_reason: 'Too many emails came back, 5 of 50. Check the addresses before you carry on', launched_at: at(3), finished_at: null },
+      { id: 'stopped', status: 'paused', practice: 0, paused_reason: 'Too many emails bounced, 5 of 50. Check the addresses before you carry on', launched_at: at(3), finished_at: null },
     ])
   })
 
@@ -251,7 +251,7 @@ describe('and then it goes on', async () => {
     const said = Object.fromEntries(listPeople('running', { limit: 100 }).rows.map(p => [p.contactId, [p.status, p.where, p.note]]))
     expect(said).toMatchObject({
       fresh: ['waiting', 'Starts when you carry on', null], middle: ['active', 'Wait 3 days', null], due: ['active', 'Wait 5 days', null], away: ['active', 'Wait 3 days', 'Away until June 25'], blank: ['paused', 'On hold: color is blank', 'Blank: lead.color'], resting: ['paused', 'On hold', null], 'on-its-way': ['waiting', 'In line for Email 1', null],
-      'said-yes': ['replied', 'Answered', null], 'came-back': ['bounced', 'Their email came back', 'No such address'], through: ['done', 'Went through all of it', null], 'taken-off': ['stopped', 'Stopped', 'You stopped it'], never: ['stopped', 'Never started', 'Already a customer'],
+      'said-yes': ['replied', 'Replied', null], 'came-back': ['bounced', 'Their email bounced', 'No such address'], through: ['done', 'Went through all of it', null], 'taken-off': ['stopped', 'Stopped', 'You stopped it'], never: ['stopped', 'Never started', 'Already a customer'],
     })
   })
 

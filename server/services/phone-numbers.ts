@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import { FIRST_ID, type Give, type Ring } from '../../shared/team.ts'
+import { FIRST_ID, isPhone, phonesIn, readPhone, type Give, type Ring } from '../../shared/team.ts'
 import type { PhoneChoice, PhoneTexting, PhoneUse, PhoneUses } from '../../shared/views.ts'
 import { agents, aiRuns, calls, db, messages, numbers, workflowVersions, workflows } from '../db/index.ts'
 import { changed, currentActor } from '../lib/bus.ts'
@@ -7,10 +7,11 @@ import { AppError, notConnected, notFound } from '../lib/errors.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getSetting } from '../lib/settings.ts'
 import { myNumbers } from '../providers/index.ts'
-import { readyLines } from '../providers/twilio-api.ts'
+import { getState, readyLines, sentTo } from '../providers/twilio-api.ts'
+import { hoursSettings } from '../providers/twilio-function.ts'
 import { nextDefault } from '../providers/twilio-setup.ts'
 import { lineCalls } from './call-list.ts'
-import { alone, can, firstPerson, giveTo, inHours, isAdmin, isAway, isHere, memberOf, savePerson, team, type Person } from './members.ts'
+import { alone, can, giveTo, hoursLine, inHours, isAdmin, isAway, isHere, memberOf, savePerson, team, type Person } from './members.ts'
 
 /** Which of your numbers a text or a call goes out from. */
 type By = 'sms' | 'voice'
@@ -108,9 +109,8 @@ export function personOf(number: string | null | undefined): string | null {
 }
 /** The same, also while you work alone, for what goes with that person. */
 export const holderOf = (number: string) => rowOf(number)?.memberId ?? undefined
-/** For the list of numbers. Nothing at all while you work alone. */
 export function whoseNumber(number: string): { memberId?: string; ring?: Ring | null } {
-  const memberId = personOf(number), ring = !alone() && rowOf(number)?.ring
+  const row = rowOf(number), one = alone(), memberId = one ? row?.memberId === FIRST_ID && FIRST_ID : personOf(number), ring = (!one || phonesIn(row?.ring).length > 0) && row?.ring
   return { ...(memberId && { memberId }), ...(ring && { ring }) }
 }
 /** The number of a teammate, the main one when there are several. Null: none of their own. */
@@ -121,9 +121,8 @@ export function numberOf(memberId: string): string | null {
 /** Gives a number to somebody or to everybody (null), and says who rings. The first one somebody gets is their main one and stays it. Answers with how it was. */
 export function setWhose(number: string, patch: { memberId?: string | null; ring?: Ring | null }): { memberId: string | null; ring: Ring | null } {
   const { memberId: was = null, ring: rang = null } = rowOf(number) ?? {}, memberId = patch.memberId === undefined ? was : patch.memberId
-  for (const id of [memberId, ...(patch.ring ?? []).flatMap(g => (g === 'everyone' ? [] : g))]) if (id && id !== was && ['left', 'leaving', undefined].includes(memberOf(id)?.status)) throw notFound('Teammate')
-  // Who rang for the one before says nothing about the next one.
-  const ring = patch.ring !== undefined ? patch.ring : memberId === was ? rang : null
+  for (const id of [memberId, ...(patch.ring ?? []).flatMap(g => (g === 'everyone' ? [] : g.filter(x => !isPhone(x))))]) if (id && id !== was && ['left', 'leaving', undefined].includes(memberOf(id)?.status)) throw notFound('Teammate')
+  const ring = patch.ring !== undefined ? patch.ring : memberId === was || alone() ? rang : null
   if (memberId && !numberOf(memberId)) savePerson(memberId, { number })
   db.insert(numbers).values({ number, memberId, ring }).onConflictDoUpdate({ target: numbers.number, set: { memberId, ring, updatedAt: Date.now() } }).run()
   changed('connections', 'team', 'me')
@@ -142,25 +141,36 @@ export const ownPhoneOf = (p: Person): string | null => (p.ringPhone && !cannotR
 /** Where somebody rings, as the script at Twilio reads it: in the CRM, and on their own phone if they want that. */
 export const placesOf = (p: Person): string[] => { const own = ownPhoneOf(p); return [p.short, ...(own ? [`p${own.slice(1)}`] : [])] }
 
+const otherPhones = () => db.select({ ring: numbers.ring }).from(numbers).all().flatMap(n => phonesIn(n.ring))
+export const ringsOthers = () => otherPhones().length > 0
+const WITH_HOURS = 10
+export function keptHours(now = Date.now()): Record<string, string> {
+  const named = new Set(otherPhones().map(p => readPhone(p).hoursOf)), one = alone()
+  return Object.fromEntries(team().flatMap(p => { const hours = (named.has(p.id) || (!one && p.ringInHours && ownPhoneOf(p))) && hoursLine(p, now); return hours ? [[p.short, hours]] : [] }).slice(0, WITH_HOURS))
+}
+const hoursThere = (now: number) => { const sent = sentTo(getState()); return Object.fromEntries(Object.entries(keptHours(now)).filter(([short, hours]) => sent[hoursSettings(short)] === hours)) }
+
 /** Twilio rings ten browsers and phones at once at most, and a caller does not wait for ever. */
 const AT_ONCE = 10, GROUPS = 5
 /** In the address: nobody is there right now. */
 const NOBODY = 'none'
-/**
- * Who rings right now when somebody calls this number, one group after the other: what `numbers.ring` says, without who left, is paused, is away or does not ring at
- * this hour. `address`: the same for the script at Twilio, what comes after "?ring=", or null for the way it rings without a team. Somebody whose own phone rings too takes two places.
- */
 export function ringPlan(number: string, now = Date.now()): { groups: string[][]; address: string | null } {
-  const said = (address: string) => (address === '0' ? null : address)
-  if (alone()) return { groups: [[FIRST_ID]], address: said(placesOf(firstPerson()).join('_')) }
-  const all = new Map(team().filter(p => p.status === 'active' && can(p, 'calls')).map(p => [p.id, p])), rings = new Set<string>()
-  const groups = (rowOf(number)?.ring ?? [[personOf(number) ?? FIRST_ID]]).map(g => (g === 'everyone' ? [...all.keys()] : g).filter(id => all.has(id) && !rings.has(id) && rings.add(id)))
+  const one = alone(), all = new Map(team().filter(p => p.status === 'active' && can(p, 'calls')).map(p => [p.id, p])), rings = new Set<string>(), there = hoursThere(now), said = rowOf(number)?.ring ?? [[personOf(number) ?? FIRST_ID]]
+  const groups = said.map(g => (g === 'everyone' ? [...all.keys()] : g).filter(id => (isPhone(id) ? !cannotRing(readPhone(id).phone) : all.has(id)) && !rings.has(id) && rings.add(id)))
   // None of them has joined yet or takes calls any more. Then it rings where it always did, so nobody calls in vain.
-  const wanted = rings.size ? groups : [[FIRST_ID]], there = (id: string) => { const p = all.get(id); return !p || (!isAway(p, now) && (!p.ringInHours || inHours(p, now))) }
-  const at = (g: string[]) => g.flatMap(id => { const p = all.get(id); return p ? placesOf(p) : ['0'] }), plan: string[][] = []
-  for (const g of wanted) for (const [i, id] of g.filter(there).entries()) if (i && at([...plan.at(-1)!, id]).length <= AT_ONCE) plan.at(-1)!.push(id); else plan.push([id])
-  plan.splice(GROUPS)
-  return { groups: plan, address: said(plan.map(g => at(g).join('_')).join('-') || NOBODY) }
+  const nobody = said.every(g => g !== 'everyone' && g.every(isPhone)) ? !rings.size : [...rings].every(isPhone), wanted = nobody ? [[FIRST_ID, ...groups[0]], ...groups.slice(1)] : groups
+  const named = new Set([...rings].filter(isPhone).map(id => readPhone(id).phone)), phones = new Set<string>(), plan: { ids: string[]; places: string[] }[] = []
+  for (const g of wanted) for (const [i, id] of g.entries()) {
+    const other = isPhone(id) ? readPhone(id) : null, p = other ? memberOf(other.hoursOf) : all.get(id) ?? null
+    const counts = !!p && (!!other || !one), away = counts && isAway(p, now), timed = counts && (!!other || p.ringInHours), on = !away && (!timed || inHours(p, now)), own = !other && p ? ownPhoneOf(p) : null
+    const places = other || !on ? [] : [p?.short ?? '0'], phone = other?.phone ?? (own && !named.has(own) ? own : null), plain = phone && `p${phone.slice(1)}`, place = plain && timed && there[p.short] ? `${plain}h${p.short}` : on && plain
+    if (place && !away && !phones.has(plain!) && !phones.has(place)) { phones.add(place); places.push(place) }
+    if (!i || plan.at(-1)!.places.length + places.length > AT_ONCE) plan.push({ ids: [], places: [] })
+    plan.at(-1)!.places.push(...places)
+    if (on && places.length) plan.at(-1)!.ids.push(id)
+  }
+  const full = plan.filter(g => g.places.length).slice(0, GROUPS), address = full.map(g => g.places.join('_')).join('-') || NOBODY
+  return { groups: full.map(g => g.ids).filter(g => g.length), address: address === '0' ? null : address }
 }
 /** Whether this person's browser rings right away, or gives the contact's own teammate a few seconds first. Only on everybody's number, and only when both ring together. */
 export function ringsFirst(line: string | undefined, assignedId: string | null, by: string | null, ringSeconds: number): boolean {

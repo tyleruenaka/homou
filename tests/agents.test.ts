@@ -61,7 +61,7 @@ describe('which messages an agent answers', () => {
     await sendMessage({ contactId: c.id, channel: 'email', subject: 'Hi', body: 'Hello', practice: true })
     const away = () => hears(c, 'email', { body: 'I am away until Monday.', automatic: true, history: true, simulated: true })
     expect([await answers({}, away), await answers({ automatic: true }, away)]).toEqual([0, 1])
-    expect(seen[0].prompt).toContain('automatic answer')
+    expect(seen[0].prompt).toContain('automatic reply')
     // A person who writes back is only answered once, although two things happened.
     expect(await answers({ automatic: true }, () => hears(c, 'email', { body: 'I am back.' }))).toBe(1)
   })
@@ -79,7 +79,7 @@ describe('starting on what happens in a campaign', () => {
   it('runs once for good news, also when the label is made more exact right after', async () => {
     const c = person()
     expect(await ran('campaign_interested', news(c.id, 'question'))).toBe(1)
-    expect(seen[0].prompt).toContain('answered one of your email campaigns')
+    expect(seen[0].prompt).toContain('replied to one of your email campaigns')
     expect(await ran('campaign_interested', news(c.id, 'meeting', 'question'))).toBe(0)
     expect(await ran('campaign_interested', news(c.id, 'interested', 'later'))).toBe(1)
     expect([await ran('campaign_interested', news(c.id, 'not_interested')), await ran('campaign_interested', news(c.id, 'out_of_office'))]).toEqual([0, 0])

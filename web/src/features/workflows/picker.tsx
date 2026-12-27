@@ -1,7 +1,7 @@
 import { ClipboardPaste } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { WorkflowStep, WorkflowTrigger } from '@shared/types'
-import { newTrigger, STEPS, stepDef, TEAM_STEPS, TEAM_TRIGGERS, triggerDef, TRIGGERS, type StepDef, type TriggerDef } from '@shared/workflows'
+import { newTrigger, STEPS, stepDef, TEAM_STEPS, teamSteps, teamTriggers, triggerDef, TRIGGERS, type StepDef, type TriggerDef } from '@shared/workflows'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { useTeam } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -22,9 +22,10 @@ const TRIGGER_MENU: TriggerDef[] = TRIGGERS.filter(t => !t.hidden).flatMap(t => 
 
 /** "Wait for reply", for a teammate. */
 export const WAIT_TEAMMATE = 'wait_teammate'
-const WAIT_DOES = 'Pause until a teammate texts, emails or calls them, or time runs out', TELL_DOES = 'Tell teammates in the CRM and by email'
+const WAIT_DOES = 'Pause until a teammate texts, emails or calls them, or time runs out', TELL_DOES = 'Tell teammates in the CRM and by email', ASSIGN_DOES = "Make the contact yours, or nobody's"
 /** What a step does, where it says something else with a team. */
-export const teamSays = (s: WorkflowStep, team: boolean) => (s.type === 'create_task' && s.config.type === 'call' && team ? 'Puts them on the list of calls under Tasks' : s.type === 'wait_reply' && s.config.from === 'teammate' ? WAIT_DOES : s.type === 'notify_me' && s.config.to ? TELL_DOES : undefined)
+export const teamSays = (s: WorkflowStep, team: boolean) => (s.type === 'create_task' && s.config.type === 'call' && team ? 'Puts them on the list of calls under Tasks' : s.type === 'wait_reply' && s.config.from === 'teammate' ? WAIT_DOES : s.type === 'notify_me' && s.config.to ? TELL_DOES : s.type === 'assign' && !team ? ASSIGN_DOES : undefined)
+const SOLO_MENU: StepDef[] = STEP_MENU.flatMap(s => (s.type === 'delete_contact' ? [...teamSteps(false).map(t => ({ ...t, description: ASSIGN_DOES, group: s.group })), s] : [s]))
 const TEAM_MENU: StepDef[] = STEP_MENU.flatMap(s => (s.type === 'notify_me' ? [{ ...s, label: 'Notify', description: TELL_DOES }] : s.type === 'wait_reply' ? [s, { ...s, type: WAIT_TEAMMATE, label: 'Wait for a teammate', description: WAIT_DOES, icon: 'user-check' }] : s.type === 'delete_contact' ? [s, ...TEAM_STEPS] : [s]))
 
 /** A trigger by the name it was picked under. */
@@ -77,8 +78,8 @@ function Picker({ placeholder, defs, top, onPick, onPaste }: { placeholder: stri
   )
 }
 export function StepPicker({ onPick, onPaste, leaveOut }: { onPick: (type: string) => void; onPaste: () => void; leaveOut: string[] }) {
-  const { data } = useWorkflows(), menu = useTeam().length ? TEAM_MENU : STEP_MENU
+  const { data } = useWorkflows(), menu = useTeam().length ? TEAM_MENU : SOLO_MENU
   const top = useMemo(() => mostUsed((data ?? []).map(w => w.draft)), [data])
   return <Picker placeholder="Find a step" defs={menu.filter(s => !leaveOut.includes(s.type))} top={top} onPick={onPick} onPaste={onPaste} />
 }
-export function TriggerPicker({ onPick }: { onPick: (type: string) => void }) { const team = useTeam().length > 0; return <Picker placeholder="Find what starts it" defs={team ? [...TRIGGER_MENU, ...TEAM_TRIGGERS] : TRIGGER_MENU} onPick={onPick} /> }
+export function TriggerPicker({ onPick }: { onPick: (type: string) => void }) { const team = useTeam().length > 0; return <Picker placeholder="Find what starts it" defs={[...TRIGGER_MENU, ...teamTriggers(team)]} onPick={onPick} /> }

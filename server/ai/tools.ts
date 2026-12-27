@@ -12,13 +12,13 @@ import { formatPhone } from '../lib/phone.ts'
 import { getAccount } from '../lib/settings.ts'
 import { WAITING } from '../providers/google.ts'
 import { notify } from '../services/activity.ts'
-import { bookAppointment, deleteAppointment, freeSlots, getAppointment, getCalendar, listAppointments, listCalendars, updateAppointment } from '../services/calendars.ts'
+import { bookAppointment, deleteAppointment, freeSlots, getAppointment, getCalendar, listAppointments, listCalendars, peopleIn, updateAppointment } from '../services/calendars.ts'
 import { createCompany, getCompany, listCompanies, updateCompany } from '../services/companies.ts'
 import { createContact, findContact, listContacts, setDnd, updateContact } from '../services/contacts.ts'
 import { ensureConversation, listConversations, listMessages, updateConversation } from '../services/conversations.ts'
 import { createValue, listFields, listValues, updateValue, usersOf } from '../services/fields.ts'
 import { listTemplates } from '../services/lists.ts'
-import { eyesOf, memberOf, who as whom } from '../services/members.ts'
+import { alone, eyesOf, memberOf, who as whom } from '../services/members.ts'
 import { sendMessage } from '../services/messages.ts'
 import { createOpportunity, getOpportunity, listOpportunities, listPipelines, updateOpportunity } from '../services/opportunities.ts'
 import { overview, todayView } from '../services/reports.ts'
@@ -80,7 +80,7 @@ add({
   name: 'get_contact', label: 'Read a contact', group: 'Look up', risk: 'read', description: 'Everything about one contact, with the last 30 messages.',
   input: z.object({ contactId }), title: a => `Read ${who(a.contactId)}`, run: a => {
     if (!findContact(a.contactId)) throw notFound('Contact')
-    const flows = personsOf(a.contactId).map(p => `[${inline(p.workflowName).replace(/[[\]]/g, '')}](/workflows/${p.workflowId}): ${inline(p.where)}${p.note ? `, ${inline(p.note)}` : ''}${p.interest ? `. Their answer: ${INTEREST_LABELS[p.interest]}` : ''}`)
+    const flows = personsOf(a.contactId).map(p => `[${inline(p.workflowName).replace(/[[\]]/g, '')}](/workflows/${p.workflowId}): ${inline(p.where)}${p.note ? `, ${inline(p.note)}` : ''}${p.interest ? `. Their reply: ${INTEREST_LABELS[p.interest]}` : ''}`)
     return `${describeContact(a, { conversation: true, notes: true })}${flows.length ? `\n\nAutomations they are or were in:\n${lines(flows)}` : ''}`
   },
 })
@@ -90,7 +90,7 @@ add({
   run: a => conversationText(listMessages({ contactId: a.contactId, limit: a.limit ?? 50, before: a.before ? toMs(a.before) : undefined }), who(a.contactId)) || 'No messages.',
 })
 add({
-  name: 'find_conversations', label: 'List conversations', group: 'Look up', risk: 'read', wide: true, description: 'The inbox. needs_reply: they wrote last and wait for an answer. In open, the ones whose last message was yours have not answered.',
+  name: 'find_conversations', label: 'List conversations', group: 'Look up', risk: 'read', wide: true, description: 'The inbox. needs_reply: they wrote last and wait for an answer. In open, the ones whose last message was yours have not replied.',
   input: z.object({ view: z.enum(['open', 'unread', 'needs_reply', 'starred', 'snoozed', 'closed', 'all']), search: z.string().max(200).optional(), limit }), title: a => `List conversations: ${a.view.replace('_', ' ')}`,
   run: ({ limit = 20, ...q }) => { const rows = listConversations({ ...q, limit: 200 }); return lines(rows.map(c => `${contactLink(c.contact)} ${when(c.lastMessageAt)}, last message was ${c.lastDirection === 'in' ? 'theirs' : 'yours'}${c.unread ? ', unread' : ''}: "${inline(c.lastPreview, 160)}"`), 'No conversations.', limit) },
 })
@@ -118,10 +118,11 @@ add({
   input: z.object({ contactId: contactId.optional(), from: time.optional(), to: time.optional() }), title: () => 'Look at the calendar',
   run: a => lines(listAppointments({ contactId: a.contactId, from: a.from ? toMs(a.from) : undefined, to: a.to ? toMs(a.to) : undefined, upcoming: !a.from && !a.to }).map(visitLine), 'No appointments.', 40),
 })
+const whoIsIn = (appointmentId: string) => (alone() ? undefined : peopleIn(getAppointment(appointmentId)).join())
 add({
   name: 'free_times', label: 'Find open times', group: 'Look up', risk: 'read', description: 'Open times on one calendar. Always check here before you offer or book one. calendarId is in list_options.',
-  input: z.object({ calendarId: id, from: time, to: time }), title: a => `Find open times from ${when(toMs(a.from))}`,
-  run: a => { const slots = freeSlots(a.calendarId, toMs(a.from), Math.min(toMs(a.to), toMs(a.from) + 31 * 86_400_000)); return lines(slots.map(when), 'No open times in that range.', 40) },
+  input: z.object({ calendarId: id, from: time, to: time, appointmentId: id.optional().describe('The one to move, if it is about moving one') }), title: a => `Find open times from ${when(toMs(a.from))}`,
+  run: a => { const { by } = currentActor(), slots = freeSlots(a.calendarId, toMs(a.from), Math.min(toMs(a.to), toMs(a.from) + 31 * 86_400_000), a.appointmentId, a.appointmentId ? whoIsIn(a.appointmentId) : (!getCalendar(a.calendarId).team && by) || undefined); return lines(slots.map(when), 'No open times in that range.', 40) },
 })
 add({
   name: 'list_options', label: 'Look up tags, stages, calendars and more', group: 'Look up', risk: 'read', description: 'Names and ids of what is set up.',
@@ -131,7 +132,7 @@ add({
     pipelines: () => listPipelines().map(p => `${p.name} (pipelineId ${p.id}): ${p.stages.map(s => `${s.name} (stageId ${s.id})`).join(' > ')}`),
     calendars: () => listCalendars().filter(c => c.active).map(c => `${c.name}, ${c.durationMin} min (calendarId ${c.id})`),
     workflows: () => listWorkflows().map(w => `${w.name}, ${w.status === 'published' ? 'on' : w.status === 'paused' ? 'paused' : 'off'} (workflowId ${w.id})`),
-    custom_fields: () => listFields().map(f => `${f.object}.${f.key}: ${f.name}, ${f.type}${f.options.length ? `, one of ${f.options.join(' | ')}` : ''}`),
+    custom_fields: () => listFields().map(f => `${f.object}.${f.key}: ${f.name}, ${f.type}${f.options.length ? `, one of ${f.options.join(' | ')}` : ''}${f.folder ? `, in the folder "${f.folder}"` : ''}`),
     custom_values: () => listValues().map(v => `${v.name} (${v.key}): ${short(v.value, 200)}`),
     templates: () => listTemplates().map(t => `${t.name} (${t.channel}): ${short(t.body, 300)}`),
   }[kind](), 'None set up.', 200),
@@ -228,7 +229,7 @@ add({
   title: ({ appointmentId, startAt, ...rest }) => { const a = getAppointment(appointmentId), more = changedList({ ...rest, time: startAt && when(toMs(startAt)) }); return `Change "${a.title}" on ${when(a.startAt)}: ${more}` },
   run: ({ appointmentId, startAt, ...a }) => {
     const before = getAppointment(appointmentId), at = startAt ? toMs(startAt) : undefined
-    if (at && at !== before.startAt && !freeSlots(before.calendarId, at, at, appointmentId).includes(at)) throw new AppError('That time is not open. Pick one from free_times.')
+    if (at && at !== before.startAt && !freeSlots(before.calendarId, at, at, appointmentId, whoIsIn(appointmentId)).includes(at)) throw new AppError('That time is not open. Pick one from free_times, with this appointmentId.')
     return `Changed: ${visitLine(updateAppointment(appointmentId, { ...a, startAt: at }))}`
   },
 })

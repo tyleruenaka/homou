@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, Monitor, Plus, Send, Trash2, X } from 'lucide-react'
+import { ChevronDown, CodeXml, ExternalLink, Monitor, Plus, Send, Trash2, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -11,6 +11,7 @@ import { FieldSelect } from '@/components/app/filter-builder'
 import { TagBadge, TagPicker } from '@/components/app/tags'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -28,11 +29,12 @@ import { useAccount, useFieldSources, useMe, usePipelines, useTags } from '@/lib
 import { cn } from '@/lib/utils'
 import { Reminders } from './booking-reminders'
 import { blurOnEnter, Line, Stack, useSave } from './calendar-rows'
+import { CopyText } from './widget-install'
 
 /** Everything about the page where people book this type themselves. */
 export function BookingPage({ type }: { type: Calendar }) {
   const save = useSave()
-  const { urlOf, waits } = useBookingPages(), need = useNeed('booking_links')
+  const { urlOf, waits, outdated } = useBookingPages(), need = useNeed('booking_links')
   const [sending, setSending] = useState(false)
   const b = bookingOf(type), url = urlOf(type)
   const set = (patch: Partial<BookingSettings>) => void save.type(type.id, { booking: patch })
@@ -58,7 +60,7 @@ export function BookingPage({ type }: { type: Calendar }) {
           <NeedNote name="booking_links" />
           {type.locationType === 'google_meet' && <NeedNote name="meet_links" />}
           <div className="flex flex-wrap gap-2 empty:hidden">
-            {!type.active ? <Button variant="outline" size="sm" onClick={() => void save.type(type.id, { active: true })}>Turn this type on</Button> : url ? <Button variant="outline" size="sm" onClick={() => setSending(true)}><Send />Send to someone</Button> : waits(type) && <><NoLinkYet label="Copy link" variant="outline" size="sm">Copy link</NoLinkYet><NoLinkYet label="Send to someone" variant="outline" size="sm" icon={Send}>Send to someone</NoLinkYet></>}
+            {!type.active ? <Button variant="outline" size="sm" onClick={() => void save.type(type.id, { active: true })}>Turn this type on</Button> : url ? <><Button variant="outline" size="sm" onClick={() => setSending(true)}><Send />Send to someone</Button><OnWebsite url={url} outdated={outdated} /></> : waits(type) && <><NoLinkYet label="Copy link" variant="outline" size="sm">Copy link</NoLinkYet><NoLinkYet label="Send to someone" variant="outline" size="sm" icon={Send}>Send to someone</NoLinkYet></>}
             <Button variant="ghost" size="sm" className="lg:hidden" asChild><a href={`/api/calendars/${type.id}/preview`} target="_blank" rel="noreferrer"><Monitor />See how it looks</a></Button>
           </div>
         </div>
@@ -86,6 +88,22 @@ export function BookingPage({ type }: { type: Calendar }) {
   )
 }
 
+const COLORS = [['light', 'Light'], ['dark', 'Dark'], ['auto', "Like the visitor's device"]] as const
+function OnWebsite({ url, outdated }: { url: string; outdated: string | null }) {
+  const [theme, setTheme] = useState<string>('light'), code = `<script src="${url}/embed.js${theme === 'light' ? '' : `?theme=${theme}`}" async></script>`
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><CodeXml />Add to your website</Button></DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader><DialogTitle>Add to your website</DialogTitle><DialogDescription>Paste this line where the calendar should show. Website builders have a block for it, often called "Embed" or "Custom code".</DialogDescription></DialogHeader>
+        {outdated ? <><p className="text-pretty">{outdated} Until then the calendar would not show on your website.</p><Button asChild className="justify-self-start"><Link to="/settings/connections#cloud">Paste a new token</Link></Button></> : <><ToggleGroup type="single" variant="outline" size="sm" value={theme} onValueChange={v => { if (v) setTheme(v) }} aria-label="Colors of the calendar">{COLORS.map(([k, text]) => <ToggleGroupItem key={k} value={k} className="font-normal data-[state=on]:font-medium">{text}</ToggleGroupItem>)}</ToggleGroup>
+        <pre className="rounded-lg border bg-muted/50 px-3.5 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap wrap-anywhere">{code}</pre>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><CopyText text={code} label="Copy code" variant="default" /><p className="min-w-48 flex-1 text-[13px] text-pretty text-muted-foreground">Changes you make to this page show up there without new code.</p></div></>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** A text that saves when you leave it. */
 function Words({ label, value, placeholder, long, onSave }: { label: string; value: string; placeholder?: string; long?: boolean; onSave: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -97,7 +115,7 @@ function Address({ type }: { type: Calendar }) {
   const [draft, setDraft] = useState<string | null>(null)
   // The server tidies it up, so what it makes of it shows after saving.
   const commit = () => { if (draft !== null && draft.trim() && draft.trim() !== type.slug) void save.type(type.id, { slug: draft.trim() }); setDraft(null) }
-  return <Stack label="Address of the page" help="Links you already sent stop working when you change this.">{id => <InputGroup><InputGroupAddon><InputGroupText>/b/</InputGroupText></InputGroupAddon><InputGroupInput id={id} maxLength={60} spellCheck={false} className="pl-0.5!" value={draft ?? type.slug} onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} /></InputGroup>}</Stack>
+  return <Stack label="Address of the page" help="Links you already sent and the code on your website stop working when you change this.">{id => <InputGroup><InputGroupAddon><InputGroupText>/b/</InputGroupText></InputGroupAddon><InputGroupInput id={id} maxLength={60} spellCheck={false} className="pl-0.5!" value={draft ?? type.slug} onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} /></InputGroup>}</Stack>
 }
 function After({ b, set }: { b: BookingSettings; set: (patch: Partial<BookingSettings>) => void }) {
   const [site, setSite] = useState(!!b.redirectUrl)

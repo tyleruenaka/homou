@@ -1,10 +1,11 @@
 import type { Schedule } from '../../shared/types.ts'
+import type { CrmEvent } from './bus.ts'
 
 /**
  * What workflows and services need from AI, filled in by ai/approvals.ts, ai/loop.ts and ai/agents.ts. AI's tools need contacts, messages and
  * workflows, so importing AI there goes round in a circle. This file imports nothing but types, so it is always there first.
  */
-export const ai = { /** When a schedule of an agent was due last, up to `now`. */ lastDue: (_s: Schedule, _now: number, _timezone: string) => 0, withdraw: (_approvalId: string, _why: string) => {}, stopRun: (_runId: string) => {}, closeQuestionsAbout: (_contactIds: string[], _onlyInChats?: boolean) => {} }
+export const ai = { /** When a schedule of an agent was due last, up to `now`. */ lastDue: (_s: Schedule, _now: number, _timezone: string) => 0, hearing: (_type: CrmEvent['type']) => [] as { id: string; name: string }[], withdraw: (_approvalId: string, _why: string) => {}, stopRun: (_runId: string) => {}, closeQuestionsAbout: (_contactIds: string[], _onlyInChats?: boolean) => {} }
 
 /**
  * Text written by someone outside the business. It goes to Claude inside a marked block that says so.

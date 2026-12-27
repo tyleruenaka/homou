@@ -49,7 +49,7 @@ function Numbers({ agent, report: { totals: t, byDay } }: { agent: AgentView; re
         {writes ? (
           <>
             <Stat label="Replies sent" value={t.replies.toLocaleString()} note={t.approved ? `${t.approved.toLocaleString()} after your yes` : t.replies ? 'All by itself' : 'Nothing yet'} explain="Texts and emails from this agent that went out. Drafts that still wait for you are not counted. In practice mode, practice messages are." />
-            <Stat label="Conversations" value={t.conversations.toLocaleString()} note={t.conversations ? `${t.answered.toLocaleString()} wrote back` : 'Nobody yet'} explain="Different people it wrote to, and how many of them answered afterwards." />
+            <Stat label="Conversations" value={t.conversations.toLocaleString()} note={t.conversations ? `${t.answered.toLocaleString()} wrote back` : 'Nobody yet'} explain="Different people it wrote to, and how many of them replied afterwards." />
             {alone}{handed}
             <Stat label="Time to answer" value={t.answerMs == null ? '–' : spell(t.answerMs / 60_000)} note="Half were faster" explain="From their message to the answer. When you have to say yes first, that wait is part of it." />
             <Stat label="Time saved" value={t.replies ? spell(t.replies * MINUTES_EACH) : '–'} note="An estimate" explain={`Counts ${MINUTES_EACH} minutes for each message it wrote, about what reading, looking up and answering takes.`} />

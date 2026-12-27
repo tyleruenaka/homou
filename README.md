@@ -56,7 +56,7 @@ The first start installs what it needs and takes a minute or two. Keep the windo
 | **Phone numbers** | Buy them in the CRM, as many as you like. Texts, calls and voicemail from the number each person knows |
 | **Calendar and booking links** | Send a link, people pick a time that is really free, Google Calendar stays in step |
 | **Automations** | Emails, texts, calls, waits and questions in one flow. It starts when something happens, or with a list of people. Draw it, or describe it and let AI draw it |
-| **Cold email** | An automation for a list: from many inboxes, with follow-ups, tests of two wordings, limits per inbox and answers in your inbox |
+| **Cold email** | An automation for a list: from many inboxes, with follow-ups, tests of two wordings, limits per inbox and replies in your inbox |
 | **Teams** | As many people as you like, for free. Each with their own contacts, number, mailbox, calendar and rights. Leads shared out in turn, calls that ring for several, and reports for each person |
 | **AI agents** | Answer leads, qualify, book, follow up. Each with its own knowledge, and they ask before they send until you allow more |
 | **Ask AI** | Ask about anything in your CRM, or have it done. A chat of its own in the menu, and one click away at the top right of every screen, where it sees what you see |
@@ -68,7 +68,7 @@ The first start installs what it needs and takes a minute or two. Keep the windo
   <img width="49%" alt="A pipeline as a board" src="docs/images/pipeline-dark.webp">
 </p>
 <p>
-  <img width="49%" alt="How an email campaign went: opened, answered, interested, won" src="docs/images/campaign-light.webp">
+  <img width="49%" alt="How an email campaign went: opened, replied, interested, won" src="docs/images/campaign-light.webp">
   <img width="49%" alt="Reports" src="docs/images/reports-dark.webp">
 </p>
 
@@ -96,7 +96,7 @@ Nothing has to be connected to start. Each one adds something, and the CRM shows
 | **Google** | Email and calendar, any number of inboxes | A Google account and 15 minutes for the setup, or an AI agent that does the clicking | Free |
 | **Twilio** | Texts, calls, voicemail | A Twilio account that is not on trial | About $1.15 a month for a number, 1 cent a text, 1 to 2 cents a minute. US texting needs a registration: $19.50 once and $1.50 a month for most businesses, $2 a month without a tax ID |
 | **Cloudflare** | Puts your booking links, website chat and email open tracking online, with one-click unsubscribe. Can run your whole CRM | A Cloudflare account | Free to start |
-| **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From $33 a month |
+| **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From $32 a month |
 | **Supabase** | Your data in your own database, on every computer you use | A Supabase account | The free plan is enough to start |
 | **GitHub** | AI can look things up in your code | A GitHub account | Free |
 

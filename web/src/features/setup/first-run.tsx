@@ -38,6 +38,7 @@ class Unless extends Component<{ onError: () => void; children: ReactNode }, { f
   render() { return this.state.failed ? null : this.props.children }
 }
 
+export const PLACE = 'setup-page'
 /** The way back while you are off connecting something. */
 export function SetupBar() {
   const film = useFilm()
@@ -45,7 +46,7 @@ export function SetupBar() {
   return (
     <div className="top-row flex min-h-(--room-top) shrink-0 items-center gap-3 border-b bg-brand-soft py-2 pr-[calc(1rem+var(--room-right))] pl-(--top-start)">
       <p className="min-w-0 flex-1 text-[13px]">You are setting up your CRM. Go back when you are done here.</p>
-      <Button size="sm" variant="outline" asChild><Link to="/">Back to setup</Link></Button>
+      <Button size="sm" variant="outline" asChild><Link to={sessionStorage.getItem(PLACE) ?? '/'}>Back to setup</Link></Button>
     </div>
   )
 }
