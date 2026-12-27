@@ -14,7 +14,7 @@ import { newPerson } from './boxes.ts'
 import { endAtGoal, endRun, enrollAs, goingRuns, isReady, jumpTo, wake } from './engine.ts'
 import { ahead, locate } from './graph.ts'
 import { endPerson, stillIn } from './people.ts'
-import { BECAME_CUSTOMER, endAtWait, waitsFor } from './quiet.ts'
+import { BECAME_CUSTOMER, changedBy, endAtWait, waitsFor } from './quiet.ts'
 import { dealOf, findWorkflow, finish, getRun, getVersion, getWorkflow, GOING, varsOf } from './runs.ts'
 import { handWritten, holds } from './team.ts'
 
@@ -199,7 +199,7 @@ function toldRuns(e: CrmEvent, news: boolean) {
     const answered = replied && run.waitFor?.type === 'reply' && ['any', undefined, e.data.channel ?? 'email'].includes(run.waitFor.channel)
     // The call itself says little. How it went does, or that the task was ticked off without any.
     if (run.status === 'waiting' && run.waitFor?.type === 'call' && (e.type === 'call.result' || e.type === 'task.completed')) { void wake(run.id); continue }
-    if (run.status === 'waiting' && (answered || (run.waitFor?.type === 'conditions' && ready(run, e)))) { if (e.depth === NO_START && MOVES[e.type] && waitsFor(run, [MOVES[e.type]!])) endAtWait(run); else void wake(run.id); continue }
+    if (run.status === 'waiting' && (answered || (run.waitFor?.type === 'conditions' && ready(run, e)))) { if (e.depth === NO_START && waitsFor(run, changedBy(e))) endAtWait(run); else void wake(run.id); continue }
     // A teammate got back to them.
     if (run.status === 'waiting' && state?.teammate && teammateDid(e)) { void wake(run.id); continue }
     // What a step of its own did is never a reason to stop, nor is an answer that a step was waiting for.
@@ -218,7 +218,6 @@ function toldRuns(e: CrmEvent, news: boolean) {
   }
   return again
 }
-const MOVES: Partial<Record<EventType, string>> = { 'opportunity.stage_changed': 'opportunity.stage_id', 'opportunity.status_changed': 'opportunity.status' }
 const teammateDid = (e: Pick<CrmEvent, 'type' | 'data' | 'messageId'>) => (e.type === 'message.sent' ? !!handWritten(e.messageId) : e.type === 'call.completed' && e.data.direction === 'out')
 /** Conditions about the message look at the one that just came in. */
 const ready = (run: WorkflowRun, e: CrmEvent) => isReady(run) || (e.type === 'message.received' && run.waitFor?.type === 'conditions' && holds(getWorkflow(run.workflowId), buildContext({ ...run, messageId: e.messageId }), run.waitFor.filters))

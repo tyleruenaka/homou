@@ -69,7 +69,7 @@ export const taskInput = z.object({
 }).partial()
 /** Several at once, each with its own values, so Undo can put every one of them back. */
 export const taskChanges = z.object({ changes: z.array(taskInput.extend({ id })).min(1).max(5000) })
-const many = <T extends z.ZodType>(own: T) => z.object({ ids: z.array(id).max(100_000), values: z.record(short, z.unknown()), changes: z.array(own).max(100_000), automations: z.boolean() }).partial()
+const many = <T extends z.ZodType>(own: T) => z.object({ ids: z.array(id).max(100_000), values: z.record(short, z.unknown()), changes: z.array(own).max(100_000), undo: z.string().max(5_000_000), automations: z.boolean() }).partial()
 export const manyContacts = many(contactInput.pick({ companyId: true, jobTitle: true, type: true, source: true, website: true, address1: true, city: true, state: true, postalCode: true, country: true, timezone: true, dateOfBirth: true, custom: true }).extend({ id }))
 export const manyCompanies = many(companyInput.pick({ website: true, industry: true, city: true, state: true, custom: true }).extend({ id }))
 export const manyOpportunities = many(opportunityInput.pick({ stageId: true, position: true, status: true, lostReason: true, valueCents: true, source: true, expectedCloseAt: true, custom: true }).extend({ id, dates: short.optional() }))

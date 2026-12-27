@@ -21,7 +21,7 @@ const named = (name: string) => [...document.querySelectorAll('button, [role=opt
 async function openMany(ids: string[], what: 'opportunities' | 'contacts' = 'opportunities') {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (init.method === 'POST') sent.push({ url, body: JSON.parse(init.body as string) })
-    return Response.json(url.endsWith('/check') ? check : url.endsWith('/me') ? { rights: { write: true, bulk: false } } : url.endsWith('/many') ? { was: WAS } : url.includes('/companies?') ? [{ id: 'c1', name: 'Acme' }] : [])
+    return Response.json(url.endsWith('/check') ? check : url.endsWith('/me') ? { rights: { write: true, bulk: false } } : url.endsWith('/many') ? { was: WAS, undo: 'locked' } : url.includes('/companies?') ? [{ id: 'c1', name: 'Acme' }] : [])
   })
   const { EditManyButton } = await import('../web/src/features/records/edit-many')
   root = createRoot(document.body.appendChild(document.createElement('div')))
@@ -72,7 +72,7 @@ it('puts back exactly what it was with Undo, and offers that for as long as the 
   await vi.advanceTimersByTimeAsync(200)
   expect(gone.mock.calls).toEqual([[said.id]])
   await act(async () => said.action.onClick())
-  expect(sent.at(-1)).toEqual({ url: '/api/opportunities/many', body: { changes: WAS } })
+  expect(sent.at(-1)).toEqual({ url: '/api/opportunities/many', body: { changes: WAS, undo: 'locked' } })
 })
 it('takes the reason along when they were lost', async () => {
   await mark('Lost')

@@ -2,9 +2,9 @@ import { and, eq, like } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SENDING } from '../shared/campaigns.ts'
 import { app } from '../server/app.ts'
-import { activities, agents, companies, db, notes, opportunities, settings, sqlite, workflowPeople, workflowRuns } from '../server/db/index.ts'
+import { activities, agents, companies, contacts, db, notes, opportunities, settings, sqlite, tasks, workflowPeople, workflowRuns } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
-import { eventsSettled, NO_START, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
+import { emit, eventsSettled, NO_START, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { undoWindow } from '../server/lib/undo.ts'
 import { createCompany, getCompany } from '../server/services/companies.ts'
 import { createContact, getContact } from '../server/services/contacts.ts'
@@ -283,13 +283,13 @@ describe('automations and a change to many', () => {
     await settle()
     const states = (id: string) => runs(id).map(r => r.status), check = async (what: string, ids: string[], values: object) => (await post(`/${what}/many/check`, { ids, values })).json.waits.filter((w: any) => [typed, firm, won].includes(w.id)).map((w: any) => [w.name, w.people]), minute = async (n: number) => { tick(Date.now() + n * 120_000); await settle() }
     expect([await check('contacts', people.slice(0, 2), { 'contact.type': null }), await check('contacts', people, { 'contact.city': null }), await check('companies', [co], { 'company.industry': null }), await check('opportunities', deals, { 'opportunity.status': 'won' })]).toEqual([[['Is a customer', 2]], [], [['Is in health', 3]], [['Has won', 3]]])
-    const { was } = (await post('/contacts/many', { ids: people.slice(0, 2), values: { 'contact.type': 'customer' } })).json
+    const { was, undo } = (await post('/contacts/many', { ids: people.slice(0, 2), values: { 'contact.type': 'customer' } })).json
     await settle(); await minute(1)
     expect([states(typed), said()]).toEqual([['removed', 'removed', 'waiting'], 0])
     expect(runs(typed)[0]).toMatchObject({ outcome: 'stopped', reason: expect.stringMatching(/several at once/) })
-    await post('/contacts/many', { ids: people, values: { 'contact.city': 'Reno' } }).then(r => post('/contacts/many', { changes: r.json.was })); await settle()
+    await post('/contacts/many', { ids: people, values: { 'contact.city': 'Reno' } }).then(r => post('/contacts/many', { changes: r.json.was, undo: r.json.undo })); await settle()
     expect(states(typed)).toEqual(['removed', 'removed', 'waiting'])
-    await post('/contacts/many', { changes: was }); await settle(); await minute(2)
+    await post('/contacts/many', { changes: was, undo }); await settle(); await minute(2)
     expect([states(typed), said()]).toEqual([['waiting', 'waiting', 'waiting'], 0])
     await post('/companies/many', { ids: [co], values: { 'company.industry': 'Health' } }); await minute(3)
     expect([states(firm), said()]).toEqual([['removed', 'removed', 'removed'], 0])
@@ -299,15 +299,39 @@ describe('automations and a change to many', () => {
     await post('/contacts/many', { ids: people, values: { 'contact.type': 'customer' }, automations: true }); await settle()
     expect([states(typed), said()]).toEqual([['completed', 'completed', 'completed'], 3])
   })
+  it('ends nobody too few and nobody too many, whatever they wait for and whoever does the work', async () => {
+    const until = (name: string, conditions: object[], from = 'contact_created') => flow(name, from, {}, [{ id: 'u', type: 'wait_until', config: { filters: { match: 'all', conditions }, timeout: { amount: 5, unit: 'days' } }, branches: [{ id: 'met', name: 'Yes', steps: [{ id: 'n', type: 'create_task', config: { title: 'Went on' } }] }, { id: 'timeout', name: 'No', steps: [] }] }])
+    const is = (field: string, value: unknown, op = 'is') => ({ field, op, value }), s = stages(), other = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].filter((_, i) => i !== new Date().getDay() && i !== (new Date().getDay() + 1) % 7 && i !== (new Date().getDay() + 6) % 7)
+    const change = async (what: string, ids: string[], values: object) => (await post(`/${what}/many`, { ids, values })).json, undo = async (what: string, { was, undo }: any) => { await post(`/${what}/many`, { changes: was, undo }); await settle() }
+    const typed = until('Customer only', [is('contact.type', ['customer'], 'includes_any')]), fair = until('Fair by day', [is('contact.source', 'Fair'), is('right_now.weekday', other, 'includes_any')]), health = until('Company of the deal', [is('company.industry', 'Health')], 'opportunity_created'), big = until('Big in the second stage', [is('opportunity.stage_id', [s[1]], 'includes_any'), is('opportunity.value', 500, 'gte')], 'opportunity_created')
+    const state = (id: string) => runs(id).map(r => r.status), tasksOf = () => db.select().from(tasks).all().filter(t => t.title === 'Went on').length
+    const di = createContact({ name: 'Di' }).id, co = createCompany({ name: 'Harbor' }).id; await settle()
+    const alone = createOpportunity({ name: 'Nobody yet', stageId: s[0] }).id, theirs = createOpportunity({ name: 'Theirs', companyId: co, contactId: di, stageId: s[0] }).id; await settle()
+    undoWindow.ms = 6_000
+    await change('opportunities', [alone], { 'opportunity.stage_id': s[1] }); await change('opportunities', [alone], { 'opportunity.value': '900' })
+    expect(runs(big).find(r => r.opportunityId === alone)!.status).toBe('removed')
+    await change('companies', [co], { 'company.industry': 'Health' })
+    expect(runs(health).find(r => r.opportunityId === theirs)!.status).toBe('removed')
+    await change('contacts', [di], { 'contact.source': 'Fair' }); expect(state(fair)).toEqual(['removed'])
+    const first = await change('contacts', [di], { 'contact.type': 'customer' }); await undo('contacts', first)
+    expect(runs(typed)[0]).toMatchObject({ status: 'waiting', waitFor: { type: 'conditions' }, resumeAt: expect.toSatisfy((at: number) => at > Date.now() + 86_400_000) })
+    await change('contacts', [di], { 'contact.type': 'customer' }); expect(state(typed)).toEqual(['removed'])
+    await patch(`/contacts/${di}`, { type: 'other' }); await settle(); await new Promise(r => setTimeout(r, 5))
+    await undo('contacts', await change('contacts', [di], { 'contact.city': 'Reno' })); expect(state(typed)).toEqual(['removed'])
+    const ed = createContact({ name: 'Ed' }).id; await settle()
+    db.update(contacts).set({ type: 'customer' }).where(eq(contacts.id, ed)).run()
+    runAs({ actor: 'me', depth: NO_START }, () => emit('contact.updated', { contactId: ed, data: { fields: ['contact.type'] } })); await settle(); tick(Date.now() + 900_000); await settle()
+    expect([state(typed), tasksOf()]).toEqual([['removed', 'removed'], 0])
+  })
   it('puts whoever left a list as a customer back on it with Undo, also who had not started', async () => {
     const list = createWorkflow({ name: 'Cold emails', graph: { triggers: [], steps: [{ id: 'w', type: 'wait', config: { mode: 'duration', duration: { amount: 5, unit: 'days' } } }] }, settings: { allowReentry: false, sending: { ...DEFAULT_SENDING, timezone: 'UTC' } } as any }).id
     publish(list)
     const [ana, bo, cy] = ['Ana', 'Bo', 'Cy'].map(name => createContact({ name, type: 'cold' }).id), person = (id: string) => db.select().from(workflowPeople).where(and(eq(workflowPeople.workflowId, list), eq(workflowPeople.contactId, id))).get()!
     enroll(list, { contactId: ana }); await settle()
     db.insert(workflowPeople).values([{ workflowId: list, contactId: bo, startAt: Date.now() + 9e8 }, { workflowId: list, contactId: cy, leftOut: 'Became a customer' }]).run()
-    const { was } = (await post('/contacts/many', { ids: [ana, bo], values: { 'contact.type': 'customer' } })).json; await settle()
+    const { was, undo } = (await post('/contacts/many', { ids: [ana, bo, cy], values: { 'contact.type': 'customer' } })).json; await settle()
     expect([runs(list)[0].reason, person(bo).leftOut]).toEqual(['Became a customer', 'Became a customer'])
-    await post('/contacts/many', { changes: [...was, { id: cy, type: 'lead' }] }); await settle()
+    await post('/contacts/many', { changes: was, undo }); await settle()
     expect([runs(list)[0].status, person(bo).leftOut, person(cy).leftOut]).toEqual(['waiting', null, 'Became a customer'])
   })
   it('ends there for any kind of goal and record', async () => {

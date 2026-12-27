@@ -10,7 +10,7 @@ import { inParts } from '../lib/parts.ts'
 import { seal, unseal } from '../lib/seal.ts'
 import { goalsBy, heardBy, type Told } from '../workflows/events.ts'
 import { patchesFrom } from '../workflows/fields.ts'
-import { changeQuietly, endsToTakeBack, waitsBy } from '../workflows/quiet.ts'
+import { changeQuietly, startEdit, takeBackEnds, waitsBy, type Edit } from '../workflows/quiet.ts'
 import { changeCompany, findCompany } from './companies.ts'
 import { findContact, findOrCreateCompany, updateContact } from './contacts.ts'
 import { listFields } from './fields.ts'
@@ -18,7 +18,7 @@ import { asOneMove, findOpportunity, listPipelines, spreadOut, updateOpportunity
 import { listTags } from './tags.ts'
 
 type Patch = Record<string, any>
-type Input = { ids?: string[]; values?: Record<string, unknown>; changes?: ({ id: string } & Patch)[]; automations?: boolean }
+type Input = { ids?: string[]; values?: Record<string, unknown>; changes?: ({ id: string } & Patch)[]; undo?: string; automations?: boolean }
 const KINDS: Record<ManyWhat, { object: 'contact' | 'company' | 'opportunity'; find: (id: string) => Patch | null; save: (id: string, patch: Patch, dates: Patch) => unknown; input: typeof contactInput | typeof companyInput | typeof opportunityInput }> = {
   contacts: { object: 'contact', find: findContact, save: (id, patch) => updateContact(id, patch), input: contactInput },
   companies: { object: 'company', find: findCompany, save: changeCompany, input: companyInput },
@@ -50,32 +50,38 @@ function patchFor(what: ManyWhat, values: Record<string, unknown>): Patch {
   if (!Object.keys(patch).length) throw new AppError('Choose a field first')
   return patch
 }
+function editOf(undo?: string): Edit | null { try { const edit: Edit = JSON.parse(unseal(undo!)); return fresh(edit.at) ? edit : null } catch { return null } }
 const hiddenCompanies = new Map<string, { id: string; at: number }>(), HIDDEN_COMPANY = 'left'
-function hiddenBefore(key: string) { const was = hiddenCompanies.get(key); hiddenCompanies.delete(key); return was && fresh(was.at) ? was.id : undefined }
 const pick = (row: Patch, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k] ?? null]))
 const nowOf = (row: Patch, patch: Patch) => { const now = pick(row, Object.keys(patch)); return patch.custom ? { ...now, custom: pick(row.custom, Object.keys(patch.custom)) } : now }
 
-export async function editMany(what: ManyWhat, input: Input): Promise<{ was: Patch[] }> {
+export async function editMany(what: ManyWhat, input: Input): Promise<{ was: Patch[]; undo: string }> {
   const { object, find, save } = KINDS[what], own = new Set(listFields().filter(f => f.object === object).map(f => f.key)), actor = currentActor(), depth = input.automations ? actor.depth : NO_START
   const one = input.changes ? null : patchFor(what, input.values ?? {}), list = input.changes ?? [...new Set(input.ids)].map(id => ({ id, ...one }))
-  const paths = one && !input.automations ? Object.keys(input.values!) : []
+  const paths = one && !input.automations ? Object.keys(input.values!) : [], ids = list.map(r => r.id), edit = startEdit(ids, one?.type === 'customer'), used: string[] = []
   const change = () => inParts(list, 200, part => db.transaction(() => changeQuietly(what, part.map(r => r.id), paths, () => part.flatMap(({ id, dates, ...patch }: Patch) => {
     const row = find(id)
     if (!row) return []
     if (patch.custom) patch.custom = Object.fromEntries(Object.entries(patch.custom).filter(([k]) => own.has(k)))
-    if (patch.companyId === HIDDEN_COMPANY && !(patch.companyId = hiddenBefore(`${actor.by} ${id}`))) throw notFound('Company')
+    if (patch.companyId?.startsWith(HIDDEN_COMPANY)) {
+      const key = `${actor.by} ${id} ${patch.companyId}`, before = hiddenCompanies.get(key)
+      if (!before || !fresh(before.at)) throw notFound('Company')
+      patch.companyId = before.id
+      used.push(key)
+    }
     const now = nowOf(row, patch)
     if (JSON.stringify(now) === JSON.stringify(patch)) return []
     save(id, patch, datesOf(id, patch, dates))
     return [{ id, ...pick(row, Object.keys(patch).flatMap(k => ALONG[k] ?? [])), ...now, ...((patch.stageId || patch.status) && { dates: lockDates(row) }) }]
   }))))
-  const takeBack = one ? null : endsToTakeBack(what, list.map(r => r.id))
-  const was: Patch[] = (await runAs({ ...actor, depth }, () => (what === 'opportunities' ? asOneMove(list.map(o => o.id), !one, change) : change()))).flat()
+  const was: Patch[] = (await runAs({ ...actor, depth }, () => (what === 'opportunities' ? asOneMove(ids, !one, change) : change()))).flat()
   if (what === 'opportunities') for (const id of new Set(list.flatMap((o: Patch) => (o.position === undefined ? [] : o.stageId ?? [])))) spreadOut(id)
-  if (what === 'contacts' && actor.eyes && actor.eyes.sees !== 'all') for (const w of was) if (w.companyId) { if (one) hiddenCompanies.set(`${actor.by} ${w.id}`, { id: w.companyId, at: Date.now() }); w.companyId = HIDDEN_COMPANY }
+  if (what === 'contacts' && actor.eyes && actor.eyes.sees !== 'all') for (const w of was) if (w.companyId) { const hidden = `${HIDDEN_COMPANY} ${edit.at}`; if (one) hiddenCompanies.set(`${actor.by} ${w.id} ${hidden}`, { id: w.companyId, at: Date.now() }); w.companyId = hidden }
+  for (const key of used) hiddenCompanies.delete(key)
   for (const [key, { at }] of hiddenCompanies) if (!fresh(at)) hiddenCompanies.delete(key)
-  if (takeBack) asCrm(takeBack)
-  return { was }
+  const undone = one ? null : editOf(input.undo)
+  if (undone) asCrm(() => takeBackEnds(what, ids, undone))
+  return { was, undo: seal(JSON.stringify(edit)) }
 }
 
 export function wouldStart(what: ManyWhat, { ids = [], values = {} }: Input): { starts: { id: string; name: string }[]; goals: { id: string; name: string; people: number }[]; waits: { id: string; name: string; people: number }[] } {

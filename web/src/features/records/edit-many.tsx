@@ -23,7 +23,7 @@ const TYPED = ['text', 'url', 'email', 'phone', 'number', 'money']
 type Named = { id: string; name: string }
 type Counted = Named & { people: number }
 type Company = { id: string | null; name: string | null }
-type Was = { was: ({ id: string } & Record<string, unknown>)[] }
+type Was = { was: ({ id: string } & Record<string, unknown>)[]; undo: string }
 
 export function EditManyButton({ what, ids }: { what: ManyWhat; ids: string[] }) {
   const [open, setOpen] = useState(false), may = useMay()
@@ -51,8 +51,8 @@ function EditMany({ what, ids, onDone }: { what: ManyWhat; ids: string[]; onDone
     if (!field || (required && empty)) return
     setBusy(true)
     try {
-      const { was } = await api.post<Was>(`/${what}/many`, { ids, values, ...(automations && { automations }) }), n = plural(was.length, ...WORDS[what])
-      const undo = () => { const going = api.post(`/${what}/many`, { changes: was }); if (was.length > 500) toast.promise(going, { loading: 'Taking it back', success: 'Taken back' }); going.catch(showError) }
+      const { was, undo: token } = await api.post<Was>(`/${what}/many`, { ids, values, ...(automations && { automations }) }), n = plural(was.length, ...WORDS[what])
+      const undo = () => { const going = api.post(`/${what}/many`, { changes: was, undo: token }); if (was.length > 500) toast.promise(going, { loading: 'Taking it back', success: 'Taken back' }); going.catch(showError) }
       if (!was.length) toast('Nothing to change, they all have it already')
       else {
         const id = toast.success(`${field.label} ${empty ? 'emptied' : 'changed'} on ${n}`, { duration: 10_000, action: { label: 'Undo', onClick: undo } })
