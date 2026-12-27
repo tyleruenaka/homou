@@ -7,6 +7,7 @@ import { seed } from '../server/db/seed.ts'
 import { eventsSettled, NO_START, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { undoWindow } from '../server/lib/undo.ts'
 import { createCompany, getCompany } from '../server/services/companies.ts'
+import { noteConsent } from '../server/services/consent.ts'
 import { createContact, getContact } from '../server/services/contacts.ts'
 import { createField } from '../server/services/fields.ts'
 import { receiveMessage } from '../server/services/messages.ts'
@@ -32,8 +33,9 @@ const lines = (on: 'contactId' | 'companyId' | 'opportunityId', id: string) => d
 
 describe('one field on many', () => {
   it('changes contacts, leaves out who has it or is gone, and Undo gives each their own back', async () => {
-    const [ana, bo, cy, gone] = [createContact({ name: 'Ana', city: 'Reno', custom: { tier: 'Gold' } }), createContact({ name: 'Bo' }), createContact({ name: 'Cy', city: 'Oakland', custom: { tier: 'Silver', text_consent: 'all' } }), createContact({ name: 'Gone' })]
+    const [ana, bo, cy, gone] = [createContact({ name: 'Ana', city: 'Reno', custom: { tier: 'Gold' } }), createContact({ name: 'Bo' }), createContact({ name: 'Cy', city: 'Oakland', phone: '(415) 555-0123', custom: { tier: 'Silver' } }), createContact({ name: 'Gone' })]
     deleteContacts([gone.id])
+    noteConsent(cy.id, { how: 'you', phone: cy.phone!, info: true, marketing: true, note: 'On paper' })
     const ids = [ana.id, bo.id, cy.id, gone.id, ana.id], city = (await post('/contacts/many', { ids, values: { 'contact.city': ' Oakland ' } })).json.was
     expect(city).toEqual([{ id: ana.id, city: 'Reno' }, { id: bo.id, city: null }])
     const tier = (await post('/contacts/many', { ids, values: { 'contact.tier': 'silver' } })).json.was

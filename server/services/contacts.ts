@@ -196,6 +196,7 @@ export function clean(input: ContactInput) {
   if (input.additionalEmails) values.additionalEmails = extras(input.additionalEmails, v => (/^\S+@\S+$/.test(v.trim()) ? normalizeEmail(v) : null), 'email address')
   if (input.additionalPhones) values.additionalPhones = extras(input.additionalPhones, normalizePhone, 'phone number')
   if (companyName !== undefined) values.companyId = companyName.trim() ? findOrCreateCompany(companyName.trim()) : null
+  if (values.custom) { const { text_consent: _, ...custom } = values.custom; values.custom = custom }
   for (const [k, v] of Object.entries(values)) if (v === '' && k !== 'firstName' && k !== 'lastName') (values as any)[k] = null
   return values
 }
@@ -296,8 +297,8 @@ function dndTitle(was: Record<string, any>, now: Record<string, any>) {
 export function updateContact(id: string, { assignedId, ...input }: ContactInput, dndReason?: string): ContactView {
   const before = getContact(id)
   const values = lineUp(clean(input), before)
-  if (input.custom) {
-    values.custom = { ...before.custom, ...input.custom }
+  if (values.custom) {
+    values.custom = { ...before.custom, ...values.custom }
     for (const [k, v] of Object.entries(values.custom)) if (v == null || v === '') delete values.custom[k]
   }
   const added = (now: (string | null | undefined)[], was: (string | null)[]) => now.filter(v => !was.includes(v ?? null))

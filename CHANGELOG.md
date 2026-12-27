@@ -29,6 +29,7 @@
 - An import asks whom to assign the people to, or leaves them unassigned. So does a list of leads for an automation.
 - Every opportunity card shows whose it is at the top right. When only its contact is assigned, it shows that person paler, and a click on an empty face assigns it.
 - Automations, filters, smart lists and dashboards know "Assigned to" while you work alone too, and fields of the type Teammate no longer need a team.
+- "Agreed to texts" only changes when an answer is written down. Saving a contact, also through Ask AI, could set it for somebody who never agreed, and "Message many" then sent them offers.
 
 **Automations and email**
 - Automations can be in folders. They stand at the top of the list: open one, drag an automation onto it, or use "Move to" in its menu.

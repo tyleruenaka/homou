@@ -5,13 +5,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TABLES as BOOKING_TABLES } from '../cloud/booking.ts'
 import { TABLES, type Env } from '../cloud/store.ts'
 import page from '../cloud/worker.ts'
+import '../server/ai/all-tools.ts'
 import { requestApproval } from '../server/ai/approvals.ts'
+import { getTool } from '../server/ai/registry.ts'
 import { app } from '../server/app.ts'
 import { activities, aiRuns, approvals, db, messages, notifications } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { getSetting, removeSetting, setAccount, setSecret, setSetting } from '../server/lib/settings.ts'
 import { bookingDoc, takeBooking } from '../server/services/booking.ts'
 import { createCalendar, getAppointment, saveBookingRules, updateCalendar } from '../server/services/calendars.ts'
+import { checkMany } from '../server/services/contact-bulk.ts'
 import { consentOf, heldBack, noteConsent, onAgreed, textNumberOf } from '../server/services/consent.ts'
 import { createContact, findContact, getContact } from '../server/services/contacts.ts'
 import { block, listBlocked, unblock } from '../server/services/never-email.ts'
@@ -182,6 +185,19 @@ describe('what a booking says about texts', () => {
     await booked(cal.slug, { name: 'Ida Holm', email: known.email, answers: { phone: number } })
     expect(records(known.id)).toHaveLength(1)
     expect(heldBack(known.id)).toBeNull()
+  })
+  it('is not changed by a plain change of the contact', async () => {
+    const save = async (method: string, path: string, body: unknown) => (await app.request(`http://localhost:4747/api${path}`, { method, headers: { host: 'localhost:4747', 'x-crm': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) }, { door: 'home' })).json() as any
+    const custom = { text_consent: 'all', shoe: '42' }, offered = (id: string) => checkMany({ ids: [id], channel: 'sms', body: 'Sale', offer: true })
+    const { contact: { id } } = await booked(make().slug, { answers: { phone: phone() } })
+    expect((await save('PATCH', `/contacts/${id}`, { custom })).custom).toEqual({ text_consent: 'none', shoe: '42' })
+    expect(offered(id)).toMatchObject({ ready: [], notAgreed: 1 })
+    await getTool('update_contact').run({ contactId: id, custom }, { agentId: null })
+    await save('PATCH', `/contacts/${id}`, { custom: { text_consent: null, shoe: null } })
+    expect(getContact(id).custom).toEqual({ text_consent: 'none' })
+    expect((await save('POST', '/contacts', { name: 'Finn Moe', phone: phone(), custom })).custom).toEqual({ shoe: '42' })
+    noteConsent(id, { how: 'you', phone: getContact(id).phone!, info: true, marketing: true, note: 'On paper' })
+    expect([getContact(id).custom.text_consent, offered(id).ready]).toEqual(['all', [id]])
   })
   it('tells the owner when the number is somebody else\'s', async () => {
     const cal = make(), number = phone(), maya = createContact({ name: 'Maya Chen', phone: number })
