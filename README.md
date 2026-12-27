@@ -107,7 +107,7 @@ Step by step: [docs/SETUP.md](docs/SETUP.md).
 ## Your data
 
 - It lives on your computer, and nowhere else unless you connect Supabase. **Settings > Data** shows the folder. Deleting or updating the app leaves it alone.
-- Nothing is sent to anyone unless you connect them: no account, no tracking, no analytics. By itself the downloaded app only asks GitHub every four hours whether there is a new version. On Windows and Linux it also gets the dictionary for its spell check from Google. With an AI connected, what it needs for an answer goes to the company behind it, and nowhere at all with Ollama. With Google, Twilio or Cloudflare connected, they get what they need to do their part.
+- Nothing is sent to anyone unless you connect them: no account, no tracking, no analytics. By itself the downloaded app only asks GitHub every four hours whether there is a new version. On Windows and Linux it also gets the dictionary for its spell check from Google. With an AI connected, what it needs for an answer goes to the company behind it, and nowhere at all with Ollama. If you dictate in a browser without an API key of OpenAI or Groq, the browser writes it down, and Chrome sends the sound to Google for that. With Google, Twilio or Cloudflare connected, they get what they need to do their part.
 - Keys and sign-ins are stored encrypted on your computer and never go to Supabase.
 - **Backups:** one a day while it runs, the last 14 are kept in `data/backups`. For a full copy, close the CRM and copy the whole `data` folder. It holds your sign-ins, so treat it like a password.
 - **Practice mode** is on at the start. Texts and emails are saved but not sent, until you connect an account that can.

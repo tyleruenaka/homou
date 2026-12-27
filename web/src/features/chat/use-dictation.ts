@@ -88,6 +88,6 @@ export function useDictation(threadId: string | null, box: () => HTMLTextAreaEle
     since, busy, start, unsure: !view, stop: (drop?: boolean) => halt.current?.(drop),
     holds: busy || (!!since && way === 'company'),
     note: note && note.text === draftOf(threadId).text ? note.about : null,
-    by: company ? COMPANY[company].by : way === 'mac' ? 'Your Mac' : way === 'browser' ? 'Your browser' : null,
+    by: company ? COMPANY[company].by : way === 'mac' ? 'Your Mac' : way === 'browser' ? 'Your browser or the company behind it' : null,
   }
 }

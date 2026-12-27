@@ -22,7 +22,7 @@
 **Contacts, companies and opportunities**
 - Change one field on many at once: tick them, press Edit field and give the new value. Undo gives every one its own old value back. Automations only start if you tick it. Without the tick, whoever reaches the goal of one by it, or was waiting there for exactly this, is done there and gets nothing more.
 - Contacts, companies, the table of opportunities and the people of an automation show 50 to a page. The box at the top selects the page and offers all of them. Every stage on the opportunities board shows 50 and adds 50 more as you scroll.
-- Your own fields can be in folders. Settings, Fields shows fields and folders side by side, every record has a section for each folder that you can close, and menus with fields are grouped the same way.
+- Your own fields can be in folders. Settings, Fields has one tab for the fields and one for the folders, every record has a section for each folder that you can close, and menus with fields are grouped the same way.
 - Several conversations can be marked as read or closed at once, also without a team.
 - You can assign contacts, companies, opportunities, tasks, appointments and conversations to yourself, also while you work alone. Lists have an "Assigned to" column and can show everyone's, yours or what nobody has, and several can be assigned at once.
 - What you add is assigned to you by itself: contacts, companies, opportunities, tasks and appointments.
@@ -36,13 +36,13 @@
 - Everything else goes on while thousands of people are added to an automation, also when they are shared out to your team or start a few at a time.
 
 **Calendar and booking**
-- Change the color of each calendar right on the Calendar page: click its dot in the list under the month.
+- Change the color of each calendar right on the Calendar page: open the menu under the month and click the dot next to its name.
 - **The booking calendar on your own website:** "Add to your website" next to the booking link gives you one line to paste.
 
 **Calls, AI and the rest**
 - Calls can ring on your mobile or any other phone: here and there at once, there when nobody answers here, or only there. If you like, only in your hours, also with your computer off.
 - You can say whose a number is, on the page of the number and on the page of a person under Team, also while you work alone.
-- Dictate in Ask AI: click the microphone, talk, and read it before you send it.
+- Dictate in Ask AI: click the microphone, talk, and read it before you send it. The app for Windows and Linux needs an API key of OpenAI or Groq for it. In Chrome without one, Google hears what you say and writes it down.
 - Notifications on your computer come only while you are not looking at the CRM, open the right record with a click, and can be chosen under My profile, also when you work alone.
 - Find leads, AI Agents and Automations start in the middle of the page while there is nothing in them yet.
 - Files in messages, the previews of your booking page and website chat, and the Supabase SQL open in a small window of the app. When your CRM ran online they used to end with "Sign in to go on".
