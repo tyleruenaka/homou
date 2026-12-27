@@ -125,13 +125,16 @@ await step('The opening, to its end', async () => {
   check('the window has no title bar of its own', w.h - inner[1] <= 10, { window: [w.w, w.h], page: inner, title: w.title })
   const on = async (ms = 1900) => { await page.locator('[data-next]').first().click(); await sleep(ms) }, pick = name => page.getByRole('radio', { name }).click()
   await page.keyboard.type('Robin Example', { delay: 15 }); await on()
+  await page.keyboard.type('robin@example.com', { delay: 15 }); await shot('opening-email'); await on()
   await page.keyboard.type('Example Studio', { delay: 15 }); await shot('opening-business'); await on()
+  await shot('opening-website'); await button('I have no website').click(); await sleep(1900)
   for (const look of ['Light', 'Glass', 'Dark']) if (await page.getByRole('radio', { name: look }).count()) { await pick(look); await sleep(3000); await shot(`opening-${look.toLowerCase()}`) }
-  await on(); await page.keyboard.type('We do the books for small restaurants.', { delay: 8 }); await shot('opening-about'); await on(2600)
-  await shot('opening-pipeline'); await on()
+  await on(); await shot('opening-pipeline'); await on()
   for (const goal of ['Let AI agents work', 'Email and calendar', 'Texts and calls']) await page.getByRole('checkbox', { name: goal }).click()
   await sleep(500); await shot('opening-goals'); await on()
+  await shot('opening-host'); await on()
   for (let i = 0; i < 8 && await page.getByRole('button', { name: 'Not now' }).count(); i++) { if (i < 2) await shot('opening-connect'); await page.getByRole('button', { name: 'Not now' }).first().click(); await sleep(1900) }
+  await page.keyboard.type('We do the books for small restaurants.', { delay: 8 }); await shot('opening-about'); await on(2600)
   await shot('opening-people'); await on(1200); await shot('opening-last')
   check('it ends', await until(() => page.evaluate(() => document.documentElement.dataset.opening == null), 30_000))
   await sleep(1500); await shot('home')
@@ -246,7 +249,8 @@ await step('Another copy, with the setup skipped, on a finer screen', async () =
   await quit()
   const env = { CRM_APP_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'homou-skip-')) }
   await start({ env, args: ['--force-device-scale-factor=1.5'] }); await page.waitForSelector('[data-stage] input'); await sleep(900); await shot('skip-before')
-  await page.getByRole('button', { name: /^Skip/ }).click()
+  const skip = () => page.getByRole('button', { name: /^Skip/ }).click()
+  await skip(); await sleep(1900); await page.keyboard.type('robin@example.com', { delay: 15 }); await shot('skip-email'); await skip()
   check('the opening ends', await until(() => page.evaluate(() => document.documentElement.dataset.opening == null), 30_000)); await sleep(1500); await shot('skip-home')
   check('it is empty', !(await read('/setup')).pending && (await read('/contacts')).total === 0)
   await go('/contacts'); await shot('skip-contacts')
