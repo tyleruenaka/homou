@@ -223,7 +223,7 @@ export function useWhoseHere(screen: string, preset: Whose) {
   const me = useMe(), limited = me?.sees === 'open', whose = useWhose(screen, limited && preset === 'all' ? 'both' : preset), { by } = usePeople()
   // All that somebody limited sees is theirs, nobody's, or something they follow. Asked for the first two, they would never find what they follow. What they have to do is only theirs.
   const who = (limited || me?.sees === 'own') && ['both', 'all'].includes(whose.value) ? undefined : whose.who
-  return { ...whose, value: limited && whose.value === 'all' ? 'both' as Whose : whose.value, who, person: me?.alone && whose.value === 'me' ? me.id : by(whose.value) ? whose.value : undefined }
+  return { ...whose, value: limited && whose.value === 'all' ? 'both' as Whose : whose.value, who, person: me?.alone && whose.value === 'me' ? me.id : me?.rights.give && by(whose.value) ? whose.value : undefined }
 }
 /** An empty list says whose it is, and has the way out. */
 export function NothingHere({ icon, what, whose }: { icon: ComponentProps<typeof EmptyState>['icon']; what: string; whose: Pick<ReturnType<typeof useWhoseHere>, 'value' | 'setValue'> }) {
