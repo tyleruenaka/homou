@@ -1,6 +1,6 @@
 # What changed
 
-## Next version
+## 1.1.0
 
 **Setup**
 - **The setup asks where your CRM should run:** on this computer, at Cloudflare or at Vercel, with what each one costs. The move starts right after the setup.
