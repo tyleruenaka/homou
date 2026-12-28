@@ -1,5 +1,9 @@
 # What changed
 
+## 1.1.2
+
+- Screens open again after an update when your CRM runs online. Some stayed on "This screen could not be opened", also after a reload. If you see that, update and press Reload once.
+
 ## 1.1.1
 
 - The faces of agents no longer disappear in the dark glass look.
