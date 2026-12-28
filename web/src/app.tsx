@@ -16,6 +16,7 @@ import { AWAY } from '@/features/settings/online-away'
 import { START_IT } from '@/lib/keys'
 import { showLook } from '@/lib/look'
 import { askForBasics, queryClient } from '@/lib/queries'
+import { reload } from '@/lib/reload'
 
 function RouteError() {
   const error = useRouteError()
@@ -30,7 +31,7 @@ function RouteError() {
       <div className="space-y-3">
         <p className="text-lg font-semibold">{missing ? 'Page not found' : unreachable ? 'This screen could not be opened' : 'This screen hit a problem'}</p>
         {!missing && <p className="max-w-md text-muted-foreground">{unreachable ? `The CRM may have stopped. ${START_IT}, then reload.` : error instanceof Error ? error.message : 'Unknown error'}</p>}
-        <div className="flex justify-center gap-2">{!missing && <Button variant={unreachable ? 'default' : 'outline'} onClick={() => location.reload()}>Reload</Button>}{!unreachable && <Button asChild><Link to="/">Go home</Link></Button>}</div>
+        <div className="flex justify-center gap-2">{!missing && <Button variant={unreachable ? 'default' : 'outline'} onClick={() => void reload()}>Reload</Button>}{!unreachable && <Button asChild><Link to="/">Go home</Link></Button>}</div>
       </div>
     </div>
   )

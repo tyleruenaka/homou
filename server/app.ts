@@ -144,4 +144,5 @@ const page = (c: Context) => {
 }
 app.get('/', page)
 app.use('*', serveStatic({ root: path.relative(process.cwd(), DIST) || '.' }))
+app.get('/assets/*', c => c.text('Not found', 404, { 'Cache-Control': 'no-store' }))
 app.get('*', page)
