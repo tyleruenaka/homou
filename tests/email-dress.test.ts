@@ -40,7 +40,7 @@ const TEXT = 'Hi our site (https://acme.com/a?x=1&y=2), see https://acme.com/b. 
 async function send(over: Partial<SendInput>, actor: 'me' | 'campaign' | 'workflow' = 'campaign') {
   const m = await runAs({ actor, depth: 0 }, () => sendMessage({ contactId: person(), channel: 'email', subject: 'Hello', body: TEXT, html: HTML, ...over }))
   expect(m.error).toBeNull()
-  const mail = fake.mail.get(m.providerId!)!, parts = mail.payload.parts ?? [mail.payload], part = (type: string) => { const data = parts.find(p => p.mimeType === type)?.body.data; return data && Buffer.from(data, 'base64url').toString().replace(/\r\n/g, '\n') }
+  const mail = [...fake.mail.values()].find(x => fake.header(x.id, 'Message-ID') === m.rfcMessageId)!, parts = mail.payload.parts ?? [mail.payload], part = (type: string) => { const data = parts.find(p => p.mimeType === type)?.body.data; return data && Buffer.from(data, 'base64url').toString().replace(/\r\n/g, '\n') }
   return { m, html: part('text/html'), text: part('text/plain')!, header: (name: string) => fake.header(mail.id, name), row: db.select().from(emailSends).where(eq(emailSends.messageId, m.id)).get()! }
 }
 const link = (token: string, i: number, url: string) => `${PAGE}/c/${token}/${i}/${createHmac('sha256', KEY).update(`${token}\n${i}\n${url}`).digest('base64url')}?u=${encodeURIComponent(url)}`

@@ -17,7 +17,7 @@ import { bringBack } from '../services/trash.ts'
 import { findWorkflow, getRun } from '../workflows/runs.ts'
 import { nextOpening } from '../workflows/time.ts'
 import { accountIds, call, currentAccount, GoogleError, inAccount, isConnected, MAIN, patchState, state, timing, urls } from './google-auth.ts'
-import { inThisMailbox, refOf, TRACK_HEADER, WAITING } from './google.ts'
+import { inbox, inThisMailbox, refOf, TRACK_HEADER, WAITING } from './google.ts'
 import { decodeWords, domainOf, header, isAutomatic, isBulk, isFreeMail, isMachine, notAPerson, people, personName, pieces, saidName, warmupCodes, type Codes, type Mail, type Part, type Person } from './mail-kind.ts'
 
 const DAY = 86_400_000
@@ -34,11 +34,6 @@ function decodeText(bytes: Buffer, charset = 'utf-8') {
   try { return new TextDecoder(charset).decode(bytes) } catch { return new TextDecoder().decode(bytes) }
 }
 const idsIn = (value: string | undefined) => value?.match(/<[^<>]+>/g) ?? []
-/** Gmail ignores dots and anything after a plus, so those are the same inbox. */
-function inbox(address: string) {
-  const [name, domain] = address.toLowerCase().split('@')
-  return /^(gmail|googlemail)\.com$/.test(domain) ? `${name.split('+')[0].replaceAll('.', '')}@gmail.com` : `${name}@${domain}`
-}
 /** Every address of every connected account. Mail between them is a note to yourself, or a tool warming mailboxes up. */
 const isMine = (address: string) => accountIds().some(id => inAccount(id, state).ownAddresses.some(own => inbox(own) === inbox(address))) || isTeammate(address)
 /** A teammate who writes to the team's mailbox from an address of their own is nobody new. One who is a contact as well comes in like any other. */

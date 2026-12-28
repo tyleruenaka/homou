@@ -9,7 +9,7 @@ import { isMany } from './messages.ts'
 import { plainText } from './protection.ts'
 
 /** An email as it leaves: with the pixel, the counted links and the headers mail apps read. What is stored in messages stays as written. */
-export type Outgoing = MessageView & { headers?: Record<string, string>; /** Send no html part at all. */ textOnly?: boolean; /** Goes below the signature. */ footer?: { html: string; text: string } }
+export type Outgoing = MessageView & { headers?: Record<string, string>; /** Send no html part at all. */ textOnly?: boolean; /** Goes below the signature. */ footer?: { html: string; text: string }; untracked?: Pick<MessageView, 'html' | 'body'> }
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
@@ -71,7 +71,7 @@ export function dress(m: MessageView): Outgoing {
   const from = m.fromAddress?.includes('@') ? `<mailto:${m.fromAddress}?subject=${encodeURIComponent(`unsubscribe ${token}`)}>` : null
   const ways = automated && look?.optOutHeader !== false ? [url && `<${url}/u/${token}>`, from].filter(way => way != null) : []
   return {
-    ...m, html, body, textOnly, footer: look ? optOut(look, token) : many ? optOut(TO_MANY, token) : undefined,
+    ...m, html, body, textOnly, untracked: opens || clicks ? { html: m.html, body: m.body } : undefined, footer: look ? optOut(look, token) : many ? optOut(TO_MANY, token) : undefined,
     headers: { ...(ways.length ? { 'List-Unsubscribe': ways.join(', ') } : {}), ...(ways.length && url ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}) },
   }
 }

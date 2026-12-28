@@ -25,6 +25,10 @@ const asHtml = (s: string) => escape(s).replace(/\r?\n/g, '<br>')
 const asText = (s: string) => s.replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
 const plainSubject = (s: string | null) => (s ?? '').replace(/^(\s*(re|fwd?|aw)\s*:)+/i, '').trim().toLowerCase()
 
+export function inbox(address: string) {
+  const [name, domain] = address.toLowerCase().split('@')
+  return /^(gmail|googlemail)\.com$/.test(domain) ? `${name.split('+')[0].replaceAll('.', '')}@gmail.com` : `${name}@${domain}`
+}
 /** Emails of the current mailbox. Messages leave it blank for the main one. */
 export const inThisMailbox = () => sql`coalesce(${messages.mailboxId}, ${MAIN}) = ${currentAccount()}`
 /** An ID from Gmail as messages keep it. Google only promises that it is unique within one mailbox. */
@@ -89,6 +93,13 @@ async function findSent(messageId: string, to: string, since: number): Promise<G
 }
 const sentResult = (m: GmailMessage, fallback: string): SendResult => ({ providerId: refOf(m.id), threadId: m.threadId, rfcMessageId: header(m, 'Message-ID') ?? fallback })
 
+function upload(to: 'messages' | 'messages/send', mime: Buffer, threadId?: string) {
+  const edge = `crm-${crypto.randomUUID()}`
+  // Handed over in pieces. Put together it would be in memory once more, and a large one is too much for some hosts.
+  const parts = [Buffer.from(`--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ threadId })}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n`), mime, Buffer.from(`\r\n--${edge}--\r\n`)]
+  return call<GmailMessage>(`${urls.gmailUpload}/${to}?uploadType=multipart`, { method: 'POST', raw: { type: `multipart/related; boundary="${edge}"`, parts }, timeoutMs: timing.sendMs, once: true })
+}
+
 async function send(m: Outgoing): Promise<SendResult> {
   const { email } = state()
   if (m.fromAddress && m.fromAddress !== email) {
@@ -105,12 +116,7 @@ async function send(m: Outgoing): Promise<SendResult> {
   const mime = await compose(m, messageId, thread?.references ?? [])
   if (mime.length > MAX_BYTES) throw new Error('The attachments are too big. Gmail takes up to 25 MB per email.')
 
-  const post = (threadId?: string) => {
-    const edge = `crm-${crypto.randomUUID()}`
-    // Handed over in pieces. Put together it would be in memory once more, and a large one is too much for some hosts.
-    const parts = [Buffer.from(`--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ threadId })}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n`), mime, Buffer.from(`\r\n--${edge}--\r\n`)]
-    return call<GmailMessage>(`${urls.gmailUpload}/messages/send?uploadType=multipart`, { method: 'POST', raw: { type: `multipart/related; boundary="${edge}"`, parts }, timeoutMs: timing.sendMs, once: true })
-  }
+  const post = (threadId?: string) => upload('messages/send', mime, threadId)
   const startedAt = Date.now()
   let sent: GmailMessage
   try {
@@ -136,6 +142,19 @@ async function send(m: Outgoing): Promise<SendResult> {
   return sentResult(await headersOf(sent.id).catch(() => sent), messageId)
 }
 
+async function untrackSentCopy(m: Outgoing, sent: SendResult): Promise<SendResult> {
+  const own = state().ownAddresses.map(inbox)
+  const toSelf = [m.toAddress, m.cc, m.bcc].join(' ').match(/[^\s<>,;"]+@[^\s<>,;"]+/g)?.some(address => own.includes(inbox(address)))
+  if (toSelf || !m.untracked) return sent
+  let kept = sent
+  try {
+    const copy = await upload('messages', await compose({ ...m, ...m.untracked }, sent.rfcMessageId!, threadOf(m)?.references ?? []), sent.threadId)
+    kept = { ...sent, providerId: refOf(copy.id), threadId: copy.threadId }
+    await call(`${urls.gmail}/messages/${sent.providerId.split('/').at(-1)}/trash`, { method: 'POST' })
+  } catch (err) { console.error('[google mail] the copy in Sent still counts opens:', (err as Error).message) }
+  return kept
+}
+
 function plainError(err: unknown) {
   if (!(err instanceof GoogleError)) return err
   if (err.code === 'sign_in' || err.code === 'wrong_secret' || err.code === 'unticked') return new Error(WAITING.sign_in)
@@ -151,6 +170,6 @@ export const mailbox = (id: string): MessageProvider => ({
   name: 'gmail',
   connected: () => inAccount(id, isConnected),
   from: () => inAccount(id, state).email,
-  send: m => inAccount(id, () => send(m)).catch(err => { throw plainError(err) }),
+  send: m => inAccount(id, async () => untrackSentCopy(m, await send(m))).catch(err => { throw plainError(err) }),
 })
 export const google = mailbox(MAIN)

@@ -84,7 +84,7 @@ export class FakeAccount {
   /** What a request costs, by Google's own table. */
   private overAllowance(method: string, path: string, full: boolean) {
     if (!this.minuteMs) return false
-    const units = path.endsWith('/send') ? 100 : path.includes('/attachments/') ? 20 : path.includes('/threads/') ? (full ? 120 : 40) : path.endsWith('/batchModify') ? 50 : /\/messages\/[^/]+$/.test(path) && method === 'GET' ? (full ? 60 : 20) : path.endsWith('/messages') ? 5 : path.endsWith('/history') ? 2 : 1
+    const units = path.endsWith('/send') ? 100 : path === '/upload/messages' ? 25 : path.endsWith('/trash') ? 20 : path.includes('/attachments/') ? 20 : path.includes('/threads/') ? (full ? 120 : 40) : path.endsWith('/batchModify') ? 50 : /\/messages\/[^/]+$/.test(path) && method === 'GET' ? (full ? 60 : 20) : path.endsWith('/messages') ? 5 : path.endsWith('/history') ? 2 : 1
     this.spent = this.spent.filter(x => Date.now() - x.at < this.minuteMs)
     if (this.spent.reduce((n, x) => n + x.units, units) > 6_000) return true
     this.spent.push({ at: Date.now(), units })
@@ -138,7 +138,7 @@ export class FakeAccount {
       && (!id || this.header(m.id, 'Message-ID') === `<${id}>`) && (!/(^| )in:sent/.test(q) || m.labelIds.includes('SENT')) && (!/(^| )in:inbox/.test(q) || m.labelIds.includes('INBOX')) && (!only || get(m, 'to').includes(only)) && (!any.length || any.some(([, field, a]) => get(m, field).includes(a))))
       .sort((a, b) => Number(b.internalDate) - Number(a.internalDate))
   }
-  protected send(raw: string, meta: { threadId?: string }): Reply {
+  protected send(raw: string, meta: { threadId?: string }, storeOnly = false): Reply {
     const probe = parseMime(raw, new Map()), get = (n: string) => probe.headers.find(h => h.name.toLowerCase() === n)?.value ?? ''
     if (!/@/.test(get('to'))) return googleError(400, 'invalidArgument', 'Invalid To header')
     const thread = meta.threadId ? [...this.mail.values()].filter(m => m.threadId === meta.threadId) : []
@@ -146,6 +146,10 @@ export class FakeAccount {
     const refs = `${get('references')} ${get('in-reply-to')}`
     const plain = (s = '') => s.replace(/^(\s*re\s*:)+/i, '').trim().toLowerCase()
     const joins = thread.some(m => refs.includes(this.header(m.id, 'Message-ID') ?? '-') && plain(this.header(m.id, 'Subject')) === plain(get('subject')))
+    if (storeOnly) {
+      const { id, threadId, labelIds } = this.deliver(raw, { labels: get('from').toLowerCase().includes(this.email) ? ['SENT'] : [], threadId: joins ? meta.threadId : undefined })
+      return { status: 200, body: { id, threadId, labelIds } }
+    }
     const text = this.rewriteMessageIds ? raw.replace(/^Message-ID: .*$/im, `Message-ID: <CA${crypto.randomUUID()}@mail.gmail.com>`) : raw
     const to = `${get('to')} ${get('cc')} ${get('bcc')}`.toLowerCase()
     // What you send to yourself is one email with both labels, and not two.
@@ -186,10 +190,10 @@ export class FakeAccount {
       const wanted = q.getAll('metadataHeaders').map(h => h.toLowerCase())
       return { status: 200, body: { ...view, payload: { mimeType: m.payload.mimeType, headers: m.payload.headers.filter(h => wanted.includes(h.name.toLowerCase())) } } }
     }
-    if (path === '/upload/messages/send' && q.get('uploadType') === 'multipart' && type.startsWith('multipart/related')) {
+    if (/^\/upload\/messages(\/send)?$/.test(path) && q.get('uploadType') === 'multipart' && type.startsWith('multipart/related')) {
       const edge = /boundary="([^"]+)"/.exec(type)![1], [, meta, mime] = (body as Buffer).toString('latin1').split(`--${edge}`)
       if (!/Content-Type: message\/rfc822/.test(mime)) return googleError(400, 'badRequest')
-      return this.send(mime.slice(mime.indexOf('\r\n\r\n') + 4).replace(/\r\n$/, ''), JSON.parse(meta.slice(meta.indexOf('\r\n\r\n') + 4)))
+      return this.send(mime.slice(mime.indexOf('\r\n\r\n') + 4).replace(/\r\n$/, ''), JSON.parse(meta.slice(meta.indexOf('\r\n\r\n') + 4)), path === '/upload/messages')
     }
     return googleError(404, 'notFound', `Fake Gmail has no ${method} ${path}`)
   }

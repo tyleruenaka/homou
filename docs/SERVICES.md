@@ -157,6 +157,7 @@ Read on 2026-12-25. The CRM runs there in one [Sandbox](https://vercel.com/docs/
 
 ## Email opens
 - An open is a tiny picture being loaded. Gmail loads it from its own servers, Apple Mail loads it for everyone, and some mail filters click every link. What looks like a machine is not counted, so opens are an estimate. Replies and bounces are exact.
+- **Gmail keeps in Sent exactly what went out, with the picture and the counted links.** It loads the picture through the same servers for the sender as for the reader, so nobody can tell the two apart afterwards. So right after a tracked email is out, the same email without them is put in Sent (`messages.insert`, which sends nothing) and the first one goes to the trash (`untrackSentCopy` in `server/providers/google.ts`). `gmail.modify` is enough for both, but not for deleting for good. An email to yourself is left alone, because Gmail keeps only one of it for Sent and the inbox. The new copy gets the label SENT by itself and stays in the same thread, also for a first email without References. Tried with a real Google Workspace account in December 2026. ([labels](https://developers.google.com/workspace/gmail/api/guides/labels), [threads](https://developers.google.com/workspace/gmail/api/guides/threads))
 - The copy in the CRM has no picture and no counted links in it, so your own look there never counts. A look at the sent copy in Gmail does.
 
 ## Browsers

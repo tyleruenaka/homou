@@ -221,6 +221,7 @@ GoHighLevel is the measure: whatever a team does there with users, assigned cont
 | In practice a day takes a minute and the sending hours are ignored | Weeks of emails can be watched in a few minutes | |
 | Answers are labelled by simple rules first, then read by AI when one is connected | Works without AI, and better with it. A label you set yourself always stays | |
 | Opens leave out what looks like a machine, and are called an estimate | A number that is too high feels good and leads to wrong decisions | Turn tracking off per automation, plain text emails arrive best |
+| Your own copy in Gmail's Sent folder counts nothing | Looking at what you sent would count as them opening it, and start automations that wait for that | Leaving out opens by where they come from: Gmail loads pictures the same way for both |
 | Email numbers for a period count what happened in it | An answer that came in today belongs to today, also when the email went out last week. The days always add up to the total | Count by when the email was sent |
 | An opportunity, meeting or win counts for the last automation that reached the person, for 90 days after it first did. Email campaigns are only compared with each other, and so are all the others | One deal is never counted twice, and a reminder never takes a win from the outreach | Another number of days in `email-report.ts` |
 
