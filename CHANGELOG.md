@@ -1,5 +1,9 @@
 # What changed
 
+## 1.1.1
+
+- The faces of agents no longer disappear in the dark glass look.
+
 ## 1.1.0
 
 **Setup**
