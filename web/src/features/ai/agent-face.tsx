@@ -53,7 +53,7 @@ function Drawing({ look, mood, bare }: { look: AgentLook; mood: Mood; bare?: boo
 /** The robot of an agent, in its box. `light` adds the small light that says it is on. */
 export function AgentFace({ look, mood = 'awake', light, className }: { look: AgentLook; mood?: Mood; light?: boolean; className?: string }) {
   return (
-    <span className={cn('relative grid size-9 shrink-0 place-items-center rounded-[26%]', className)} style={{ background: `color-mix(in oklab, ${mood === 'asleep' ? GREY : lookColor(look.color)} 15%, transparent)` }}>
+    <span data-slot="agent-face" className={cn('relative grid size-9 shrink-0 place-items-center rounded-[26%]', className)} style={{ background: `color-mix(in oklab, ${mood === 'asleep' ? GREY : lookColor(look.color)} 15%, transparent)` }}>
       <Drawing look={look} mood={mood} />
       {light && mood !== 'asleep' && <span aria-hidden className="absolute -right-[4%] -bottom-[4%] size-[21%] min-h-2.5 min-w-2.5 rounded-full border-2 border-card bg-success" />}
     </span>
@@ -65,5 +65,5 @@ export const moodOf = (a: AgentView): Mood => (a.working ? 'working' : stateOf(a
 /** Next to a name or a word, where an icon would be. One that is gone, or that you may not look at, gets a plain robot. */
 export function AgentMark({ id, className }: { id: string | null | undefined; className?: string }) {
   const { data, isLoading } = useAgents(), look = data?.find(a => a.id === id)?.look
-  return <span className={cn('inline-grid size-4 shrink-0 place-items-center', className)}>{look ? <Drawing look={look} mood="awake" bare /> : !isLoading && <Bot className="size-full" />}</span>
+  return <span data-slot="agent-face" className={cn('inline-grid size-4 shrink-0 place-items-center', className)}>{look ? <Drawing look={look} mood="awake" bare /> : !isLoading && <Bot className="size-full" />}</span>
 }

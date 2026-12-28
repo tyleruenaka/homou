@@ -317,6 +317,7 @@
 .dark.glass .glass-work .gap-px.bg-border { background: var(--card); > * { box-shadow: 1px 0 var(--border), 0 1px var(--border); } }
 .glass .glass-work .cursor-grabbing.bg-card { background: var(--float); }
 .dark.glass .glass-work .cursor-grabbing.bg-card { background: oklch(0.31 0.012 283); }
+.dark.glass .glass-work [data-slot='agent-face'] { --card: var(--background); }
 .glass .react-flow { --xy-background-color: transparent; .react-flow__attribution a { color: var(--muted-foreground); } }
 /* What stays in place while the rest scrolls covers it only while it does. */
 @supports (container-type: scroll-state) {
