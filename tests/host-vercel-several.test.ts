@@ -263,6 +263,11 @@ describe.skipIf(process.platform === 'win32')('several workspaces on one machine
     await sleep(3_000)
     await another(was)
     expect(await totals()).toEqual(before)
+    if (await box() !== 'homou-9000') {
+      w.vercel.box('homou-9000').createdAt -= 10 * 60_000
+      await w.vercel.cron()
+      expect([...w.vercel.boxes.keys()]).not.toContain('homou-9000')
+    }
   }, 240_000)
 
   it('adds one there with a place of its own, and takes away what was only half made', async () => {

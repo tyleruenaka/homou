@@ -56,6 +56,7 @@ async function start(call, now, over, asked) {
     // Somebody else was quicker, or only the answer got lost.
   }).catch(async err => { const there = await lookUp(call, box); if (there) return there; throw err })
   if (lost) await drop(call, next.name)
+  if (now && !now.home && (await read())?.home) { await drop(call, box); return null }
   await wake(call, made)
   if (isOther(made)) throw Object.assign(new Error('One of another size is on its way'), { what: 'busy', memory: made.session.memory / 1024 })
   return box

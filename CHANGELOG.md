@@ -20,6 +20,9 @@
 **Automations**
 - Turn off a step, and the people waiting at it go on to the next one.
 
+**Hosting**
+- Coming home from Vercel no longer leaves a machine running there for some minutes when a request came in at the same moment.
+
 ## 1.2.0
 
 **Workspaces**

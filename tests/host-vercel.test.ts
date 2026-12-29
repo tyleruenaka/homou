@@ -384,10 +384,24 @@ world('An update, and the way back', () => {
     await w.ask('POST', '/host/back', {})
     await expect(w.until('here')).rejects.toThrow(/newer version than this app/)
     await w.kill('SIGTERM')
-    w.env.CRM_MIGRATIONS = w.vercel.more.CRM_MIGRATIONS
+    Object.assign(w.env, { CRM_MIGRATIONS: w.vercel.more.CRM_MIGRATIONS, PACE: JSON.stringify({ again: 5_000 }) })
+    let refused = false
+    w.supabase.trouble = (p, call) => { const home = /rpc\/sync_online_swap$/.test(p) && call.body.includes('\\"home\\":true'); refused ||= home; return home ? 503 : null }
     await w.start()
     await w.ask('POST', '/host/back', {})
     await w.until('here')
+    await w.wait(() => refused, 'the computer says that it has everything')
+    await w.kill('SIGTERM')
+    const last = await box()
+    w.vercel.signal(last, 'SIGSTOP')
+    const late = w.vercel.cron()
+    await sleep(5_500)
+    w.vercel.signal(last, 'SIGCONT')
+    w.supabase.trouble = null
+    expect(await (await fetch(`${w.vercel.site}/api/homou-door?do=home`, { method: 'POST', headers: { authorization: `Bearer ${door().HOMOU_DOOR}` } })).json()).toEqual({ home: true })
+    await late
+    expect(w.vercel.boxes.size).toBe(0)
+    await w.start()
     expect((await w.ask('GET', '/contacts?limit=1')).body.total).toBe(people)
     expect((await w.ask('GET', '/files')).body.map((f: any) => f.name).sort()).toEqual(files)
     expect(new Set(w.arrived.map(a => a.id)).size).toBe(w.arrived.length)
