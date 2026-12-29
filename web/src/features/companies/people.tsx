@@ -15,6 +15,7 @@ import { useWriteTo } from '@/features/tasks/contact-actions'
 import { AddPeopleDialog } from '@/features/workflows/add-people'
 import { api, showError } from '@/lib/api'
 import { phoneText } from '@/lib/format'
+import { at } from '@/lib/place'
 
 /** Everyone at one company. A click opens them, with the arrows going through the others. */
 export function CompanyPeople({ company }: { company: CompanyView }) {
@@ -32,7 +33,7 @@ export function CompanyPeople({ company }: { company: CompanyView }) {
             <li key={p.id} className="group/person relative flex items-center gap-3 px-3 py-2.5 hover:bg-muted/40">
               <ContactAvatar name={p.name} />
               <div className="min-w-0 flex-1">
-                <a href={`/contacts/${p.id}`} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); open('contact', p.id, ids) }} className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50">{p.name}</a>
+                <a href={at(`/contacts/${p.id}`)} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); open('contact', p.id, ids) }} className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50">{p.name}</a>
                 <p className="truncate text-xs text-muted-foreground">{[p.type === 'cold' && 'Cold lead', p.jobTitle, phoneText(p.phone), p.email].filter(Boolean).join(' · ')}</p>
               </div>
               <div className="relative flex text-muted-foreground">

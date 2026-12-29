@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { copyOf } from '@shared/host'
 import { useConfirm } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +18,7 @@ import { useSetup } from '@/features/setup/first-run'
 import { api, showError } from '@/lib/api'
 import { dateTime, fileSize } from '@/lib/format'
 import { START_IT } from '@/lib/keys'
+import { BASE } from '@/lib/place'
 import { useAccount, useMe, usePref, useTeam, type Account } from '@/lib/queries'
 import { StoredOnline } from './data-place'
 import { DesktopApp } from './desktop-app'
@@ -108,7 +110,8 @@ function Sample({ account }: { account: Account }) {
 function UseCopy() {
   const confirm = useConfirm(), qc = useQueryClient(), input = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false)
   const go = async (file: File) => {
-    if (!await confirm({ title: 'Go on with this copy?', action: 'Use it', description: 'Everything is as it was when you downloaded it. What is here now is saved as a backup first. Automations, agents and planned messages wait until you turn them on again, because some of it may have gone out since.' })) return
+    const copy = BASE ? null : await copyOf(file), other = copy?.workspace && (copy.name || 'a workspace without a name')
+    if (!await confirm({ title: other ? `Go on with this copy of ${other}?` : 'Go on with this copy?', action: 'Use it', description: other ? `${other} is as it was when you downloaded it, and this workspace stays as it is. What is in ${other} now is saved as a backup first. Its automations, agents and planned messages wait until you turn them on again, because some of it may have gone out since.` : 'Everything is as it was when you downloaded it. What is here now is saved as a backup first. Automations, agents and planned messages wait until you turn them on again, because some of it may have gone out since.' })) return
     setBusy(true)
     try { const before = await startedAt(); await api.post('/host/use-copy', file); await startedAfter(before); await qc.invalidateQueries(); toast.success('Everything from the copy is here') } catch (err) { showError(err) }
     setBusy(false)

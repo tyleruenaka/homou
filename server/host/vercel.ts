@@ -4,11 +4,12 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { AppError } from '../lib/errors.ts'
 import { otherKey } from '../lib/keys.ts'
-import { ROOT } from '../lib/paths.ts'
+import { ROOT, WORKSPACE } from '../lib/paths.ts'
+import { aMonth, SIZES } from '../../shared/host.ts'
 import { access, link } from '../sync/state.ts'
 import { rpc, SupabaseError, urls } from '../sync/supabase.ts'
 import { program } from './program.ts'
-import type { Host, Made, Plan } from './types.ts'
+import { NOT_CLEARED, type Host, type Made, type Plan } from './types.ts'
 
 /**
  * The CRM on the owner's own Vercel account, with its data in their own Supabase. One project is made there and nothing else is looked at. In it: a door (host/vercel/door),
@@ -17,7 +18,7 @@ import type { Host, Made, Plan } from './types.ts'
 /** Tests put a stand-in on this computer here. */
 export const where = { api: 'https://api.vercel.com', site: (domain: string) => `https://${domain}`, image: 'vcr.vercel.com/vercel/sandbox/node:24' }
 export const timing = { look: 2_000, build: 6 * 60_000, start: 4 * 60_000, request: 60_000 }
-const APP = '/homou-app-', PIECES = 'crm-online'
+const APP = '/homou-app-', PIECES = 'crm-online', OURS = /^crm-online(?:-([a-z0-9]{8}))?$/
 
 class VercelError extends AppError { constructor(message: string, status: number, code: string) { super(message, { status: 502, code }); this.at = status } at: number }
 type Call = <T>(method: string, route: string, body?: unknown, query?: string) => Promise<T>
@@ -60,17 +61,18 @@ function connected(): Store & { region?: string } {
   return { url: urls.project(to.ref), key: to.key, region: l.region }
 }
 const signed = (s: Store) => ({ apikey: s.key, authorization: `Bearer ${s.key}`, 'content-type': 'application/json', 'user-agent': 'homou-sync' })
-async function storage(s: Store, method: string, route: string, body: unknown): Promise<Response> {
+async function storage(s: Store, method: string, route: string, body?: unknown): Promise<Response> {
   const send = (headers: Record<string, string>) => fetch(`${s.url}/storage/v1/${route}`, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timing.request) })
   // The new keys go on one header only. Some projects want both, see sync/supabase.ts.
   const { authorization, ...one } = signed(s), res = await send(s.key.startsWith('sb_') ? one : { ...one, authorization })
   return s.key.startsWith('sb_') && [400, 401, 403].includes(res.status) && /authorization|jwt|jws/i.test(await res.clone().text()) ? send({ ...one, authorization }) : res
 }
+const noStore = () => new AppError('Supabase does not answer properly right now. Try again in a minute.', { status: 502, code: 'supabase' })
 type Note = { url: string; free: boolean }
 async function noteOf(): Promise<Note | null> {
   try { const there = await rpc<{ value: string } | null>(access()!, 'sync_online', { n: -1 }); return there && JSON.parse(there.value) as Note } catch (err) {
     if (!(err instanceof SupabaseError)) throw err
-    throw new AppError(err.kind === 'tables' ? 'Supabase is just getting the parts this version needs. Try again in a minute.' : 'Supabase does not answer properly right now. Try again in a minute.', { status: 502, code: 'supabase' })
+    throw err.kind === 'tables' ? new AppError('Supabase is just getting the parts this version needs. Try again in a minute.', { status: 502, code: 'supabase' }) : noStore()
   }
 }
 /** A place for the pieces of the database, that nobody else can read. */
@@ -79,15 +81,23 @@ async function bucket(s: Store) {
   if (!res.ok && !/already exists|duplicate/i.test(await res.text())) throw new AppError('Supabase did not let the CRM make a place for its files. Try again in a minute.', { status: 502, code: 'supabase' })
 }
 /** Takes away what an online copy kept there. */
-async function clear(s: Store) {
+async function clear(s: Store): Promise<boolean> {
+  const all = await storage(s, 'GET', 'bucket')
+  if (!all.ok) return false
+  let done = true
+  for (const { id } of await all.json() as { id: string }[]) { const ours = OURS.exec(id); if (ours) done = await clearOne(s, id, ours[1]) && done }
+  return done
+}
+async function clearOne(s: Store, pieces: string, workspace?: string): Promise<boolean> {
   for (const folder of ['db', 'log', 'files', 'backups']) for (;;) {
-    const res = await storage(s, 'POST', `object/list/${PIECES}`, { prefix: folder, limit: 1000, offset: 0, sortBy: { column: 'name', order: 'asc' } })
-    if (!res.ok) return
+    const res = await storage(s, 'POST', `object/list/${pieces}`, { prefix: folder, limit: 1000, offset: 0, sortBy: { column: 'name', order: 'asc' } })
+    if (!res.ok) return false
     const names = (await res.json() as { name: string }[]).map(o => `${folder}/${o.name}`)
     if (!names.length) break
-    await storage(s, 'DELETE', `object/${PIECES}`, { prefixes: names })
+    if (!(await storage(s, 'DELETE', `object/${pieces}`, { prefixes: names })).ok) return false
   }
-  await fetch(`${s.url}/rest/v1/rpc/sync_online_end`, { method: 'POST', headers: { ...(s.key.startsWith('sb_') ? (({ authorization: _, ...one }) => one)(signed(s)) : signed(s)), 'content-profile': 'crm' }, body: '{"p":{}}', signal: AbortSignal.timeout(timing.request) })
+  const { ok, status } = await fetch(`${s.url}/rest/v1/rpc/${workspace ? 'sync_in' : 'sync_online_end'}`, { method: 'POST', headers: { ...(s.key.startsWith('sb_') ? (({ authorization: _, ...one }) => one)(signed(s)) : signed(s)), 'content-profile': 'crm' }, body: JSON.stringify({ p: workspace ? { workspace, name: 'sync_online_end', p: {} } : {} }), signal: AbortSignal.timeout(timing.request) })
+  return ok || status === 404
 }
 
 /** Next to the database, because every change waits until it is there. */
@@ -99,11 +109,42 @@ export const regionFor = (supabase?: string, tz = zone()) => NEAR[supabase ?? ''
 
 type Project = { id: string; name: string; paused?: boolean; env?: { key: string; value?: string }[] }
 type Deployment = { id: string; readyState: string; errorMessage?: string }
-type Look = { now: { epoch: number; version: string; box: string } | null; alive: { version: string; open: boolean; trouble: string | null } | null; door: string }
+type Look = { region?: string; now: { epoch: number; version: string; box: string; memory?: number } | null; next?: { box: string; memory: number; trouble: string | null } | null; alive: { version: string; open: boolean; trouble: string | null } | null; door: string }
+type No = { error?: string; code?: string; status?: number; memory?: number } | null
+const nth = (box: string) => Number(box.split('-')[1])
+const knock = (address: string, secret: string, what: string, method = 'GET') => fetch(`${address}/api/homou-door?do=${what}`, { method, headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(timing.request) }).then(async res => ({ ok: res.ok, said: await res.json() as unknown })).catch(() => null)
 /** Asks the door. Only this computer and the door itself know the word. */
 async function door<T>(address: string, secret: string, what: string, method = 'GET'): Promise<T | null> {
-  const res = await fetch(`${address}/api/homou-door?do=${what}`, { method, headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(timing.request) }).catch(() => null)
-  return res?.ok ? await res.json() as T : null
+  const res = await knock(address, secret, what, method)
+  return res?.ok ? res.said as T : null
+}
+async function startNext(address: string, secret: string, gb?: number): Promise<string | null> {
+  const said = (await knock(address, secret, `renew${gb ? `&memory=${gb}` : ''}`, 'POST'))?.said as No & { box?: string }
+  if (said?.code === 'busy') throw new AppError(`A machine with ${said.memory} GB is already starting at Vercel. Try again in a few minutes.`, { status: 409, code: 'busy' })
+  if (said?.code === 'supabase') throw noStore()
+  if (![400, 402, 403, 422].includes(said?.status ?? 0)) return said?.box ?? null
+  console.error('[vercel]', 'door', said!.status, said!.error)
+  throw new AppError(`Vercel does not give your CRM a machine${gb ? ` with ${gb} GB` : ''}${said!.status === 402 ? ', because your plan there is used up or something has to be paid' : '. Your plan there may not go that far'}. Look under Usage and Billing at Vercel.`, { status: 502, code: 'vercel' })
+}
+const { env } = process, doorOf = (made?: Made): [address: string, secret: string] => (made ? [made.parts.address, made.parts.door] : [env.HOMOU_ADDRESS!, env.HOMOU_DOOR!])
+const memory: Host['memory'] = {
+  own: () => ({ gb: Number(env.HOMOU_MEMORY), region: env.HOMOU_REGION! }),
+  async look(made) {
+    const look = await door<Look>(...doorOf(made), 'state')
+    if (!look?.now?.memory) throw new Error('The door does not say how much memory there is')
+    return { gb: look.now.memory, region: look.region!, machine: nth(look.now.box), next: look.next && { gb: look.next.memory, machine: nth(look.next.box), trouble: look.next.trouble } }
+  },
+  async change(gb, made) {
+    const at = doorOf(made), res = await knock(...at, 'state'), look = res?.ok ? res.said as Look : null
+    if ((res?.said as No)?.code === 'supabase') throw noStore()
+    if (!look?.now) throw new AppError('Vercel does not answer properly right now, so nothing has changed. Try again in a minute.', { status: 502, code: 'vercel' })
+    if (!look.now.memory) throw new AppError('Your online CRM needs the version of this app first. Update it, then change its memory.', { status: 409, code: 'version' })
+    const has = look.now.memory, now = { gb: has, region: look.region! }
+    if (has === gb && !look.next) return { ...now, next: null }
+    const box = await startNext(...at, gb).catch((err: AppError) => { throw err.code === 'busy' ? err : new AppError(`${err.message} Nothing has changed${look.alive ? `, your CRM goes on with ${has} GB` : ''}.`, err) })
+    if (!box) throw new AppError(`Vercel does not answer properly right now. Look here again in a minute. If no machine with ${gb} GB is starting then, try once more.`, { status: 502, code: 'vercel' })
+    return { ...now, next: { gb, machine: nth(box), trouble: null } }
+  },
 }
 const secretOf = (hostKey: string, what: string) => createHash('sha256').update(`${what}:${hostKey}`).digest('hex')
 const DOOR = path.join(ROOT, 'host/vercel/door')
@@ -111,12 +152,13 @@ const DOOR = path.join(ROOT, 'host/vercel/door')
 async function put(plan: Plan, say: (line: string) => void, keep: (parts: Record<string, string>) => void) {
   const parts = { ...plan.parts }, note = (more: Record<string, string>) => { Object.assign(parts, more); keep({ ...parts }) }
   const call = asking(plan.token, plan.account), secret = secretOf(plan.hostKey, 'door'), mark = secretOf(plan.hostKey, 'mark').slice(0, 24), supabase = connected()
+  if (parts.begun && parts.supabase && (JSON.parse(parts.supabase) as Store).url !== supabase.url) throw new AppError('The copy that is still at Vercel keeps its data in another Supabase project than the one that is connected now. Remove that copy first, then host your CRM again.', { status: 409, code: 'leftover' })
   if (!parts.begun) {
     const there = await noteOf()
     // Somebody else's copy that is still running would lose its database.
     if (there && !there.free && await fetch(`${there.url}/_homou/alive`, { signal: AbortSignal.timeout(10_000) }).then(r => r.headers.has('x-homou'), () => false)) throw new AppError('Another CRM that runs online keeps its data in this Supabase project already. Connect a project of its own to this one.', { status: 409, code: 'taken' })
     await bucket(supabase)
-    if (there) await clear(supabase)
+    if (!await clear(supabase)) throw noStore()
     note({ begun: '1', region: regionFor(supabase.region) })
   }
   note({ supabase: JSON.stringify({ url: supabase.url, key: supabase.key }), door: secret, ...(plan.anew && { wanted: '' }) })
@@ -172,13 +214,17 @@ async function put(plan: Plan, say: (line: string) => void, keep: (parts: Record
 
   say('Starting it')
   // They are counted. One that fell over in its first moments is followed by the next, which is just as good.
-  const right = (l: Look | null) => l?.door === wanted.slice(0, 16), nth = (box: string) => Number(box.split('-')[1])
+  const right = (l: Look | null) => l?.door === wanted.slice(0, 16), patience = timing.look * 10
   let look: Look | null = null, asked = 0
   for (const from = Date.now(); ; await sleep(timing.look)) {
     look = await door<Look>(parts.address, secret, 'state')
-    if (look?.alive?.open && look.alive.version === plan.version && parts.box && nth(look.now!.box) >= nth(parts.box)) break
+    const came = !!look?.now && !!parts.box && nth(look.now.box) >= nth(parts.box)
+    if (came && look!.alive?.open && look!.alive.version === plan.version && look!.now!.memory === (plan.memory ?? look!.now!.memory)) break
     // The address leads to the new door a moment after it is ready. Asked again while the machine is not the CRM yet, in case it is gone already.
-    if (look && right(look) && (!asked || (Date.now() - asked > timing.look * 10 && !(look.now && nth(look.now.box) >= nth(parts.box))))) { const box = await door<{ box: string }>(parts.address, secret, 'renew', 'POST'); if (box) { note({ box: box.box }); asked = Date.now() } }
+    if (look && right(look) && (!asked || (Date.now() - asked > patience && (!came || look.alive?.open)))) {
+      const box = await startNext(parts.address, secret, plan.memory).catch((err: AppError) => { if (['busy', 'supabase'].includes(err.code) || Date.now() - from < patience) return null; throw err })
+      if (box) { note({ box }); asked = Date.now() }
+    }
     if (Date.now() - from > timing.start) throw new AppError(look?.alive?.trouble ?? 'It is up at Vercel, but the CRM has not started there yet. Try again in a few minutes, it goes on where it stopped.', { status: 504, code: 'slow' })
   }
   return { address: parts.address, parts }
@@ -189,16 +235,17 @@ async function status(made: Made) {
   if (!project) return { up: false, note: 'The project is not in your Vercel account any more.' }
   if (project.paused) return { up: false, note: 'Vercel has paused the project, which happens when a spending limit is reached. Open it at Vercel and resume it. Your CRM is back a minute later.' }
   // The door is there, and starts a machine for whoever asks. Vercel may not let it.
-  const res = await fetch(`${made.address}/api/homou-door?do=where`, { headers: { authorization: `Bearer ${made.parts.door}` }, signal: AbortSignal.timeout(timing.request) }), said = res.ok ? null : await res.json().catch(() => null) as { error?: string; code?: string; status?: number } | null
+  const said = (await knock(...doorOf(made), 'where'))?.said as No
+  if (said?.code === 'supabase') return { up: false, note: 'Supabase does not answer properly right now, and your online CRM keeps its data there. Nothing in it is lost. Look at your project at Supabase, or wait a few minutes.' }
   if (said?.code !== 'door') return { up: true }
-  console.error('[vercel]', 'door', res.status, said.error)
-  return { up: false, note: said.status === 402 ? 'Vercel does not start your CRM, because your plan there is used up or something has to be paid. A Pro trial only lasts for about nine days of it. Look under Usage and Billing at Vercel. Your CRM is back a minute later.' : 'Your CRM does not start at Vercel right now. Look at its project there, or try again in a few minutes. The details are in the server log.' }
+  console.error('[vercel]', 'door', said.status, said.error)
+  return { up: false, note: said.status === 402 ? 'Vercel does not start your CRM, because your plan there is used up or something has to be paid. A Pro trial lasts for nine days of it at most. Look under Usage and Billing at Vercel. Your CRM is back a minute later.' : 'Your CRM does not start at Vercel right now. Look at its project there, or try again in a few minutes. The details are in the server log.' }
 }
 /** The door stops the machine and starts no other one. A project that never got that far has none. */
-async function rest({ address, parts }: Made) { if (parts.deployment && !await door(address, parts.door, 'home', 'POST')) throw new VercelError('The copy at Vercel does not answer', 0, 'offline') }
+async function rest(made: Made) { if (made.parts.deployment && !(await door<{ home: boolean }>(...doorOf(made), 'home', 'POST'))?.home) throw new VercelError('The copy at Vercel does not answer, or still has something to do', 0, 'offline') }
 
 async function remove(made: Made) {
-  const { project, supabase } = made.parts, call = asking(made.token, made.account)
+  const { parts } = made, { project, supabase } = parts, call = asking(made.token, made.account)
   if (project) {
     // First of all nothing new may start in there.
     await orNull(call('POST', `/v1/projects/${project}/pause`))
@@ -209,7 +256,11 @@ async function remove(made: Made) {
     }
     await orNull(call('DELETE', `/v9/projects/${project}`))
   }
-  if (supabase) await clear(JSON.parse(supabase) as Store)
+  for (const key of Object.keys(parts)) if (key !== 'supabase') delete parts[key]
+  if (!supabase) return
+  const saved = JSON.parse(supabase) as Store, to = access(), keys = new Set([saved.key, ...(to && urls.project(to.ref) === saved.url ? [to.key] : [])])
+  for (const key of keys) if (await clear({ ...saved, key }).catch((err: { cause?: { code?: string } }) => err.cause?.code === 'ENOTFOUND')) return
+  throw new AppError('Nothing runs at Vercel any more, but what the online copy kept in your Supabase is still there, because Supabase did not let this computer delete it. Check that Supabase is connected here, then choose "Remove it" once more.', { status: 502, code: NOT_CLEARED })
 }
 
 type Named = { name: string; apexName: string; verified: boolean; verification?: { type: string; domain: string; value: string }[] }
@@ -239,13 +290,14 @@ export const vercel: Host = {
   key: 'vercel',
   card: {
     key: 'vercel', name: 'Vercel',
-    price: 'About $32 to $62 a month at Vercel, their Pro plan included',
-    // The sums are worked out in docs/SERVICES.md, from Vercel's prices of 25 December 2026 for each place in NEAR.
+    get memory() { const l = link(); return { region: l && regionFor(l.region) } },
+    get price() { const { region } = this.memory!, from = aMonth(SIZES[0].gb, region); return region ? `Starts at about ${from} a month at Vercel with ${SIZES[0].gb} GB of memory, their Pro plan included (estimate)` : `From about ${from} a month at Vercel, depending on your region, with their Pro plan included (estimate)` },
     facts: [
       'Vercel runs the app, and your data is in your own Supabase.',
-      'It needs the Pro plan of Vercel, $20 a month with $20 of usage in it. A Pro trial is not enough: with it your CRM stops after about nine days.',
-      'The app runs day and night and uses more than the $20. All together that is about $32 to $36 a month when your Supabase is in Virginia, Ohio or Oregon, $40 to $51 in California or Europe, and up to $62 elsewhere. If your other projects use up the $20 already, it is $20 more.',
+      'It needs the Pro plan of Vercel. A Pro trial is not enough: with it your CRM stops after nine days at most.',
+      'The app runs day and night, and its memory is most of what you pay. Vercel\'s Pro plan is in the estimates below. It comes with about $20 of usage a month, and if your other projects use that up already, you pay about $20 more.',
       'The free plan of Supabase is enough to start. It holds 500 MB of data and 1 GB of files.',
+      'The app runs on one machine at Vercel, and all your workspaces share it. The more you have, the more memory it needs. You can change that at any time.',
       'Every night the app starts anew, which takes a few seconds.',
       'Whoever can open your Vercel or Supabase account can read everything in your CRM.',
     ],
@@ -258,8 +310,10 @@ export const vercel: Host = {
     if (other || !/^[\w-]{20,}$/.test(token)) throw new AppError(`${other ?? 'That does not look like a Vercel token.'} Copy the whole token from Vercel.`, { code: 'invalid' })
     const { teams } = await asking(token, '')<{ teams: { id: string; name: string | null; slug: string; billing?: { plan: string } }[] }>('GET', '/v2/teams', undefined, 'limit=100')
     const able = teams.filter(t => t.billing?.plan !== 'hobby')
-    if (!able.length) return { accounts: [], problem: teams.length ? 'This account is on the free plan of Vercel. It is only for personal use, and stops the app after 45 minutes. Change to Pro at Vercel, then try again. A Pro trial is not enough, it stops the app after about nine days.' : 'This token cannot see a team. Make a new one, and choose your team as its scope.' }
+    if (!able.length) return { accounts: [], problem: teams.length ? 'This account is on the free plan of Vercel. It is only for personal use, and stops the app after 45 minutes. Change to Pro at Vercel, then try again. A Pro trial is not enough, it stops the app after nine days at most.' : 'This token cannot see a team. Make a new one, and choose your team as its scope.' }
     return { accounts: able.map(t => ({ id: t.id, name: t.name ?? t.slug })) }
   },
   put, status, remove, rest, domain, noDomain,
+  memory,
+  lacks: () => { const l = link(); return !WORKSPACE || (l && !l.apart && l.phase !== 'down') ? null : 'Its data is not in your Supabase yet. That happens by itself within a few minutes. Then try again.' },
 }

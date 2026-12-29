@@ -1,5 +1,5 @@
 -- Everything the CRM keeps in a Supabase project. It can run as often as you like and touches nothing outside the schema "crm",
--- except for one private Storage bucket. The tables themselves are made by crm.sync_upgrade from the list the CRM sends.
+-- except for one private Storage bucket. Another workspace gets the same with "crm_<id>" wherever it says "crm" here, see setupSql in supabase.ts. The tables themselves are made by crm.sync_upgrade from the list the CRM sends.
 -- A connected project gets a newer version of this file by itself, through crm.sync_renew. Raise VERSION in supabase.ts when you change it.
 -- Every update and delete needs a "where": Supabase refuses one without it when it comes in through the Data API.
 
@@ -28,7 +28,7 @@ create table if not exists crm._devices (id text primary key, name text not null
 create table if not exists crm._holder (one boolean primary key default true check (one), device text, beat_at timestamptz, wanted_by text);
 -- "data" is the version the records are in: when the last migration was made that they went through. Empty means from before anyone wrote that down.
 -- "closing" is the version an update under way will bring, "work" is that update once there is no way back.
-alter table crm._meta add column if not exists data bigint, add column if not exists closing bigint, add column if not exists closing_at timestamptz, add column if not exists work jsonb;
+alter table crm._meta add column if not exists data bigint, add column if not exists closing bigint, add column if not exists closing_at timestamptz, add column if not exists work jsonb, add column if not exists complete boolean;
 -- "alone": this computer may think that it is the only one, so it goes on working when it cannot reach this place.
 alter table crm._devices add column if not exists data bigint, add column if not exists alone boolean;
 create table if not exists crm._staged (n bigint primary key, t text not null, rows jsonb, gone jsonb);
@@ -495,7 +495,7 @@ begin
   -- What an update had laid aside belongs to the records that just went. The update of the tables still has to be finished.
   truncate crm._deleted, crm._devices, crm._staged;
   update crm._holder set device = null, beat_at = null, wanted_by = null where one;
-  update crm._meta set epoch = gen_random_uuid() where one;
+  update crm._meta set epoch = gen_random_uuid(), complete = null where one;
   return (select jsonb_build_object('epoch', epoch) from crm._meta);
 end $$;
 -- The note above. It is only ever replaced by whoever read the last one, so of two copies that both think they are the CRM, one finds out here.
@@ -514,6 +514,38 @@ create or replace function crm.sync_leave(p jsonb) returns void language sql vol
   delete from crm._devices where id = p ->> 'device';
   delete from crm._keys where hash = encode(sha256(convert_to(p ->> 'secret', 'utf8')), 'hex');
 $$;
+
+create or replace function crm._ours(place text) returns boolean language sql stable set search_path = '' as $$
+  select case when exists (select 1 from pg_namespace x, pg_namespace mine where x.nspname = place and place ~ '^crm_[a-z0-9]{8}$' and mine.nspname = 'crm' and x.nspowner = mine.nspowner and has_schema_privilege(x.oid, 'usage'))
+    then to_regclass(place || '._meta') is not null else false end
+$$;
+create or replace function crm.sync_in(p jsonb) returns jsonb language plpgsql set search_path = '' set statement_timeout = '60s' as $$
+declare place constant text := 'crm_' || (p ->> 'workspace'); given int; nothing boolean; said jsonb;
+begin
+  if not crm._ours(place) then raise exception 'There is no such workspace here' using errcode = '42P01'; end if;
+  select pronargs, prorettype = 'void'::regtype into given, nothing from pg_proc where pronamespace = to_regnamespace(place) and proname = p ->> 'name' and proname ~ '^sync_' and proname <> 'sync_in';
+  if not found then raise exception 'There is no such function here' using errcode = '42883'; end if;
+  if nothing then execute format('select %I.%I($1)', place, p ->> 'name') using p -> 'p'; return null; end if;
+  execute format('select to_jsonb(%I.%I(%s))', place, p ->> 'name', case when given > 0 then '$1' else '' end) into said using p -> 'p';
+  return said;
+end $$;
+create or replace function crm.sync_workspaces(p jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
+declare place text; one jsonb; list jsonb := '[]';
+begin
+  for place in select nspname from pg_namespace where crm._ours(nspname) order by nspname loop
+    if to_regclass(place || '.settings') is null then continue; end if;
+    execute format('select jsonb_build_object(''id'', %L, ''name'', value ->> ''businessName'') from %2$I.settings where key = ''account'' and (select complete from %2$I._meta)', right(place, 8), place) into one;
+    if one is not null then list := list || one; end if;
+  end loop;
+  return list;
+end $$;
+create or replace function crm.sync_complete(p jsonb) returns void language sql volatile set search_path = '' as $$ update crm._meta set complete = true where one $$;
+create or replace function crm.sync_rows(p jsonb) returns jsonb language plpgsql stable set search_path = '' as $$
+declare list jsonb;
+begin
+  execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]'') from crm.%I t where to_jsonb(t) @> $1', p ->> 'table') into list using coalesce(p -> 'like', '{}');
+  return list;
+end $$;
 
 -- Functions of older versions that are not needed any more, and the triggers as they are now.
 do $$ declare f text; begin

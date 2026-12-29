@@ -3,6 +3,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import { nextStep, problemsIn, STEPS, warningsIn, type Place, type Problems, type RegistrationForm, type RegistrationView, type StepKey } from '@shared/registration'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { ApiError, api, showError } from '@/lib/api'
+import { at } from '@/lib/place'
 
 const KEY = ['registration']
 export const useRegistration = (enabled = true) => useQuery({ queryKey: KEY, enabled, queryFn: () => api.get<RegistrationView>('/phone/registration'), refetchInterval: q => (q.state.data?.way.running || !q.state.data?.lastLookAt ? 5_000 : 60_000) })
@@ -68,7 +69,7 @@ export function useWizardState(view: RegistrationView): Wizard {
   const focus = useCallback((field?: string) => { requestAnimationFrame(() => { const el = field && document.querySelector<HTMLElement>(`[data-field="${field}"]`); if (!el) return; el.scrollIntoView({ block: 'center' }); (el.querySelector<HTMLElement>('input:not([type=hidden]),textarea,button,[tabindex]') ?? el).focus({ preventScroll: true }) }) }, [])
   const go = useCallback((place: Place | StepKey) => {
     const to = typeof place === 'string' ? { step: place } : place
-    if ('url' in to) return void window.open(to.url, to.url.startsWith('/') ? '_self' : '_blank', 'noreferrer')
+    if ('url' in to) return void (to.url.startsWith('/') ? window.open(at(to.url), '_self', 'noreferrer') : window.open(to.url, '_blank', 'noreferrer'))
     void flush()
     setParams(old => { const next = new URLSearchParams(old); next.set('step', to.step); if (to.field) next.set('field', to.field); else next.delete('field'); return next })
   }, [flush, setParams])

@@ -9,6 +9,7 @@ import { usePeople } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { Spinner } from '@/components/ui/spinner'
+import { fileUrl } from '@/features/files/files'
 import { useMay } from '@/features/records/assign'
 import { api, showError } from '@/lib/api'
 import { usePref } from '@/lib/queries'
@@ -28,7 +29,7 @@ export function useSound(fileId: string | null | undefined, seconds: number): So
   useEffect(() => { if (onPhone) audio.current?.pause() }, [onPhone])
   const open = () => {
     if (audio.current) return audio.current
-    const a = audio.current = new Audio(`/api/files/${fileId}/content`)
+    const a = audio.current = new Audio(fileUrl({ id: fileId! }))
     a.currentTime = at
     a.addEventListener('play', () => { if (playing !== a) playing?.pause(); playing = a; setOn(true) })
     for (const over of ['pause', 'ended']) a.addEventListener(over, () => setOn(false))

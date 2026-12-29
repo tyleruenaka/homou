@@ -5,7 +5,7 @@ declare module 'cloudflare:workers' {
     setAlarm(at: number): Promise<void>
     deleteAlarm(): Promise<void>
   }
-  export type ObjectState = { storage: Storage; blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T>; abort(reason?: string): void; waitUntil(job: Promise<unknown>): void }
+  export type ObjectState = { id: { name?: string }; storage: Storage; blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T>; abort(reason?: string): void; waitUntil(job: Promise<unknown>): void }
   export class DurableObject<Env = unknown> { constructor(ctx: ObjectState, env: Env); protected ctx: ObjectState; protected env: Env }
 }
 declare module 'crm:files' { const files: Record<string, string>; export default files }

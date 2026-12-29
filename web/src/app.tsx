@@ -15,6 +15,7 @@ import { Gate, guarded, joining } from '@/features/team/door'
 import { AWAY } from '@/features/settings/online-away'
 import { START_IT } from '@/lib/keys'
 import { showLook } from '@/lib/look'
+import { BASE } from '@/lib/place'
 import { askForBasics, queryClient } from '@/lib/queries'
 import { reload } from '@/lib/reload'
 
@@ -91,7 +92,7 @@ const router = createBrowserRouter([{
     // Inside the frame, so the menu stays.
     { path: '*', loader: () => { throw new Response(null, { status: 404 }) }, errorElement: <RouteError /> },
   ],
-}, page('/setup', Setup)])
+}, page('/setup', Setup)], { basename: BASE })
 
 /** What lies behind the glass goes with light and dark. */
 function KeepLook() {

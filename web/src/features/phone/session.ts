@@ -1,4 +1,5 @@
 import { TWIN, type CallRow } from '@shared/calls'
+import { own } from '@/lib/place'
 
 /**
  * One sitting of calling people one after another. The list itself are the open call tasks; this only remembers what belongs to the
@@ -16,7 +17,7 @@ export type Sitting = {
   /** How it went, by task, and from when on they may be called again. Null: they are done, or it is not known yet. */
   done: Record<string, { result: string; again: number | null }>
 }
-const KEY = 'crm-calling'
+const KEY = own('crm-calling')
 export const newSitting = (more: Partial<Sitting> = {}): Sitting => ({ began: Date.now(), only: null, later: false, agreed: false, skipped: [], done: {}, ...more })
 export function loadSitting(): Sitting | null { try { return { ...newSitting(), ...JSON.parse(sessionStorage.getItem(KEY)!) } } catch { return null } }
 export const saveSitting = (s: Sitting | null) => { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY) }

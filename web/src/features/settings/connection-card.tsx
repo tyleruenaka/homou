@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Circle, CircleAlert, ExternalLink, Info, Minus } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Connection, ConnectionCard as Card, ConnectionTest, Fix, TestKind, TestStep } from '@shared/connections'
+import type { Connection, ConnectionCard as Card, ConnectionKey, ConnectionTest, Fix, TestKind, TestStep } from '@shared/connections'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -12,19 +12,25 @@ import { useOnline } from '@/features/needs/sleep'
 import { useNow } from '@/hooks/use-now'
 import { api } from '@/lib/api'
 import { ago, phoneText } from '@/lib/format'
+import { BASE } from '@/lib/place'
 import { CONNECTION_CARDS, useAccount } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { ConnectionFace, WHOLE } from './connection-topics'
 import { openGoogle } from './google-sign-in'
 
+const IN_OTHERS: Partial<Record<ConnectionKey, { verb?: string; gives: string }>> = BASE ? {
+  cloud: { verb: 'Add booking links', gives: 'Booking links and website chat, for this workspace.' },
+  vercel: { gives: 'All workspaces are hosted together.' }, supabase: { gives: 'All workspaces share one Supabase.' },
+} : {}
+
 type Props = { connection: Connection; /** Undefined while loading. */ card: Card | undefined; open: boolean; /** A link has just led here. */ linked: boolean; onToggle: () => void; children: ReactNode }
 /** One connection: folded it says what it is and how it is doing, and opened it has everything about it. */
 export function ConnectionCard({ connection, card, open, linked, onToggle, children }: Props) {
-  const inside = useId(), { key, name } = connection, problem = card?.problem, next = !problem && !open && card?.next, on = card && card.state !== 'off', wanted = useWanted() === key, online = useOnline()
-  const verb = card && !problem && !open && !next && (card.state === 'off' ? 'Connect' : card.state === 'started' && (key === 'google' ? 'Connect yours' : 'Continue'))
+  const inside = useId(), { key, name } = connection, problem = card?.problem, next = !problem && !open && card?.next, on = card && card.state !== 'off', wanted = useWanted() === key, online = useOnline(), other = IN_OTHERS[key]
+  const verb = card && !problem && !open && !next && (card.state === 'off' ? other ? other.verb : 'Connect' : card.state === 'started' && (key === 'google' ? 'Connect yours' : 'Continue'))
   return (
     <section id={key} aria-label={name} className={cn('scroll-mt-6 rounded-lg transition-colors duration-700', linked && 'bg-brand-soft', wanted && 'inset-ring-2 inset-ring-brand/40')}>
-      <ConnectionFace connection={connection} costs={card?.costs ?? undefined} says={on && card.detail || (key === 'supabase' && online ? 'Optional. A second copy.' : undefined)} title={<button type="button" aria-expanded={open} aria-controls={inside} onClick={onToggle} className={WHOLE}>{verb && <span className="sr-only">{verb} </span>}{name}</button>}>
+      <ConnectionFace connection={connection} costs={card?.costs ?? undefined} says={on && card.detail || (other?.gives ?? (key === 'supabase' && online ? 'Optional. A second copy.' : undefined))} title={<button type="button" aria-expanded={open} aria-controls={inside} onClick={onToggle} className={WHOLE}>{verb && <span className="sr-only">{verb} </span>}{name}</button>}>
         {/* As wide as the button, so the words in front stay where they are when it is opened. */}
         <span className={cn('flex min-w-20 items-center justify-end gap-2.5', next && 'max-sm:flex-col max-sm:items-end max-sm:gap-1.5')}>{card && (verb ? <span aria-hidden className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'text-foreground group-hover:bg-accent dark:group-hover:bg-input/50')}>{verb}</span> : <>
           {(problem || card.next || card.state === 'on' || card.state === 'busy') && <span className="flex items-center gap-1.5"><span aria-hidden className={cn('size-1.5 rounded-full', problem ? 'bg-warning' : card.state === 'busy' ? 'bg-muted-foreground/40' : 'bg-success')} />{problem ? 'Needs you' : card.state === 'busy' ? 'Getting ready' : 'Connected'}</span>}

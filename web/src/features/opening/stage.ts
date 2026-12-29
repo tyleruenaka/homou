@@ -1,3 +1,4 @@
+import { at } from '@/lib/place'
 /**
  * What moves in the opening. Everything travels on one curve that starts at once and lands slowly, and only position, size and light change, which
  * the graphics chip does by itself. The app underneath is the real one: `data-lit` on the page says which parts of it are lit (opening.css).
@@ -54,7 +55,7 @@ export function words(q: string | Element, from = 0): Spot | null {
   return { x, y, width, height }
 }
 export const MENU = '[data-slot=sidebar-inner] [data-slot=sidebar-menu-item]'
-export const entry = (to: string) => [...document.querySelectorAll<HTMLElement>(`${MENU} a`)].find(a => a.getAttribute('href') === to || (to === '/chat' && a.getAttribute('href')?.startsWith('/chat'))) ?? null
+export const entry = (to: string) => [...document.querySelectorAll<HTMLElement>(`${MENU} a`)].find(a => a.getAttribute('href') === at(to) || (to === '/chat' && a.getAttribute('href')?.startsWith(at('/chat')))) ?? null
 export const lit = new Set<string>()
 /** Lights parts of the app up, or takes the light away again. */
 export function light(...parts: string[]) { for (const p of parts) lit.add(p); page.dataset.lit = [...lit].join(' ') }

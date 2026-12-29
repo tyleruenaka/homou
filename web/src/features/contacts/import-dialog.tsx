@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { api, showError } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { useGoesTo, useMay } from '@/features/records/assign'
+import { at } from '@/lib/place'
 import { useFields, useTags } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { ASSIGNED, contactTargets, decodeCsv, guessTargets, isDayFirst, readCsv, toRow, type Sheet } from './csv'
@@ -55,7 +56,7 @@ function Import({ fileId, onClose }: { fileId: string | null; onClose: () => voi
     let left = false
     void (async () => {
       try {
-        const [files, res] = await Promise.all([api.get<FileRow[]>('/files'), fetch(`/api/files/${fileId}/content`)])
+        const [files, res] = await Promise.all([api.get<FileRow[]>('/files'), fetch(at(`/api/files/${fileId}/content`))])
         if (!res.ok) throw new Error('That file is no longer here.')
         const bytes = await res.arrayBuffer()
         if (!left) await load(new File([bytes], files.find(f => f.id === fileId)?.name ?? 'your file.csv'))

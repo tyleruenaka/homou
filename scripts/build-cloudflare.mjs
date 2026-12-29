@@ -65,7 +65,8 @@ const again = text => {
   return `${names.map((n, i) => `import * as m${i} from ${JSON.stringify(n.startsWith('node:') ? n : `node:${n}`)}`).join('\n')}
 const known = { ${names.map((n, i) => `${JSON.stringify(n)}: m${i}.default ?? m${i}`).join(', ')} }
 const require = name => { if (!(name in known)) throw new Error('There is no ' + name + ' here'); return known[name] }
-export default function program(__place) { const module = { exports: {} }; let exports = module.exports
+const __envOf = given => Object.fromEntries(Object.entries({ ...globalThis.process.env, ...given }).filter(([, value]) => typeof value === 'string'))
+export default function program(__place) { const module = { exports: {} }, process = Object.create(globalThis.process, { env: { value: __envOf(__place.env) } }); let exports = module.exports
 ${text}
 return module.exports }`
 }

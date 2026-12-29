@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { own } from '@/lib/place'
 import type { Kind } from './sheets'
 
 /** A record that is being filled in. It lives in this browser tab until it is added, so closing the sheet or a reload loses nothing. */
 type Saved = { start: Record<string, any>; values: Record<string, any>; /** It was left behind earlier. */ kept?: boolean }
-const key = (kind: Kind) => `crm-new-${kind}`
+const key = (kind: Kind) => own(`crm-new-${kind}`)
 const read = (kind: Kind): Saved => { try { return JSON.parse(sessionStorage.getItem(key(kind)) ?? '') } catch { return { start: {}, values: {} } } }
 const write = (kind: Kind, saved: Saved) => { try { sessionStorage.setItem(key(kind), JSON.stringify(saved)) } catch { /* only costs the draft after a reload */ } }
 export const forget = (kind: Kind) => sessionStorage.removeItem(key(kind))

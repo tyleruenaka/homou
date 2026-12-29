@@ -6,9 +6,10 @@ import { isOwn } from '../../shared/campaigns.ts'
 import { MY_ACCOUNT } from '../../shared/connections.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { db, mailboxes, settings } from '../db/index.ts'
-import { teamAddress } from '../lib/address.ts'
+import { forHere, teamAddress } from '../lib/address.ts'
 import { changed, currentActor, runAs } from '../lib/bus.ts'
 import { AppError, notConnected } from '../lib/errors.ts'
+import { usedElsewhere } from '../lib/inside.ts'
 import { PORT } from '../lib/paths.ts'
 import { getSetting, removeSetting, setQuietly, setSecret, setSetting } from '../lib/settings.ts'
 import { notify } from '../services/activity.ts'
@@ -19,7 +20,7 @@ import type { GoogleAppView, SignInView } from '../../shared/views.ts'
 /** Where Google sends the browser back to. The owner enters exactly this in their Google app. */
 export const REDIRECT_URI = `http://localhost:${PORT}/api/google/callback`
 /** The same for whoever opens the CRM from another computer. The owner enters this one there too, once. Null while nobody can. */
-export const teamRedirect = () => { const at = teamAddress(); return at && `${at}/api/google/callback` }
+export const teamRedirect = () => { const at = teamAddress(); return at && `${new URL(at).origin}/api/google/callback` }
 /** Where a sign-in was begun: `door` as in lib/door.ts, and `browser`, a secret only that browser has, so nobody can have a colleague finish theirs. */
 export type Began = { door: 'home' | 'team'; browser?: string }
 export const redirectFor = (door: Began['door']) => (door === 'team' && teamRedirect()) || REDIRECT_URI
@@ -340,7 +341,7 @@ const attempts = new Map<string, Attempt>()
 export function signInLink({ scopes, hint, prompt = 'consent', began = { door: 'home' }, done, failed }: Pick<Attempt, 'done' | 'failed'> & { scopes: string[]; hint?: string | null; prompt?: string; began?: Began }) {
   const app = googleApp()
   if (!app?.secret) throw new AppError('Set up Google in Settings first', { status: 409, code: 'not_connected', data: 'google' })
-  const id = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url'), redirectUri = redirectFor(began.door)
+  const id = forHere(randomBytes(24).toString('base64url')), verifier = randomBytes(48).toString('base64url'), redirectUri = redirectFor(began.door)
   for (const [key, a] of attempts) if (a.until < Date.now()) attempts.delete(key)
   attempts.set(id, { app, done, failed, verifier, until: Date.now() + 15 * 60_000, by: currentActor().by, redirectUri, browser: began.browser ? fingerprint(began.browser) : null })
   return `${urls.signIn}?${new URLSearchParams({
@@ -352,7 +353,7 @@ export function signInLink({ scopes, hint, prompt = 'consent', began = { door: '
 const handed = new Map<string, { id: string; url: string; by: string | null; until: number }>()
 /** The page to open in that browser. Its secret is good once, for a few minutes. */
 export function handOver(url: string): string {
-  const ticket = randomBytes(32).toString('base64url')
+  const ticket = forHere(randomBytes(32).toString('base64url'))
   for (const [key, h] of handed) if (h.until < Date.now()) handed.delete(key)
   handed.set(fingerprint(ticket), { id: new URL(url).searchParams.get('state')!, url, by: currentActor().by, until: Date.now() + 3 * 60_000 })
   return `/api/google/go?ticket=${ticket}`
@@ -461,7 +462,7 @@ async function keepAccount(t: TokenAnswer, app: App, calendar: boolean) {
 
 /** Takes the access back at Google, then forgets it here. Works offline too: the tokens are gone either way. */
 export async function signOut() {
-  const current = tokens()
+  const current = tokens(), { email } = state()
   removeSetting(mine('google_tokens'))
   if (currentAccount() === MAIN) {
     const { syncMail, newContactsFromMail, syncCalendar, signatureFromCrm, inviteGuests, outbox } = state(), { clientId } = getSetting<{ clientId?: string }>('google') ?? {}
@@ -469,7 +470,8 @@ export async function signOut() {
   } else removeSetting(mine('google'))
   changed('google', 'mailboxes', 'me')
   forgetOldApps()
-  if (current) await fetch(`${urls.oauth}/revoke`, { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: current.refreshToken }) }).catch(() => {})
+  const shared = current && await usedElsewhere().then(all => all.some(u => !!email && u.mail.includes(email)), () => true)
+  if (current && !shared) await fetch(`${urls.oauth}/revoke`, { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: current.refreshToken }) }).catch(() => {})
 }
 
 /** A page of the Google console, for the project of the app. A client ID starts with the number of its project. */

@@ -9,14 +9,19 @@ import { codeOf } from '../server/services/sign-in.ts'
 
 /** A computer with a filled CRM, a company to put it online at, and somebody who counts what arrives. All of it real programs on this computer, so they can be killed. */
 const ROOT = path.resolve(import.meta.dirname, '..')
-export const freePort = () => new Promise<number>(done => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as net.AddressInfo; s.close(() => done(port)) }) })
+const isFree = (port: number) => new Promise<boolean>(done => { const s = net.createServer().once('error', () => done(false)).listen(port, '127.0.0.1', () => s.close(() => done(true))) })
+export async function freePort(): Promise<number> {
+  const port = 10_000 + Math.floor(Math.random() * 20_000), free = await Promise.all([port, port + 2].map(isFree))
+  return free.every(Boolean) ? port : freePort()
+}
+type Pack = { parts: number; whole?: boolean; next: unknown } | null
 export const PASSWORD = 'violet harbor teapot 7'
 
 /** A version of the program in a folder of its own, with one more change to the data when `sql` is given. */
 export function programAt(folder: string, version: string, sql: Record<string, string> = {}): string {
   for (const part of ['server', 'shared', 'cloud', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(folder, part), { recursive: true })
   fs.mkdirSync(path.join(folder, 'tests'))
-  for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^host-(fake|sink|fill)/.test(f))) fs.copyFileSync(path.join(ROOT, 'tests', f), path.join(folder, 'tests', f))
+  for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^host-(fake|sink|fill|serve)/.test(f))) fs.copyFileSync(path.join(ROOT, 'tests', f), path.join(folder, 'tests', f))
   fs.symlinkSync(fs.realpathSync(path.join(ROOT, 'node_modules')), path.join(folder, 'node_modules'), 'junction')
   const file = path.join(folder, 'package.json'), journal = path.join(folder, 'server/db/migrations/meta/_journal.json'), j = JSON.parse(fs.readFileSync(journal, 'utf8')) as { entries: { idx: number; when: number; tag: string }[] }
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), version }))
@@ -47,12 +52,12 @@ export async function makeWorld(dir: string, fill: Record<string, number>, { pro
     /** Hard, like a computer that loses its power. */
     async kill(signal: NodeJS.Signals = 'SIGKILL') { const mine = home; home = null; if (!mine || mine.exitCode !== null || mine.signalCode) return; await new Promise<void>(done => { mine.once('exit', () => done()); mine.kill(signal) }) },
     alive: () => !!home && home.exitCode === null && !home.signalCode,
-    async ask<T = any>(method: string, to: string, body?: unknown): Promise<{ status: number; body: T }> {
-      const res = await fetch(`http://localhost:${port}/api${to}`, { method, headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    async ask<T = any>(method: string, to: string, body?: unknown, id = ''): Promise<{ status: number; body: T }> {
+      const res = await fetch(`http://localhost:${port}${id && `/w/${id}`}/api${to}`, { method, headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
       return { status: res.status, body: await res.json().catch(() => null) as T }
     },
     async company(what: string, body: object = {}) { return await (await fetch(`${world.address}/__company/${what}`, { method: 'POST', body: JSON.stringify(body) })).json() as any },
-    note: () => { try { return JSON.parse(fs.readFileSync(path.join(data, 'online.json'), 'utf8')) as { phase: string; pack: { parts: number; whole?: boolean; next: unknown } | null; problem: string | null } } catch { return { phase: 'here', pack: null, problem: null } } },
+    note: () => { try { return JSON.parse(fs.readFileSync(path.join(data, 'online.json'), 'utf8')) as { phase: string; pack: Pack; others?: Record<string, { pack: Pack }>; problem: string | null } } catch { return { phase: 'here', pack: null, others: {}, problem: null } } },
     /** The owner sets how to sign in, the way the page does it. */
     async lock() {
       const set = await world.ask('POST', '/me/password', { password: PASSWORD })
@@ -62,6 +67,16 @@ export async function makeWorld(dir: string, fill: Record<string, number>, { pro
       if (on.status !== 200) throw new Error(JSON.stringify(on.body))
     },
     begin: () => world.ask<HostView>('POST', '/host/begin', { host: 'cloudflare' }),
+    async another(name: string, { people = 20, texts = 0, from = 0, every = 1_000, big = 0 } = {}) {
+      const must = async (method: string, to: string, body: unknown, id = '') => { const r = await world.ask(method, to, body, id); if (r.status !== 200) throw new Error(`${method} ${to} ${JSON.stringify(r)}`); return r.body }
+      const { id } = await must('POST', '/workspaces', { name }) as { id: string }, start = Date.now()
+      for (let i = 0; i < people; i++) {
+        const c = await must('POST', '/contacts', { firstName: `${name} ${i}`, phone: `+1415556${1000 + i}` }, id)
+        if (i < texts) await must('POST', '/messages', { contactId: c.id, channel: 'sms', body: `Planned ${name} ${i}`, scheduledAt: Math.max(start + 1_000, start + from + i * every) }, id)
+      }
+      if (big) await fetch(`http://localhost:${port}/w/${id}/api/files?name=large.bin`, { method: 'POST', headers: { 'x-crm': '1' }, body: Buffer.from(Array.from({ length: big }, (_, i) => (i * 17 + (i >> 8)) & 255)) })
+      return id
+    },
     /** Waits for the move to be somewhere, or says where it stands. */
     async until(phase: string, ms = 60_000) {
       let last = ''

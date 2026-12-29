@@ -3,7 +3,9 @@ import online, { Crm as Real, Reader } from '../worker.ts'
 
 /** The object the tests use: the same one, with a way to look into it and to end it. This never goes into what people get. */
 type Count = { read: number; written: number; times: number }
+let isolate = ''
 export class Crm extends Real {
+  private asked = 0
   private counts!: { all: Count; by: Map<string, Count>; wakes: number; since: number }
   protected place() {
     this.counts = { all: { read: 0, written: 0, times: 0 }, by: new Map(), wakes: 0, since: Date.now() }
@@ -16,11 +18,12 @@ export class Crm extends Real {
     } }
   }
   async alarm() { this.counts.wakes++; return super.alarm() }
+  async workspaces() { this.asked++; return super.workspaces() }
   async fetch(request: Request) {
     const { pathname, searchParams } = new URL(request.url), { storage } = this.ctx
     if (!pathname.startsWith('/__')) return super.fetch(request)
     if (pathname === '/__count') {
-      const { all, by, wakes, since } = this.counts, out = { ...all, wakes, since, bytes: storage.sql.databaseSize, by: [...by].map(([sql, c]) => ({ sql, ...c })).sort((a, b) => b.read - a.read).slice(0, Number(searchParams.get('top') ?? 0)) }
+      const { all, by, wakes, since } = this.counts, out = { ...all, wakes, since, isolate: isolate ||= crypto.randomUUID(), asked: this.asked, bytes: storage.sql.databaseSize, by: [...by].map(([sql, c]) => ({ sql, ...c })).sort((a, b) => b.read - a.read).slice(0, Number(searchParams.get('top') ?? 0)) }
       if (searchParams.has('reset')) Object.assign(this.counts, { all: { read: 0, written: 0, times: 0 }, by: new Map(), wakes: 0, since: Date.now() })
       return Response.json(out)
     }

@@ -3,6 +3,7 @@ import type { HostView } from '@shared/host'
 import { Button } from '@/components/ui/button'
 import { api, showError } from '@/lib/api'
 import { ago, fileSize } from '@/lib/format'
+import { at } from '@/lib/place'
 import { useHost } from './online-going'
 
 /** Where the data is right now, in one plain line. */
@@ -10,7 +11,7 @@ export const whereIsData = (view: HostView | undefined) => (!view?.online ? 'You
 export const DataPlace = () => <>{whereIsData(useHost().data)}</>
 
 /** The browser takes the file by itself and cannot ask for the password, so that comes first. */
-const download = () => api.post('/me/prove').then(() => { location.assign('/api/host/copy') }, showError)
+const download = () => api.post('/me/prove').then(() => { location.assign(at('/api/host/copy')) }, showError)
 /** Once the CRM runs online: how much is there, and all of it in one file to keep. Nothing while it is on this computer. */
 export function StoredOnline({ className }: { className?: string }) {
   const { data: view } = useHost(), stored = view?.online && view.stored

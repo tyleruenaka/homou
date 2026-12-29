@@ -8,11 +8,6 @@ import { cloudflare as ask, CloudflareError, orNull, subdomain, TOKEN_URL } from
 import { whenFree } from '../../shared/host.ts'
 import type { Domain, Host, Made, Plan } from './types.ts'
 
-/**
- * The CRM as one object at Cloudflare, with its database and its files inside (host/cloudflare/worker.ts). This side puts it there: one program, its screens, and nothing
- * else. No database to make, no storage to order, no card to give. The booking page (providers/cloud-setup.ts) is another program in the same account.
- */
-
 /** On everything this makes. Nothing without it is touched. */
 const TAG = 'homou-crm'
 /** Which CRM it is. Another one of the same person, put there from another computer, is not ours either. */
@@ -200,7 +195,7 @@ export const cloudflare: Host = {
     // So it also comes back by itself when nobody opens it (worker.ts). An account may have a few of these at most, and without one it still runs.
     await ask(token, 'PUT', `${workers(account)}/scripts/${parts.worker}/schedules`, [{ cron: '*/15 * * * *' }]).catch(err => { if (!(err instanceof CloudflareError) || err.kind !== 'refused') throw err })
     // Asked while nothing has moved yet, so it can still stay where it is.
-    const why = paid || parts.moved ? null : await tooMuchForFree()
+    const why = paid ? null : (plan.workspaces ?? 1) > 1 ? `The free plan has room for one workspace, and you have ${plan.workspaces}.` : parts.moved ? null : await tooMuchForFree()
     if (why) throw new AppError(`${why} Choose the plan "Workers Paid" at Cloudflare, which is $5 a month, then try again. Until then everything stays as it is.`, { status: 409, code: 'free_plan' })
     parts.moved = 'yes'
     keep(parts)

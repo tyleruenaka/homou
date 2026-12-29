@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { TOKEN_RIGHTS, type FoundCrm, type Keep, type Project, type ProjectList, type ProjectLook, type SupabaseStatus } from '@shared/sync'
+import { FIRST_ID } from '@shared/team'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,12 +17,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { useOnline } from '@/features/needs/sleep'
 import { Stored } from '@/features/needs/stored'
+import { Together, useSeveral } from '@/features/workspaces/together'
 import { ApiError, api } from '@/lib/api'
 import { ago, dateTime, fileSize, plural } from '@/lib/format'
-import { useTeam } from '@/lib/queries'
+import { at, BASE } from '@/lib/place'
+import { useMe, useTeam } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { STATUS, useRunHere, useSupabase } from './supabase-work'
 
+const CARD = '/settings/connections#supabase'
 const NEW_PROJECT = 'https://supabase.com/dashboard/new/_'
 const textLink = 'font-medium text-foreground underline-offset-4 hover:underline'
 const REGIONS: Record<string, string> = {
@@ -34,6 +38,7 @@ export function SupabaseSettings() {
   if (error && !data) return <div className="flex items-center gap-3"><p className="flex-1 text-muted-foreground">{error.message}</p><Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button></div>
   if (!data) return <Skeleton className="h-40" />
   if (data.project) return <Connected status={data} />
+  if (BASE) return <div className="space-y-5">{data.problem && <p role="alert" className="flex items-start gap-2 text-pretty"><CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />{data.problem.message}</p>}{data.work.state === 'off' && <Work status={data} />}<Together to={CARD} says={first => (data.problem ? `Supabase is connected in ${first}.` : `All workspaces share one Supabase. Connect it in ${first}, and this workspace follows by itself.`)} /></div>
   return <div className="space-y-5">{data.work.state === 'off' && <Work status={data} />}<Stored className="text-sm" />{team && <p className="text-[13px] text-muted-foreground">Only for your own computers. Teammates sign in instead.</p>}<Setup tokenUrl={data.tokenUrl} /></div>
 }
 
@@ -167,7 +172,7 @@ function Create({ token, project }: { token: string; project: Project }) {
         <CollapsibleTrigger className="group -mx-1 flex items-center gap-1 rounded-md px-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"><ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" />See what is made</CollapsibleTrigger>
         <CollapsibleContent className="space-y-2 pt-2">
           <p className="rounded-md bg-muted/50 p-3 font-mono text-xs leading-5 break-words text-muted-foreground">{tables.join(', ')}</p>
-          <a href="/api/supabase/sql" target="_blank" rel="noreferrer" className={cn(textLink, 'text-[13px]')}>Show the SQL</a>
+          <a href={at('/api/supabase/sql')} target="_blank" rel="noreferrer" className={cn(textLink, 'text-[13px]')}>Show the SQL</a>
         </CollapsibleContent>
       </Collapsible>
       <div className="flex flex-wrap items-center gap-3">
@@ -181,15 +186,16 @@ function Create({ token, project }: { token: string; project: Project }) {
 
 /** Both sides have data, and only one can stay. */
 function Choose({ found, busy, error, onPick }: { found: FoundCrm; busy: boolean; error?: string; onPick: (keep: Keep, confirm?: string) => void }) {
-  const [keep, setKeep] = useState<Keep>('theirs'), [typed, setTyped] = useState('')
+  const [keep, setKeep] = useState<Keep>('theirs'), [typed, setTyped] = useState(''), several = useSeveral() && !BASE
   const where = found.computers[0], sure = keep === 'theirs' || typed.trim().toLowerCase() === 'replace'
   return (
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (sure && !busy) onPick(keep, keep === 'mine' ? typed : undefined) }}>
-      <p className="text-pretty text-muted-foreground">There is a CRM in this project already, with {plural(found.people, 'person', 'people')}{where && <>, last used {ago(where.seenAt)} on {where.name}</>}.</p>
+      <p className="text-pretty text-muted-foreground">There is a CRM in this project already, with {plural(found.people, 'person', 'people')}{found.workspaces && ` in ${found.workspaces} workspaces`}{where && <>, last used {ago(where.seenAt)} on {where.name}</>}.</p>
       <RadioGroup value={keep} onValueChange={v => setKeep(v as Keep)} className="gap-0 divide-y rounded-lg border">
         <Way value="theirs" title="Use it here">Everything in it comes to this computer. What is here now is saved as a backup first, then replaced.</Way>
         <Way value="mine" title="Put this computer's data there instead">The CRM in this project is deleted for good, and what is on this computer takes its place.</Way>
       </RadioGroup>
+      {(several || found.workspaces) && <p className="text-[13px] text-pretty text-muted-foreground">Your answer goes for all workspaces.{keep === 'theirs' ? several && ' One that is only on this computer stays, and goes there too.' : found.workspaces && ' One that is only in this project is deleted as well.'}</p>}
       {keep === 'mine' && <label className="block max-w-xs space-y-1.5 text-[13px]"><span>Type <b className="font-medium">replace</b> to confirm</span><Input value={typed} autoComplete="off" autoFocus onChange={e => setTyped(e.target.value)} /></label>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant={keep === 'mine' ? 'destructive' : 'default'} disabled={!sure || busy}>{busy && <Spinner />}{keep === 'mine' ? 'Replace it' : 'Use it here'}</Button>
@@ -204,7 +210,7 @@ const Way = ({ value, title, children }: { value: Keep; title: string; children:
 // ---- Once connected ----
 
 function Connected({ status: s }: { status: SupabaseStatus }) {
-  const qc = useQueryClient(), project = s.project!
+  const qc = useQueryClient(), project = s.project!, me = useMe()
   const [pasting, setPasting] = useState(false)
   const sync = useMutation({ mutationFn: () => api.post<SupabaseStatus>('/supabase/sync'), onSuccess: x => { qc.setQueryData(STATUS, x) } })
   const { problem, progress, files, update } = s
@@ -221,11 +227,12 @@ function Connected({ status: s }: { status: SupabaseStatus }) {
       )}
       {problem?.fix === 'token' && pasting && <Renew tokenUrl={s.tokenUrl} onDone={() => setPasting(false)} />}
       {problem?.fix === 'choose' && <ChooseAgain />}
+      {BASE && <Together to={CARD} says={first => `All workspaces share one Supabase. It is connected in ${first}.`} />}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5">
-        <div className="min-w-52 flex-1"><p className="truncate font-medium" title={project.name}>{project.name}</p><p className="text-[13px] text-pretty text-muted-foreground">{project.organization && `${project.organization}. `}To see your tables in the Table Editor there, choose <Rights>crm</Rights> instead of public.</p></div>
+      {(!BASE || me?.id === FIRST_ID) && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5">
+        <div className="min-w-52 flex-1"><p className="truncate font-medium" title={project.name}>{project.name}</p><p className="text-[13px] text-pretty text-muted-foreground">{project.organization && `${project.organization}. `}To see your tables in the Table Editor there, choose <Rights>{project.schema}</Rights> instead of public.</p></div>
         <Button asChild variant="outline" size="sm"><a href={project.tablesUrl} target="_blank" rel="noreferrer">Open the tables<ExternalLink /></a></Button>
-      </div>
+      </div>}
 
       {update ? (
         <div role="status" className="space-y-2">
@@ -254,7 +261,7 @@ function Connected({ status: s }: { status: SupabaseStatus }) {
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
         <p className="w-full text-[13px] text-muted-foreground sm:mr-auto sm:w-auto">{s.lastSyncAt ? `Last synced ${ago(s.lastSyncAt)}` : 'Not synced yet'}</p>
         <Button variant="outline" size="sm" disabled={sync.isPending || !!busy || problem?.fix === 'choose'} onClick={() => sync.mutate()}>{sync.isPending && <Spinner />}Sync now</Button>
-        <Disconnect status={s} />
+        {!BASE && <Disconnect status={s} />}
       </div>
     </div>
   )
@@ -310,7 +317,7 @@ function More({ title, note, children }: { title: string; note: ReactNode; child
 const Line = ({ left, mid, right }: { left: ReactNode; mid?: string; right: string }) => <li className="flex items-baseline gap-3 px-3 py-2 text-[13px]"><span className="min-w-0 flex-1 truncate">{left}</span>{mid && <span className="max-w-[45%] truncate text-muted-foreground max-sm:hidden">{mid}</span>}<span className="max-w-[45%] shrink-0 truncate text-muted-foreground tabular-nums" title={right}>{right}</span></li>
 
 function Disconnect({ status: s }: { status: SupabaseStatus }) {
-  const qc = useQueryClient(), others = !s.work.alone || s.problem?.fix === 'choose'
+  const qc = useQueryClient(), others = !s.work.alone || s.problem?.fix === 'choose', several = useSeveral()
   const disconnect = useMutation({ mutationFn: () => api.post<SupabaseStatus>('/supabase/disconnect'), onSuccess: x => { qc.setQueryData(STATUS, x); toast.success('Supabase is disconnected') } })
   return (
     <AlertDialog>
@@ -318,7 +325,7 @@ function Disconnect({ status: s }: { status: SupabaseStatus }) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect Supabase?</AlertDialogTitle>
-          <AlertDialogDescription>Everything stays where it is: on this computer and in your project. From then on, changes stay on the side they are made on.{others && ' Because another computer goes on with the same data, this one stops sending and running automations, so nobody gets anything twice.'}{!others && s.waiting > 0 && ` ${plural(s.waiting, 'change')} ${s.waiting === 1 ? 'has' : 'have'} not gone up yet.`}</AlertDialogDescription>
+          <AlertDialogDescription>Everything stays where it is: on this computer and in your project. From then on, changes stay on the side they are made on.{several && ' This goes for all workspaces.'}{others && ' Because another computer goes on with the same data, this one stops sending and running automations, so nobody gets anything twice.'}{!others && s.waiting > 0 && ` ${plural(s.waiting, 'change')} ${s.waiting === 1 ? 'has' : 'have'} not gone up yet.`}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => disconnect.mutate()}>Disconnect</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>

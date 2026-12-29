@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { CONNECTIONS, MY_ACCOUNT, type ConnectionCard, type ConnectionKey, type ConnectionTest, type Fix, type TestKind } from '../../shared/connections.ts'
 import { COMPANIES, COMPANY, type CompanyKey, type ModelId } from '../../shared/models.ts'
 import type { PhoneTexting } from '../../shared/views.ts'
-import { nextFreeDay, whenFree } from '../../shared/host.ts'
+import { aMonth, nextFreeDay, SIZES, whenFree } from '../../shared/host.ts'
 import { aiSettings, assertReady, callModel, monthStart } from '../ai/client.ts'
 import { accountOf } from '../host/accounts.ts'
 import { hostOf } from '../host/index.ts'
@@ -18,6 +18,7 @@ import { isConnected, modelAt, modeOf, refreshCompany, spentBy, stateOf, stillOn
 import { db, forgotten, knowledge } from '../db/index.ts'
 import { changed } from '../lib/bus.ts'
 import { AppError, needs, notConnected } from '../lib/errors.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getSetting, setQuietly } from '../lib/settings.ts'
 import { checkCloud, cloudStatus, publicPage } from '../providers/cloud.ts'
@@ -161,7 +162,7 @@ function supabase(): Check[] {
   const word = randomUUID(), file = `connection-test-${word}.txt`, made = { row: false, file: false }
   // The same function and the same key as for everything else that goes up.
   const push = (what: { put?: Json; drop?: Json }) => rpc<{ epoch?: string; behind?: unknown[] }>(to!, 'sync_push', { device: l.device, epoch: l.epoch, base: link()!.after, no: link()!.pushNo, put: what.put ? [{ t: 'settings', rows: [what.put] }] : [], drop: what.drop ? [{ t: 'settings', rows: [what.drop] }] : [] })
-  const find = async () => (await readRows<{ key: string; value: { word?: string } | null }>(to!, 'settings', `select=key,value&key=eq.${TRY_ROW}`)).find(r => r.key === TRY_ROW)
+  const find = async () => (await readRows<{ key: string; value: { word?: string } | null }>(to!, 'settings', ['key', 'value'], { key: TRY_ROW })).find(r => r.key === TRY_ROW)
   const drop = async () => { await push({ drop: { key: TRY_ROW, _at: Date.now() + l.offset + 1 } }); made.row = !!await find(); return !made.row }
   return [
     { title: 'Getting in', run: async () => {
@@ -169,10 +170,10 @@ function supabase(): Check[] {
       if (!to || problem?.fix === 'choose') throw new Stuck(problem!.message, supabaseFix(problem!))
       const about = await rpc<About>(to, 'sync_about', undefined)
       if (about.epoch !== l.epoch) throw new Stuck('Another computer put its own data in this project.', { label: 'Choose which to keep' })
-      return `Connected to ${l.name}`
+      return WORKSPACE ? 'Connected' : `Connected to ${l.name}`
     } },
     { title: 'The tables', run: async () => {
-      const there = new Set((await readRows<{ name: string }>(to!, '_tables', 'select=name')).map(t => t.name)), missing = TABLES.filter(t => !there.has(t.name)).map(t => t.name)
+      const there = new Set((await readRows<{ name: string }>(to!, '_tables', ['name'])).map(t => t.name)), missing = TABLES.filter(t => !there.has(t.name)).map(t => t.name)
       if (missing.length) throw new Stuck(`Missing: ${missing.join(', ')}. Start the CRM again, and it adds them by itself.`)
       return `All ${TABLES.length} of them`
     } },
@@ -209,7 +210,7 @@ function supabase(): Check[] {
     } },
   ]
 }
-const supabaseFix = (p: { fix: string | null; url?: string }): Fix | undefined => (p.fix === 'open' ? { label: 'Open Supabase', url: p.url } : p.fix === 'token' ? { label: 'Paste a new token' } : p.fix === 'choose' ? { label: 'Choose which to keep' } : undefined)
+const supabaseFix = (p: { fix: string | null; url?: string }): Fix | undefined => (p.fix === 'open' ? { label: 'Open Supabase', url: p.url } : p.fix === 'token' ? { label: 'Paste a new token' } : p.fix === 'choose' ? { label: 'Choose which to keep' } : p.fix === 'first' ? { label: 'See what to do' } : undefined)
 
 /** Every account but those of teammates, which only they look after. */
 const ours = () => { const theirs = teammates(); return accountIds().filter(id => !theirs.has(id)) }
@@ -353,7 +354,7 @@ function ownPhone(kind: 'text' | 'call', input: string): Check[] {
 
 function cloud(): Check[] {
   const p = publicPage()
-  if (!p) { if (process.env.CRM_HOST === 'cloudflare') return [online()]; throw needs('cloud') }
+  if (!p) { if (process.env.CRM_HOST === 'cloudflare' && !WORKSPACE) return [online()]; throw needs('cloud') }
   const token = `test${randomUUID().replaceAll('-', '')}`, d1 = `/accounts/${p.accountId}/d1/database/${p.databaseId}/query`
   let used = false
   return [
@@ -437,7 +438,7 @@ function github(): Check[] {
 
 // ---- How it is going ----
 
-type Now = Pick<ConnectionCard, 'state' | 'detail' | 'next'> & { costs?: string; problem?: ConnectionCard['problem']; accounts?: ConnectionCard['accounts'] }
+type Now = Pick<ConnectionCard, 'state' | 'detail' | 'next'> & { costs?: string | null; problem?: ConnectionCard['problem']; accounts?: ConnectionCard['accounts'] }
 const OFF: Now = { state: 'off', detail: '' }, HOUR = 3_600_000
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
 const clock = (ms: number) => `${day(ms) === day(Date.now()) ? 'today' : `on ${day(ms)}`} at ${new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
@@ -468,7 +469,7 @@ const NOW: Record<ConnectionKey, () => Now> = {
   ...everyAi(company => () => aiNow(company)),
   supabase: () => {
     const { project, phase, problem, refused, work, offline } = supabaseStatus()
-    if (!project) return OFF
+    if (!project) return problem ? { ...OFF, problem: { text: problem.message, fix: supabaseFix(problem), inside: true, quiet: true } } : OFF
     const at = { state: phase === 'live' || problem ? 'on' as const : 'busy' as const, detail: `${project.name}${offline ? ', not reachable right now' : ''}` }
     if (problem) return { ...at, problem: { text: problem.message, fix: supabaseFix(problem), inside: true, quiet: problem.quiet } }
     if (work.state === 'nobody') return { ...at, problem: { text: `Nothing is sent and no automation runs right now. ${work.computer ?? 'The other computer'} does that, and is off or offline.`, fix: { label: 'See what to do' }, inside: true } }
@@ -497,12 +498,13 @@ const NOW: Record<ConnectionKey, () => Now> = {
     return { ...at, problem: silent ? { text: `Texts from ${formatPhone(silent.number)} do not get through yet. ${why!.message}`, fix: why!.link?.startsWith('/') ? { ...see, url: why!.link } : see, quiet: why!.state === 'missing' } : null }
   },
   vercel: () => {
-    if (process.env.CRM_HOST === 'vercel') return { state: 'on', detail: `Your CRM runs here: ${teamAddress()?.replace(/^https?:\/\//, '')}` }
-    const at = accountOf('vercel')
-    return !at ? OFF : { state: 'on', detail: `${at.name}. Your CRM still runs on this computer.`, problem: supabaseStatus().project ? null : { text: 'Vercel has no database, so Homou keeps your data in your own Supabase. Connect Supabase to host here.', fix: { label: 'Connect Supabase', url: '/settings/connections#supabase' }, quiet: true } }
+    const { card, memory } = hostOf('vercel')
+    if (process.env.CRM_HOST === 'vercel') { const has = memory?.own(); return { state: 'on', detail: `Your CRM runs here: ${teamAddress()?.replace(/^https?:\/\//, '')}`, costs: has && `About ${aMonth(has.gb, has.region)} a month (estimate)` } }
+    const at = accountOf('vercel'), region = card.memory?.region, costs = region && `From about ${aMonth(SIZES[0].gb, region)} a month (estimate)`
+    return !at ? { ...OFF, costs } : { state: 'on', costs, detail: `${at.name}. Your CRM still runs on this computer.`, problem: supabaseStatus().project ? null : { text: 'Vercel has no database, so Homou keeps your data in your own Supabase. Connect Supabase to host here.', fix: { label: 'Connect Supabase', url: '/settings/connections#supabase' }, quiet: true } }
   },
   cloud: () => {
-    if (process.env.CRM_HOST === 'cloudflare') return { state: 'on', detail: `Your CRM runs here: ${teamAddress()?.replace(/^https?:\/\//, '')}`, problem: nearlyUsedUp() }
+    if (process.env.CRM_HOST === 'cloudflare' && (!WORKSPACE || cloudStatus().connected)) return { state: 'on', detail: `Your CRM runs here: ${teamAddress()?.replace(/^https?:\/\//, '')}`, problem: nearlyUsedUp() }
     const { connected, url, starting, problem, needsToken } = cloudStatus(), detail = url?.replace('https://', '') ?? ''
     if (!connected) return OFF
     return { state: starting ? 'busy' : 'on', detail: starting ? 'A new address takes a few minutes until it works everywhere' : detail, problem: problem ? { text: problem, ...(needsToken && { fix: { label: 'Paste a new token' } }), inside: true, quiet: !needsToken } : null }

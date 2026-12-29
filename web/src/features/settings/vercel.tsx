@@ -10,8 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { useNeed } from '@/features/needs/use-need'
 import { api } from '@/lib/api'
+import { BASE } from '@/lib/place'
 import { queryClient } from '@/lib/queries'
-import { HostPanel, VercelNeeds } from './online'
+import { Estimates, Memory } from './memory'
+import { HostedTogether, HostPanel, VercelNeeds } from './online'
 import { HOST, useHost } from './online-going'
 
 type Answer = HostView & { accounts?: { id: string; name: string }[] | null }
@@ -19,7 +21,8 @@ type Answer = HostView & { accounts?: { id: string; name: string }[] | null }
 export function VercelSettings() {
   const { data: view } = useHost(), store = useNeed('vercel_store')
   if (!view) return <Skeleton className="h-28" />
-  if (view.online) return view.host?.key === 'vercel' ? <HostPanel host="vercel" /> : <p className="text-[13px] text-pretty text-muted-foreground">Your CRM runs at {view.host?.name}. To move it to Vercel, bring it back to your computer first.</p>
+  if (view.online) return view.host?.key === 'vercel' ? <div className="space-y-4"><HostPanel host="vercel" />{!BASE && <Memory view={view} />}</div> : <p className="text-[13px] text-pretty text-muted-foreground">Your CRM runs at {view.host?.name}. To move it to Vercel, bring it back to your computer first.</p>
+  if (BASE) return <HostedTogether />
   if (view.connected.vercel) return <Connected view={view} />
   return store.missing ? <VercelNeeds /> : <Connect view={view} />
 }
@@ -31,6 +34,7 @@ function Connect({ view }: { view: HostView }) {
   return (
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (token.trim() && !connect.isPending) connect.mutate(undefined) }}>
       <p className="text-[13px] text-pretty text-muted-foreground">{card.price}. Connecting alone costs nothing and moves nothing.</p>
+      <Estimates />
       <ol className="list-decimal space-y-1 pl-4 text-[13px] text-pretty text-muted-foreground">{card.tokenSteps.map(s => <li key={s}>{s}</li>)}</ol>
       <Button asChild variant="outline" size="sm"><a href={card.tokenUrl} target="_blank" rel="noreferrer">Open Vercel<ExternalLink /></a></Button>
       <div>

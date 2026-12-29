@@ -15,6 +15,7 @@ import { checkMany } from '../server/services/contact-bulk.ts'
 import { createContact, eraseContacts } from '../server/services/contacts.ts'
 import { deliverDue, receiveMessage, sendMessage } from '../server/services/messages.ts'
 import { runAs } from '../server/lib/bus.ts'
+import { inside, keeper } from '../server/lib/inside.ts'
 import { saveAiSettings, useFakeModel } from '../server/ai/client.ts'
 import { workflowsSettled } from '../server/workflows/engine.ts'
 import { enroll } from './enroll.ts'
@@ -575,6 +576,33 @@ describe('without a tax ID', () => {
     expect(await call('POST', `/numbers/${second}`, {})).toMatchObject({ status: 409, code: 'only_one' })
     await call('POST', `/numbers/${second}`, { swap: true })
     expect(fake.messaging[0].numbers).toEqual([second])
+  })
+  it('leaves the registration of another workspace on the same account alone', async () => {
+    fake.addProfile()
+    await readySole()
+    await phone('POST', '/use', { sid: fake.numbers[1].sid })
+    await call('POST', '/send', { price: 1950 })
+    fake.decideBrand('APPROVED')
+    await minute(31)
+    fake.decideCampaign('VERIFIED')
+    await minute(31)
+    const [first, second] = fake.numbers.map(n => n.sid), registration = reg.madeForTexts(), saved = getSetting('registration'), ids = keeper.ids
+    expect([registration.length, fake.messaging[0].numbers]).toEqual([2, [first]])
+    let shut = true
+    keeper.ids = () => ['bbbbbbbb']
+    inside.reach = async () => (shut ? Response.json({ code: 'workspace_shut' }, { status: 503 }) : Response.json({ voice: null, mail: [], sites: [], registration }))
+    try {
+      removeSetting('registration')
+      await minute(31)
+      expect(reg.madeForTexts()).toEqual([])
+      shut = false
+      await minute(31)
+      expect([reg.madeForTexts(), (await call('GET')).business.stage]).toEqual([[], 'none'])
+      expect((await call('POST', `/numbers/${second}`, { swap: true })).status).toBe(409)
+      setSetting('registration', { ...saved as object, campaign: { ...(saved as { campaign: object }).campaign, service: 'MG_own' }, service: 'MG_own', members: [], elsewhere: { [first]: 'Northwind texts' } })
+      expect(await call('POST', `/numbers/${first}`, { move: true })).toMatchObject({ status: 409, code: 'taken' })
+      expect(fake.messaging[0].numbers).toEqual([first])
+    } finally { keeper.ids = ids; inside.reach = null }
   })
   it('can have the text sent again after nobody answered it in time', async () => {
     fake.addProfile()

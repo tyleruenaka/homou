@@ -8,6 +8,7 @@ import type { HandoverView } from '@shared/views'
 import { showAlert, somebodyLooks } from '@/features/command/alerts'
 import { api, qs, showError, type ApiError } from '@/lib/api'
 import { phoneText } from '@/lib/format'
+import { at, FROM_HERE } from '@/lib/place'
 import { queryClient, useConnections, useMe } from '@/lib/queries'
 import { NoLineDialog } from './no-line-dialog'
 import { PhoneWindow } from './phone-window'
@@ -56,13 +57,15 @@ const FIRST = 8_000
 export const TAB = crypto.randomUUID()
 let lane: Promise<unknown> = Promise.resolve()
 /** Says whether this window is on the phone, one after the other, so the last word is the right one. */
-const holdLine = (on: boolean) => { lane = lane.then(() => fetch('/api/phone/line', { method: 'POST', headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: JSON.stringify({ tab: TAB, on }), keepalive: true }).catch(() => {})) }
+const holdLine = (on: boolean) => { lane = lane.then(() => fetch(at('/api/phone/line'), { method: 'POST', headers: { ...FROM_HERE, 'content-type': 'application/json' }, body: JSON.stringify({ tab: TAB, on }), keepalive: true }).catch(() => {})) }
 
 /** `over`: calls that ended in this tab, by their id at Twilio, until Twilio says how. */
 type Phone = { call: (target: DialTarget) => void; /** Closes it when it is open. */ openDialer: () => void; dialing: boolean; over: Record<string, { answered: boolean; sec: number }>; live: Live | null; controls: PhoneControls | null; /** While a list of calls is gone through, its calls show there and not in the small window. */ dock: (on: boolean) => void }
 const PhoneContext = createContext<Phone>({ call: () => {}, openDialer: () => {}, dialing: false, over: {}, live: null, controls: null, dock: () => {} })
 /** const { call } = usePhone(); call({ phone: contact.phone, contactId: contact.id, name: contact.name }) */
 export const usePhone = () => use(PhoneContext)
+const ON_THE_LINE = ['incoming', 'connecting', 'ringing', 'active']
+export const useOnCall = () => ON_THE_LINE.includes(usePhone().live?.phase ?? '')
 
 const NOTICES: Record<string, string> = { 'constant-audio-input-level': 'They may not hear you. Check your microphone.', 'high-rtt': 'Your connection is slow, so there may be a delay.', 'high-packet-loss': 'Your connection is weak, so the sound may break up.', 'high-packets-lost-fraction': 'Your connection is weak, so the sound may break up.', 'low-mos': 'Your connection is weak, so the sound may break up.' }
 
@@ -89,7 +92,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   /** The saved call behind each one on screen. It is on its way for a moment, and what was picked or typed meanwhile waits for it. */
   const saved = useRef(new Map<string, Promise<Call | null>>())
   const pretend = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const busy = () => ['incoming', 'connecting', 'ringing', 'active'].includes(current.current?.phase ?? '')
+  const busy = () => ON_THE_LINE.includes(current.current?.phase ?? '')
   /** The half that is left behind while a call is handed over. That it ends means nothing. */
   const leaving = useRef<VoiceCall | null>(null)
 

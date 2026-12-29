@@ -1,13 +1,16 @@
 import { setTimeout as later } from 'node:timers'
+import type { z } from 'zod'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { isMeetLink, MEET } from '../../shared/booking.ts'
+import type { intoWorkspaceInput } from '../../shared/inputs.ts'
 import { clashText, firstName, itemsText, namedText } from '../../shared/people.ts'
 import { FIRST_ID, isPhone, type AssignWhat, type Has, type LeaveKind, type Leaving, type Ring, type RowChange, type Share, type StillLeaving } from '../../shared/team.ts'
 import { aiRuns, appointments, approvals, assignLog, db, mailboxes, messages, sqlite, withDeleted } from '../db/index.ts'
+import { teamAddress } from '../lib/address.ts'
 import { ai } from '../lib/ai-hooks.ts'
 import { asCrm, changed, currentActor, emit, eventsSettled, runAs } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
-import { AppError } from '../lib/errors.ts'
+import { AppError, notFound } from '../lib/errors.ts'
 import { undoWindow } from '../lib/undo.ts'
 import { calendarIdle, stillInCalendar } from '../providers/google-calendar.ts'
 import { inAccount, isConnected, state, usesCalendar } from '../providers/google-auth.ts'
@@ -17,11 +20,11 @@ import { ASSIGNABLE, chooser, handOver, meetingGiven, theirsOf, undoAssign, type
 import { note, UNDO_DAYS } from './audit.ts'
 import { bookedTimes, findAppointment, getCalendar, placeWith } from './calendars.ts'
 import { readLike } from './conversations.ts'
-import { endLinks, hasPassword, throwOut } from './logins.ts'
+import { emailTaken, endLinks, hasPassword, isUntold, loginElsewhere, saveLogin, throwOut, vouches, type Known } from './logins.ts'
 import { mailboxOf, removeMailbox, updateMailbox } from './mailboxes.ts'
-import { alone, isHere, memberOf, savePerson, sharesOf, team, type Person } from './members.ts'
+import { alone, isAdmin, isHere, isIn, memberOf, savePerson, sharesOf, team, type Person } from './members.ts'
 import { numberOf, usualNumber } from './phone-numbers.ts'
-import { lent, mayChange } from './team.ts'
+import { addPeople, changePerson, lent, mayChange, mayGive, newLinkFor } from './team.ts'
 
 /**
  * Somebody leaves the team. They are out at once, and in the same moment everything they have is somebody else's, or nothing of it is. Only what needs Google comes after
@@ -266,6 +269,8 @@ export function leave(id: string, how: Leaving, by: Person): { clashes: number }
       const body = [itemsText(Object.fromEntries(ASSIGNABLE.map(k => [k, got(k)]))), mine('numbers') && had.numbers && `${had.numbers} phone number${had.numbers === 1 ? '' : 's'}`, mine('named') && namedText(had), clashText(m.items.filter(i => clash.has(i) && i.now === p).length, 'you have')].filter(Boolean).join('. ')
       if (body) notify(`${them.name} left the team. What ${first} had is yours now`, { to: [p], kind: 'given', body, link: '/contacts?who=me' })
     }
+    const free = m.items.filter(i => i.what === 'appointments' && !i.now).length
+    if (free) notify(`${free === 1 ? 'A meeting' : `${free} meetings`} of ${them.name} ${free === 1 ? 'has' : 'have'} nobody now`, { to: [FIRST_ID], kind: 'meeting', body: `${them.name} left the team. Give ${free === 1 ? 'it' : 'them'} to somebody. Until then you are the one who is reminded.`, link: '/calendar' })
     return clash.size
   })
   // Their own questions to AI, and what it still wanted to know from them, end here.
@@ -294,7 +299,7 @@ async function finish(now: number) {
       if (by.length && isHere({ status })) notify(`${firstName(name)} is back`, { to: by, kind: 'given', body: 'Some of what you gave to others meanwhile is still with them. Give it back with one click.', link: `/settings/team?person=${id}` })
     }
     if (status !== 'left' && status !== 'leaving') continue
-    if (hasPassword(id) && (leftAt ?? 0) <= now - PASSWORD_KEPT) throwOut(id, true)
+    if (hasPassword(id) && (leftAt ?? 0) <= now - PASSWORD_KEPT && !isUntold(id)) throwOut(id, true)
     if (status !== 'leaving' || !leaving || (leftAt ?? 0) > now - quiet()) continue
     // Somebody may have brought them back meanwhile.
     const gone = () => memberOf(id)?.status === 'leaving', did = { actor: 'me' as const, by: leaving.by, depth: 99 }
@@ -338,12 +343,14 @@ async function passOn(box: string, { mailbox, boxTo, log }: StillLeaving) {
 const CALENDAR = 'calendar of'
 
 /** In the team again, and what nobody changed since is theirs again, for 30 days. `link`: they need a new one to sign in, because their password is gone. */
-export function bringMemberBack(id: string, by: Person): { back: number; left: number; link: boolean } {
+export function bringMemberBack(id: string, by: Person, elsewhere: Known | null = null, sure = false): { back: number; left: number; link: boolean } {
   const { them } = mayChange(id, by, true), calendars: string[] = []
   const line = db.select().from(assignLog).where(and(eq(assignLog.why, 'leaving'), eq(assignLog.fromId, id), sql`${assignLog.undoneAt} is null and ${assignLog.at} > ${Date.now() - UNDO_DAYS * DAY}`)).orderBy(sql`${assignLog.at} desc`).limit(1).get()
   const done = db.transaction(() => {
+    const same = elsewhere && (sure || (elsewhere.login.passwordAt ?? Infinity) <= (them.leftAt ?? 0)) ? elsewhere : null
+    if (same) saveLogin(id, same.login); else if (elsewhere) throwOut(id, true)
     const link = !hasPassword(id)
-    savePerson(id, { status: link ? 'invited' : 'active', leftAt: null, leaving: null })
+    savePerson(id, { status: link ? 'invited' : 'active', leftAt: null, leaving: null, ...(elsewhere && !same && { joinedAt: null }), ...(same?.email && !emailTaken(same.email, id) && { email: same.email }) })
     note('back', { about: id, detail: { name: them.name } })
     if (!line) return { back: 0, left: 0, link }
     let left = 0
@@ -356,4 +363,22 @@ export function bringMemberBack(id: string, by: Person): { back: number; left: n
   if (!them.leaving?.meetings.length) runAs({ ...currentActor(), depth: 99 }, () => { for (const c of line?.items.changes ?? []) if (c.table === 'appointments' && c.now && 'with_ids' in c.now) tellGoogle(c.key.id) })
   changed('team', 'me', ...EVERYWHERE)
   return done
+}
+
+type Joining = Pick<z.infer<typeof intoWorkspaceInput>, 'role' | 'sees' | 'rights'> & { id: string; by: string }
+export function addFromElsewhere({ id, by, ...standing }: Joining): Promise<{ link: string | null }> {
+  const me = memberOf(by), them = memberOf(id)
+  if (me?.status !== 'active' || !isAdmin(me)) throw notFound('Workspace')
+  if (them && isIn(them)) throw new AppError(`${them.name} is in that workspace already`, { status: 409, code: 'duplicate' })
+  return runAs({ actor: 'me', by, depth: 0 }, async () => {
+    if (them) {
+      mayGive(me, standing)
+      const { link } = bringMemberBack(id, me, await loginElsewhere(id), await vouches(by, id))
+      await changePerson(id, standing, me)
+      return { link: link && teamAddress() ? (await newLinkFor(id, me)).link : null }
+    }
+    const { added: [one] } = await addPeople({ people: [{ id }], ...standing }, me)
+    if (!one) throw new AppError('Somebody else in that workspace has this email address already', { status: 409, code: 'duplicate' })
+    return { link: one.link }
+  })
 }

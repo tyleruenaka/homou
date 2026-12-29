@@ -11,7 +11,8 @@ import type { PhoneChoice, SetupView } from '@shared/views'
 import { api, qs, showError, stopped } from './api'
 import { START_IT, TEAM_DOOR } from './keys'
 import { withChanges } from './on-the-way'
-import { own } from './format'
+import { own as usual } from './format'
+import { at, keepLine, own } from './place'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,7 +29,7 @@ export const putBack = (topic: string) => (err: unknown) => { showError(err); vo
 type News = string[] | 'back' | 'away'
 /** After an update the server has new files while this tab still runs the old ones. Loads the new ones by itself, unless something is being typed or open. */
 async function showNewVersion() {
-  const src = document.querySelector('script[type=module][src]')?.getAttribute('src'), page = await fetch('/', { cache: 'no-store' }).then(r => r.text(), () => '')
+  const src = document.querySelector('script[type=module][src]')?.getAttribute('src'), page = await fetch(at('/'), { cache: 'no-store' }).then(r => r.text(), () => '')
   if (!src || !page.includes('type="module"') || page.includes(src)) return
   if (!document.querySelector('[role=dialog], input:focus, textarea:focus, [contenteditable=true]:focus')) return location.reload()
   toast('The CRM was updated', { id: 'updated', duration: Infinity, action: { label: 'Show it', onClick: () => location.reload() } })
@@ -40,7 +41,7 @@ async function showNewVersion() {
 export function useLiveUpdates() {
   const qc = useQueryClient()
   useEffect(() => {
-    const tabs = new BroadcastChannel('crm-live'), left = new AbortController(), since = Date.now()
+    const tabs = new BroadcastChannel(own('crm-live')), since = Date.now()
     const hear = (news: News) => {
       if (news === 'away') {
         if (stopped.forToday) return
@@ -54,10 +55,10 @@ export function useLiveUpdates() {
     }
     const tell = (news: News) => { hear(news); tabs.postMessage(news) }
     tabs.onmessage = e => hear(e.data)
-    const listen = () => new Promise<void>(done => {
+    const listen = (until: AbortSignal) => new Promise<void>(done => {
       let source: EventSource, opened = false, away = 0, again = 0, said = false
       const connect = () => {
-        source = new EventSource('/api/events')
+        source = new EventSource(at('/api/events'))
         source.onopen = () => { clearTimeout(away); away = 0 }
         // Taking over from a tab that was closed leaves a gap too.
         source.addEventListener('anew', () => { if (opened || Date.now() - since > 2000) tell('back'); opened = true; said = false })
@@ -71,11 +72,11 @@ export function useLiveUpdates() {
         }
       }
       connect()
-      left.signal.addEventListener('abort', () => { clearTimeout(away); clearTimeout(again); source.close(); done() })
+      until.addEventListener('abort', () => { clearTimeout(away); clearTimeout(again); source.close(); done() })
     })
     // Whoever holds this lock listens. The browser hands it to another tab when that one closes.
-    navigator.locks.request('crm-live', { signal: left.signal }, listen).catch(() => { /* left before it was its turn */ })
-    return () => { left.abort(); tabs.close() }
+    const leave = keepLine(listen)
+    return () => { leave(); tabs.close() }
   }, [qc])
 }
 
@@ -90,7 +91,7 @@ export const useTeamOrMe = (): MemberLite[] => { const me = useMe(); return useM
 export { TEAM_DOOR }
 
 export type Account = AccountSettings & { logo: string; practiceMode: boolean; sampleLoaded: boolean; primaryCalendarId: string | null; dataDir: string }
-const ACCOUNT = queryOptions({ ...ONCE, queryKey: ['settings', 'account'], queryFn: () => api.get<Account>('/account').then(a => { own.currency = a.currency; return a }) })
+const ACCOUNT = queryOptions({ ...ONCE, queryKey: ['settings', 'account'], queryFn: () => api.get<Account>('/account').then(a => { usual.currency = a.currency; return a }) })
 export const useAccount = () => useQuery(ACCOUNT)
 export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api.get<(Tag & { contactCount: number })[]>('/tags') })
 export const useFields = () => useQuery({ queryKey: ['fields'], queryFn: () => api.get<CustomField[]>('/fields') })

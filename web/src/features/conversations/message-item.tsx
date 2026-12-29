@@ -22,6 +22,7 @@ import { ResultMenu } from '@/features/phone/results'
 import { MayLink, useMay, useMine } from '@/features/records/assign'
 import { api } from '@/lib/api'
 import { dateTime, duration, fileSize, phoneText, timeLabel } from '@/lib/format'
+import { at } from '@/lib/place'
 import { useMailboxes, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { focusComposer } from './composer'
@@ -79,8 +80,8 @@ function Files({ files }: { files: FileRow[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {files.map(f => kindOf(f) === 'image' && !broken.includes(f.id)
-        ? <a key={f.id} href={`/api/files/${f.id}/content`} target="_blank" rel="noopener" title={f.name}><img src={`/api/files/${f.id}/content`} alt={f.name} className="max-h-60 max-w-full rounded-lg border object-contain" onError={() => setBroken(b => [...b, f.id])} /></a>
-        : <a key={f.id} href={`/api/files/${f.id}/content?download=1`} className="flex max-w-64 items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-[13px] hover:bg-accent"><FileText className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0"><span className="block truncate">{f.name}</span><span className="block text-xs text-muted-foreground">{fileSize(f.size)}</span></span><Download className="size-3.5 shrink-0 text-muted-foreground" /></a>)}
+        ? <a key={f.id} href={at(`/api/files/${f.id}/content`)} target="_blank" rel="noopener" title={f.name}><img src={at(`/api/files/${f.id}/content`)} alt={f.name} className="max-h-60 max-w-full rounded-lg border object-contain" onError={() => setBroken(b => [...b, f.id])} /></a>
+        : <a key={f.id} href={at(`/api/files/${f.id}/content?download=1`)} className="flex max-w-64 items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-[13px] hover:bg-accent"><FileText className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0"><span className="block truncate">{f.name}</span><span className="block text-xs text-muted-foreground">{fileSize(f.size)}</span></span><Download className="size-3.5 shrink-0 text-muted-foreground" /></a>)}
     </div>
   )
 }

@@ -470,6 +470,217 @@ describe('the move, with real programs', () => {
     expect(fs.existsSync(path.join(w.data, 'crm-online.db'))).toBe(false)
   }, 240_000)
 
+  it('moves two workspaces as one, is killed at every step of either, and nothing is lost or sent twice in any', async () => {
+    w = await makeWorld(path.join(dir, 'several'), { people: 60, texts: 40, from: 1_000, every: 2_000, big: 3_500_000 }, { env: { PACE: JSON.stringify({ patience: 4_000, first: 200, up: 20_000, again: 4_000 }) } })
+    w.hold = 250
+    await w.start()
+    await w.lock()
+    const id = await w.another('Harbor', { people: 40, texts: 40, from: 1_000, every: 2_000, big: 3_500_000 }), files = ['', `workspaces/${id}`].map(at => path.join(w.data, at, 'crm.db'))
+    const planned = files.map(file => { const db = plain(file); try { return db.prepare(`select id from messages where body like 'Planned %'`).pluck().all() as string[] } finally { db.close() } })
+    const sent = (from: string, all: string[]) => w.arrived.filter(a => a.from === from && all.includes(a.id)).length
+    type Note = ReturnType<World['note']>
+    const killed: string[] = []
+    async function killedAt(what: string, there: (n: Note) => boolean) {
+      for (const from = Date.now(); Date.now() - from < 60_000; await sleep(1)) if (there(w.note())) { await w.kill(); await w.start(); killed.push(what); return }
+      throw new Error(`Never came to "${what}": ${JSON.stringify(w.note())}\n${fs.readFileSync(w.log, 'utf8').slice(-3_000)}`)
+    }
+    const eventually = async (what: string, fn: () => unknown) => { for (const from = Date.now(); Date.now() - from < 40_000; await sleep(50)) if (await Promise.resolve(fn()).catch(() => false)) return; throw new Error(`Never: ${what}. ${JSON.stringify(w.note())}\n${fs.readFileSync(w.log, 'utf8').slice(-3_000)}`) }
+    const parts = (phase: string, at: 'first' | 'second', n: number) => (note: Note) => note.phase === phase && ((at === 'first' ? note.pack : note.others![id]?.pack)?.parts ?? 0) >= n
+    const there = async (workspace: string) => (await (await fetch(`${w.address}/api/host/state`, { headers: { authorization: `Bearer ${JSON.parse(fs.readFileSync(path.join(w.dir, 'company/company.json'), 'utf8')).env.CRM_HOST_KEY}`, 'x-homou-beside': '1', ...(workspace && { 'x-homou-workspace': workspace }) } })).json() as { phase: string }).phase
+    const again = async () => { if ((await w.ask('GET', '/host')).body.busy === false) await w.ask('POST', '/host/again', {}) }
+
+    expect(await w.ask('POST', '/host/begin', { host: 'cloudflare' }, id)).toMatchObject({ status: 409, body: { code: 'first_workspace' } })
+    expect(await w.ask('POST', '/host/begin', { host: 'vercel' })).toMatchObject({ status: 409 })
+    expect((await w.begin()).status).toBe(200)
+    await killedAt('making', n => n.phase === 'making')
+    await killedAt('copying', n => n.phase === 'copying')
+    expect((await w.ask('GET', '/contacts', undefined, id))).toMatchObject({ status: 503, body: { code: 'away' } })
+    await killedAt('the first part of the first', parts('copying', 'first', 1))
+    await w.company('kill')
+    await killedAt('the first part of the second', parts('copying', 'second', 1))
+    await w.company('wrong', { wrong: { answer: 1 }, deaf: 'open true' })
+    await killedAt('the third part of the second', parts('copying', 'second', 3))
+    await eventually('the first is open, and the second does not hear it', async () => await there('') === 'working')
+    expect([w.note().phase, await there(id)]).toEqual(['opening', 'ready'])
+    await killedAt('between the two', n => n.phase === 'opening')
+    expect(await w.ask('POST', '/host/cancel', {})).toMatchObject({ status: 409, body: { code: 'open' } })
+    expect([w.note().phase, await there(''), await there(id)]).toEqual(['opening', 'working', 'ready'])
+    await w.company('wrong', { deaf: '-' })
+    await again()
+    await w.until('away')
+    expect((await w.company('state')).made).toBe(1)
+    const page = await fetch(`http://localhost:${w.port}/w/${id}/contacts?x=1`, { redirect: 'manual' })
+    expect([page.status, page.headers.get('location')]).toEqual([307, `${w.address}/w/${id}/contacts?x=1`])
+
+    const olive = await w.visitor(true)
+    expect((await olive('GET', '/api/workspaces')).body.map((x: { name: string }) => x.name)).toEqual(['Example Studio', 'Harbor'])
+    expect((await olive('GET', `/w/${id}/api/contacts?limit=1`)).body.total).toBe(40)
+    expect((await olive('GET', '/w/zzzzzzzz/api/contacts')).status).toBe(404)
+    expect((await olive('POST', `/w/${id}/api/contacts`, { firstName: 'Nora' })).status).toBe(200)
+    const added = await olive('POST', '/api/workspaces', { name: 'Born online' }), born = added.body.id as string
+    expect(added.status, JSON.stringify(added.body)).toBe(200)
+    expect((await olive('POST', `/w/${born}/api/contacts`, { firstName: 'Cleo' })).status).toBe(200)
+    await w.company('kill')
+    await eventually('both send from there', () => planned.every(all => sent('online', all) > 1))
+
+    await w.ask('POST', '/host/back', {})
+    await killedAt('fetching', n => n.phase === 'fetching')
+    await killedAt('the first part back of the first', parts('fetching', 'first', 1))
+    await w.company('wrong', { deaf: 'pause true' })
+    await killedAt('the first part back of the second', parts('fetching', 'second', 1))
+    await w.company('kill')
+    await killedAt('the third part back of the second', parts('fetching', 'second', 3))
+    await eventually('the first has given everything, and the second does not hear it', async () => await there('') === 'given' && !(await w.ask('GET', '/host')).body.busy)
+    expect([w.note().phase, await there(id), await there(born)]).toEqual(['fetching', 'paused', 'paused'])
+    expect((await w.ask('POST', '/host/stay', {})).status).toBe(502)
+    expect([await there(''), await there(id)]).toEqual(['given', 'paused'])
+    await w.kill(); await w.start()
+    await w.company('wrong', { deaf: '-' })
+    await again().catch(() => {})
+    await killedAt('all of it back', n => n.phase === 'landing' || n.phase === 'here')
+    await w.until('here')
+    await w.kill(); await w.start()
+    await sleep(10_000)
+    await eventually('nothing waits', () => files.every(file => { const db = plain(file); try { return !db.prepare(`select 1 from messages where status = 'scheduled'`).get() } finally { db.close() } }))
+    for (const file of files) {
+      const after = plain(file), result = await counted(w, after)
+      expect(result).toMatchObject({ all: 40, twice: 0, lost: [] })
+      expect(after.pragma('quick_check', { simple: true })).toBe('ok')
+      expect(after.pragma('foreign_key_check')).toEqual([])
+      after.close()
+    }
+    expect(turns(w)).toMatch(/^(home )?online home$/)
+    expect((await w.ask('GET', '/contacts?search=Nora', undefined, id)).body.rows).toHaveLength(1)
+    expect((await w.ask('GET', '/contacts?search=Cleo', undefined, born)).body.rows).toHaveLength(1)
+    const large = (await w.ask('GET', '/files', undefined, id)).body[0]
+    expect(fs.statSync(path.join(path.dirname(files[1]), 'files', large.path)).size).toBe(3_500_000)
+    for (const at of [id, born]) expect(fs.readdirSync(path.join(w.data, 'workspaces', at)).filter(f => /online|half/.test(f))).toEqual([])
+    expect(await there(id)).toBe('given')
+    expect((await w.ask('POST', '/host/remove', {})).body).toMatchObject({ leftover: false })
+  }, 300_000)
+
+  it('brings a new version up for all of them, or for none when it would do harm in one', async () => {
+    const more = 'ALTER TABLE `contacts` ADD `nickname` text;', old = programAt(path.join(dir, 'all-old'), '0.9.0'), next = programAt(path.join(dir, 'all-next'), '2.0.0', { '9998_more': more }), harm = programAt(path.join(dir, 'all-harm'), '3.0.0', { '9998_more': more, '9999_harm': `DELETE FROM contacts WHERE first_name = 'Nora';` })
+    w = await makeWorld(path.join(dir, 'all'), { people: 20, texts: 4, from: 60_000, big: 1_200_000 }, { program: old })
+    await w.start(); await w.lock()
+    const id = await w.another('Harbor', { people: 10, texts: 4, from: 60_000, big: 1_300_000 }), { total } = (await w.ask('GET', '/contacts?limit=1')).body
+    await w.begin(); await w.until('away')
+    const olive = await w.visitor(true), at = (x: string) => `/w/${x}/api`, version = async () => (await w.ask('GET', '/host')).body.onlineVersion, totals = async (...ids: string[]) => Promise.all(['/api', ...ids.map(at)].map(async to => (await olive('GET', `${to}/contacts?limit=1`)).body.total))
+    expect((await olive('POST', `${at(id)}/contacts`, { firstName: 'Nora' })).status).toBe(200)
+    const born = (await olive('POST', '/api/workspaces', { name: 'Born online' })).body.id as string
+    await olive('POST', `${at(born)}/contacts`, { firstName: 'Cleo' })
+    const columns = (x: string) => { const db = plain(path.join(w.dir, 'company/app-1', x && `workspaces/${x}`, 'crm.db')); try { return (db.pragma('table_info(contacts)') as { name: string }[]).map(c => c.name) } finally { db.close() } }
+    await w.kill(); w.program = next; await w.start()
+    for (let i = 0; i < 400 && w.note().phase !== 'updating'; i++) await sleep(5)
+    await w.kill(); await w.start()
+    await w.until('away')
+    expect([await version(), await totals(id, born)]).toEqual(['2.0.0', [total, 11, 1]])
+    for (const x of ['', id, born]) expect(columns(x)).toContain('nickname')
+    expect(fs.readdirSync(path.join(w.data, 'workspaces'))).toEqual([id])
+
+    await w.kill(); w.program = harm; await w.start()
+    for (let i = 0; i < 1_200 && !(w.note().phase === 'away' && w.note().problem); i++) await sleep(50)
+    expect(w.note()).toMatchObject({ phase: 'away', problem: expect.stringMatching(/goes on with the version it has.*(would be lost|would lose)/) })
+    expect([await version(), await totals(id, born)]).toEqual(['2.0.0', [total, 11, 1]])
+
+  }, 300_000)
+
+  it('leaves the others at work when one does not answer, and has that one back as soon as it does', async () => {
+    const old = programAt(path.join(dir, 'sick-old'), '0.9.0'), next = programAt(path.join(dir, 'sick-next'), '2.0.0')
+    w = await makeWorld(path.join(dir, 'sick'), { people: 20 }, { program: old, env: { QUIET: '20000', PACE: JSON.stringify({ patience: 3_000, first: 200, up: 20_000, again: 3_000, beat: 500 }) } })
+    await w.start(); await w.lock()
+    const sick = await w.another('Harbor', { people: 5 }), well = await w.another('Third', { people: 3 })
+    await w.begin(); await w.until('away')
+    const olive = await w.visitor(true), key = JSON.parse(fs.readFileSync(path.join(w.dir, 'company/company.json'), 'utf8')).env.CRM_HOST_KEY
+    const state = async (x: string) => (await (await fetch(`${w.address}/api/host/state`, { headers: { authorization: `Bearer ${key}`, 'x-homou-beside': '1', ...(x && { 'x-homou-workspace': x }) } })).json()) as { phase: string; since: number; version: string }
+    const eventually = async (what: string, fn: () => unknown) => { for (const from = Date.now(); Date.now() - from < 40_000; await sleep(50)) if (await Promise.resolve(fn()).catch(() => false)) return; throw new Error(`Never: ${what}. ${JSON.stringify(w.note())}\n${fs.readFileSync(w.log, 'utf8').slice(-3_000)}`) }
+    const wellSince = () => Promise.all(['', well].map(async x => { const { phase, since } = await state(x); return [phase, since] })), before = await wellSince()
+
+    await w.company('wrong', { dead: sick })
+    await w.kill(); w.program = next; await w.start()
+    await eventually('it says why there is no update', () => /goes on with the version it has\. One of your workspaces at Cloudflare does not answer/.test(w.note().problem ?? ''))
+    expect([w.note().phase, (await state('')).version, await wellSince()]).toEqual(['away', '0.9.0', before])
+
+    await w.ask('POST', '/host/back', {})
+    await eventually('it says why it does not come home', () => /stays online for now.*One of your workspaces at Cloudflare does not answer/.test(w.note().problem ?? ''))
+    expect([w.note().phase, await wellSince()]).toEqual(['away', before])
+
+    await w.company('wrong', { dead: '', deaf: 'pause false' })
+    await w.ask('POST', '/host/back', {})
+    await eventually('the first has stopped, and the next one does not hear it', async () => w.note().phase === 'fetching' && w.note().problem && !(await w.ask('GET', '/host')).body.busy)
+    await w.company('wrong', { dead: sick, deaf: '-' })
+    expect(await w.ask('POST', '/host/stay', {})).toMatchObject({ status: 200, body: { phase: 'away' } })
+    expect((await Promise.all(['', well].map(state))).map(s => s.phase)).toEqual(['working', 'working'])
+
+    await w.company('wrong', { dead: '', dies: sick })
+    await w.ask('POST', '/host/again', {})
+    await w.until('away')
+    await eventually('the others have the new version', async () => (await Promise.all(['', well].map(state))).every(s => s.version === '2.0.0' && s.phase === 'working'))
+    expect((await olive('GET', `/w/${well}/api/contacts?limit=1`)).body.total).toBe(3)
+    await w.kill()
+    await w.company('wrong', { dead: '' })
+    await eventually('it goes on by itself', async () => (await state(sick)).phase === 'working')
+    expect([(await state(sick)).version, (await olive('GET', `/w/${sick}/api/contacts?limit=1`)).body.total]).toEqual(['2.0.0', 5])
+  }, 300_000)
+
+  it('goes on with one downloaded copy, and the others with the day of the move', async () => {
+    w = await makeWorld(path.join(dir, 'day'), { people: 20, texts: 4, from: 60_000, big: 1_200_000 })
+    await w.start(); await w.lock()
+    const id = await w.another('Harbor', { people: 10, texts: 4, from: 60_000, big: 1_300_000 }), { total } = (await w.ask('GET', '/contacts?limit=1')).body
+    await w.begin(); await w.until('away')
+    const olive = await w.visitor(true), at = (x: string) => `/w/${x}/api`, count = async (x: string) => (await olive('GET', `${x && `/w/${x}`}/api/contacts?limit=1`)).body.total
+    expect((await olive('POST', `${at(id)}/contacts`, { firstName: 'Nora' })).status).toBe(200)
+    await olive('POST', '/api/workspaces', { name: 'Born online' })
+    const got = await olive('GET', `${at(id)}/host/copy`), use = (bytes: Buffer) => fetch(`http://localhost:${w.port}/api/host/use-copy?confirm=start%20here`, { method: 'POST', headers: { 'x-crm': '1' }, body: new Uint8Array(bytes) })
+    await olive('POST', '/api/contacts', { firstName: 'After' })
+    const bad = await use(got.bytes.subarray(0, got.bytes.length - 100_000))
+    expect([bad.status, w.note().phase, await count(''), await count(id)]).toEqual([400, 'away', total + 1, 11])
+    expect((await use(got.bytes)).status).toBe(200)
+    await sleep(1_500); await w.until('here')
+    for (let i = 0; i < 200 && (await w.ask('GET', '/health', undefined, id)).status !== 200; i++) await sleep(50)
+    expect([(await w.ask('GET', '/contacts?limit=1')).body.total, (await w.ask('GET', '/contacts?limit=1', undefined, id)).body.total]).toEqual([total, 11])
+    expect((await w.ask('GET', '/workspaces')).body.map((x: { name: string }) => x.name)).toEqual(['Example Studio', 'Harbor'])
+    expect(fs.readdirSync(path.join(w.data, 'workspaces'))).toEqual([id])
+    for (const x of ['', id]) expect((await w.ask('GET', '/hold', undefined, x)).body, x).toMatchObject({ waiting: { messages: 4 } })
+    expect((await w.company('state')).app).toBeNull()
+    expect((await w.ask('GET', '/backups', undefined, id)).body.length).toBeGreaterThan(0)
+
+    const inside = (x: string, bytes: Buffer) => fetch(`http://localhost:${w.port}/w/${x}/api/host/use-copy`, { method: 'POST', headers: { 'x-crm': '1' }, body: new Uint8Array(bytes) }), was = (await w.ask('GET', '/health', undefined, id)).body.since
+    const wrong = Buffer.from(got.bytes); wrong.write('zzzzzzzz', wrong.indexOf(id))
+    expect(await (await inside(id, wrong)).json()).toMatchObject({ code: 'other_workspace' })
+    await w.ask('POST', '/contacts', { firstName: 'Later' }, id)
+    expect((await inside(id, got.bytes)).status).toBe(200)
+    for (let i = 0; i < 400 && [was, undefined].includes((await w.ask('GET', '/health', undefined, id)).body.since); i++) await sleep(50)
+    expect([(await w.ask('GET', '/contacts?limit=1')).body.total, (await w.ask('GET', '/contacts?limit=1', undefined, id)).body.total]).toEqual([total, 11])
+    expect((await w.ask('GET', '/host', undefined, id)).body).toMatchObject({ phase: 'here', problem: null })
+  }, 300_000)
+
+  it('is called off for all of them, and given up for all of them when only the key still works', async () => {
+    w = await makeWorld(path.join(dir, 'off'), { people: 20, texts: 3, from: 90_000, big: 1_000_000 })
+    await w.start(); await w.lock()
+    const id = await w.another('Harbor', { people: 6, texts: 3, from: 90_000, big: 6_000_000 }), opens = async () => { for (let i = 0; i < 400 && (await w.ask('GET', '/health', undefined, id)).status !== 200; i++) await sleep(50) }
+    const there = async (workspace: string) => (await (await fetch(`${w.address}/api/host/state`, { headers: { authorization: `Bearer ${JSON.parse(fs.readFileSync(path.join(w.dir, 'company/company.json'), 'utf8')).env.CRM_HOST_KEY}`, ...(workspace && { 'x-homou-workspace': workspace }) } })).json() as { phase: string }).phase
+    await w.begin()
+    for (let n = w.note(); !n.others?.[id]?.pack?.parts; n = w.note()) await sleep(2)
+    expect((await w.ask('POST', '/host/cancel', {})).body).toMatchObject({ phase: 'here', leftover: true, problem: null })
+    await opens()
+    expect((await w.ask('POST', '/contacts', { firstName: 'Still here' }, id)).status).toBe(200)
+    expect([await there(''), await there(id)]).toEqual(['empty', 'empty'])
+
+    expect((await w.begin()).status).toBe(200)
+    await w.until('away')
+    const olive = await w.visitor(true)
+    await olive('POST', `/w/${id}/api/contacts`, { firstName: 'Only online' })
+    const born = (await olive('POST', '/api/workspaces', { name: 'Born online' })).body.id as string
+    await w.company('token', { token: 'new-token' })
+    expect((await w.ask('POST', '/host/give-up', { confirm: 'start here' })).body).toMatchObject({ phase: 'here', leftover: true })
+    await opens()
+    expect([await there(''), await there(id), await there(born)]).toEqual(['given', 'given', 'given'])
+    expect((await w.ask('GET', '/contacts?limit=1', undefined, id)).body.total).toBe(7)
+    for (const x of ['', id]) expect((await w.ask('GET', '/hold', undefined, x)).body, x).toMatchObject({ waiting: { messages: 3 } })
+    expect((await w.ask('GET', '/workspaces')).body.map((x: { name: string }) => x.name)).toEqual(['Example Studio', 'Harbor'])
+  }, 200_000)
+
   it('asks for Supabase before Vercel, keeps that token at home, and says where the data is', async () => {
     const fake = await new FakeSupabase().start(), project = await fake.addProject('Example')
     try {

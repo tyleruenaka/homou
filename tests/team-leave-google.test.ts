@@ -119,6 +119,13 @@ describe('meetings', () => {
     bringMemberBack(KIM, memberOf(FIRST_ID)!); await minutes()
     expect(event()).toEqual([NEW, '', NEW])
   })
+  it('go into the calendar of the first person when nobody gets them, and still happen', async () => {
+    const a = bookAppointment({ calendarId: cal().id, contactId: person().id, startAt: at(1), assignedId: KIM }); await settle()
+    as(FIRST_ID, () => leave(KIM, { to: { kind: 'nobody' }, mailbox: 'keep', messages: 'send' }, memberOf(FIRST_ID)!)); await minutes()
+    expect([live(kims).length, live(google).map(e => e.summary)]).toEqual([0, [a.title]])
+    expect(getAppointment(a.id)).toMatchObject({ assignedId: null, status: 'confirmed', syncError: null })
+    expect(memberOf(KIM)!.status).toBe('left')
+  })
   it('wait while Google cannot be reached, and go on by themselves', async () => {
     const a = bookAppointment({ calendarId: cal().id, contactId: person().id, startAt: at(1), assignedId: KIM }); await settle()
     kims.trouble(/calendar/, 'drop', 1000); lees.trouble(/calendar/, 'drop', 1000)

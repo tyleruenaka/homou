@@ -29,6 +29,7 @@ import { useExports } from '@/features/leads/data'
 import { useGoesTo } from '@/features/records/assign'
 import { api, qs, showError } from '@/lib/api'
 import { dateTime, phoneText, plural, shortWhen } from '@/lib/format'
+import { at } from '@/lib/place'
 import { useAccount, useContactSearch, useFields } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { useWorkflow, useWorkflows } from './data'
@@ -83,7 +84,7 @@ function Into({ workflow: w, bring, onClose }: { workflow: WorkflowSummary; brin
   }
   const { data: opened, error: gone } = useQuery({
     queryKey: ['files', 'handed', handed], enabled: !!handed, staleTime: 0, gcTime: 0, retry: false,
-    queryFn: async () => { const [rows, res] = await Promise.all([api.get<FileRow[]>('/files'), fetch(`/api/files/${handed}/content`)]); if (!res.ok) throw new Error('That file is no longer here.'); return { name: rows.find(f => f.id === handed)?.name ?? 'your file', bytes: await res.arrayBuffer() } },
+    queryFn: async () => { const [rows, res] = await Promise.all([api.get<FileRow[]>('/files'), fetch(at(`/api/files/${handed}/content`))]); if (!res.ok) throw new Error('That file is no longer here.'); return { name: rows.find(f => f.id === handed)?.name ?? 'your file', bytes: await res.arrayBuffer() } },
   })
   useEffect(() => { if (opened) try { load(opened.name, opened.bytes) } catch (err) { showError(err); setHanded(null) } }, [opened])
   useEffect(() => { if (gone) { showError(gone); setHanded(null) } }, [gone])

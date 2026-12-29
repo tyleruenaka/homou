@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { lookUp, needOfTag, NEEDS, tagsIn, wayTo, type NeedKey, type UseKey } from '@shared/needs'
 import { FIRST_ID } from '@shared/team'
 import { SETTINGS_SECTIONS } from '@/features/settings/sections'
+import { here } from '@/lib/place'
 import { NEED_STATES, queryClient, useMe } from '@/lib/queries'
 import { askFor, pageNumber, pathOf, setTrip } from './ask'
 
@@ -27,7 +28,7 @@ export function useGo() {
     // Half set up, it leads to what is left to do.
     const need = lookUp(name)!, state = queryClient.getQueryData(NEED_STATES.queryKey)?.[need.key], had = state === 'on', to = there ?? wayTo(need, state).to!
     // The setup has a way back of its own.
-    if (![to.split(/[?#]/)[0], '/setup'].includes(location.pathname)) setTrip({ name, from: pathOf(location), to, at: pageNumber(), had })
+    if (![to.split(/[?#]/)[0], '/setup'].includes(here())) setTrip({ name, from: pathOf({ pathname: here(), search: location.search, hash: location.hash }), to, at: pageNumber(), had })
     void navigate(to)
   }
 }

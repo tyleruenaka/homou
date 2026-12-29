@@ -7,6 +7,7 @@ import { streamChat } from '@/features/ai/data'
 import { asProblem, type AiProblem } from '@/features/ai/notice'
 import { CHAT_PREF, MODELS_KEY, resolve, useModels } from '@/features/models/data'
 import { api, qs, showError } from '@/lib/api'
+import { own } from '@/lib/place'
 import { queryClient, usePref } from '@/lib/queries'
 
 /**
@@ -20,7 +21,7 @@ export type Live = { key: string; prompt: string; files: ChatFile[]; runId?: str
 export type Adding = { key: string; name: string; mime: string; size: number; preview?: string; row?: ChatFile; error?: string }
 export type Draft = { text: string; files: Adding[] }
 const NONE: Draft = { text: '', files: [] }
-const THREAD = 'crm-ask-thread'
+const THREAD = own('crm-ask-thread')
 
 let current: string | null = sessionStorage.getItem(THREAD)
 const live = new Map<string, Live>(), drafts = new Map<string, Draft>(), listeners = new Set<() => void>()

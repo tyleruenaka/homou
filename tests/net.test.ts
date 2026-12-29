@@ -58,7 +58,7 @@ const NOT_REACHED: Record<string, string> = {
   read_knowledge_page: 'Needs a website that was read', read_code: 'Needs GitHub', share: 'An agent needs something to share', get_booking_link: 'Needs the public page',
 }
 
-const routes = [...new Set(app.routes.filter(r => r.method !== 'ALL' && r.path.startsWith('/api/')).map(r => `${r.method} ${r.path.slice(4)}`))]
+const routes = [...new Set(app.routes.filter(r => r.method !== 'ALL' && r.path.startsWith('/api/') && !r.path.startsWith('/api/inside/')).map(r => `${r.method} ${r.path.slice(4)}`))]
 const sams = new RegExp(WORD.sam, 'i')
 
 // ---- What goes into an address ----

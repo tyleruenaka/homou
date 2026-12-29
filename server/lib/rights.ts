@@ -21,6 +21,8 @@ GET /events any
 * /me* any
 GET /team any
 * /team* admin
+GET /workspaces any
+POST /workspaces owner prove
 POST /assign/check any look
 * /assign* any
 GET /contacts/:id/followers any
@@ -41,6 +43,7 @@ POST /host/use-copy owner raw
 POST /host/begin owner prove
 POST /host/back owner prove
 POST /host/give-up owner prove
+POST /host/memory owner prove
 * /host/vercel owner prove
 * /host* owner
 GET /cloud/status any
@@ -87,6 +90,7 @@ PATCH /mailboxes admin
 DELETE /mailboxes/:id* own|ours prove
 * /mailboxes/:id* own|ours
 GET /leads/app home
+GET /leads/app/sites home
 POST /leads/app/open home
 * /leads/downloads* home
 POST /leads/files leads raw

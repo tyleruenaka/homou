@@ -4,12 +4,13 @@ import { eq } from 'drizzle-orm'
 import { RIGHTS, type Right } from '../../shared/team.ts'
 import { idsIn } from '../db/eyes.ts'
 import { db, hiddenFrom, sessions } from '../db/index.ts'
-import { hasCode, needsCode } from '../services/logins.ts'
+import { bringSession, hasCode, needsCode } from '../services/logins.ts'
 import { alone, eyesOf, firstPerson, memberOf, type Person } from '../services/members.ts'
 import { assertProved } from '../services/logins.ts'
 import { cookie, fingerprint, sessionWorks } from '../services/sign-in.ts'
-import { isSecure, teamAddress } from './address.ts'
+import { clientIp, isSecure, teamAddress } from './address.ts'
 import { asCrm, runAs } from './bus.ts'
+import { WORKSPACE } from './paths.ts'
 import { lacks, may, ruleFor, under } from './rights.ts'
 
 /**
@@ -26,12 +27,13 @@ export const visitorOf = (c: Context): Visitor => c.get('visitor') ?? { person: 
 export const doorOf = (c: Context): Door => ((c.env as { door?: Door } | undefined)?.door === 'home' ? 'home' : 'team')
 /** Somebody passes requests on, so whoever sent it does not sit here. */
 const PASSED_ON = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'cf-connecting-ip']
-export const LOOKING_AS = 'crm-as'
+export const LOOKING_AS = `crm-as${WORKSPACE && `-${WORKSPACE}`}`
 
 type Known = { person: Person; sessionId: string | null }
+const tokenOf = (c: Context) => getCookie(c, cookie('crm', isSecure(c)).name)
 /** Read anew for every request, so whoever was removed is out at the next click. */
 function fromSession(c: Context): Known | null {
-  const token = getCookie(c, cookie('crm', isSecure(c)).name)
+  const token = tokenOf(c)
   if (!token) return null
   return asCrm(() => {
     const id = fingerprint(token), row = db.select().from(sessions).where(eq(sessions.id, id)).get(), now = Date.now()
@@ -64,8 +66,12 @@ export const door: MiddlewareHandler = async (c, next) => {
   const rule = ruleFor(c)
   if (!rule) return c.json({ error: 'Not found', code: 'not_found' }, 404)
   if (rule.rights[0] === 'open') return next()
-  const known = free ? { person: firstPerson(), sessionId: null } : fromSession(c)
-  if (!known) return c.json({ error: 'Sign in to go on', code: 'signed_out' }, 401)
+  let known = free ? { person: firstPerson(), sessionId: null } : fromSession(c)
+  if (!known) {
+    const token = tokenOf(c), at = token ? await bringSession(token, clientIp(c)) : null
+    known = at ? fromSession(c) : null
+    if (!known) return c.json({ error: 'Sign in to go on', code: 'signed_out', ...(at && { data: { at } }) }, 401)
+  }
   // They came with a link and a new password. Before anything else they set up the six digits, or the password alone would be enough from then on.
   if (needsCode() && !hasCode(known.person.id) && !['GET /api/me', 'POST /api/me/code', 'POST /api/me/prove'].includes(`${c.req.method} ${c.req.path}`)) return c.json({ error: 'Set up your six digits first', code: 'no_code' }, 403)
   const { person } = known, get = c.req.method === 'GET' || c.req.method === 'HEAD', reads = get || rule.mark === 'look' || rule.mark === 'asks'

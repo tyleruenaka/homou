@@ -1,9 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { startAi } from './ai/index.ts'
 import { sqlite } from './db/index.ts'
+import { countOthers, usage } from './host/usage.ts'
 import { backupIfDue } from './lib/backup.ts'
 import { eventsSettled } from './lib/bus.ts'
 import { duty, onDuty } from './lib/duty.ts'
+import { WORKSPACE } from './lib/paths.ts'
 import { every, jobsGoing } from './lib/ticker.ts'
 import { startProviders } from './providers/start.ts'
 import { endFollowing } from './services/assign.ts'
@@ -16,11 +18,13 @@ import { lookInDownloads } from './services/leads.ts'
 import { startMany } from './services/many.ts'
 import { deliverDue, recoverStuck } from './services/messages.ts'
 import { finishLeaving } from './services/leave.ts'
+import { keepInStep } from './services/logins.ts'
 import { sendNotices } from './services/notices.ts'
 import { releaseMoves, tellMoves } from './services/opportunities.ts'
 import { remind } from './services/reminders.ts'
-import { inStep, lastSync, startSync } from './services/sync.ts'
+import { inStep, lastSync, share, startSync } from './services/sync.ts'
 import { emptyWhenDue } from './services/trash.ts'
+import { usageElsewhere } from './services/workspaces.ts'
 import { startWorkflows } from './workflows/index.ts'
 import { startSender } from './workflows/sender.ts'
 
@@ -42,7 +46,9 @@ export function startWork() {
   every(15_000, 'reminders', () => remind(), { quiet: true })
   every(60_000, 'news for teammates', () => sendNotices(), { quiet: true })
   every(60_000, 'whoever left the team', finishLeaving)
-  if (process.env.CRM_HOST === 'cloudflare') every(60_000, 'free day at Cloudflare', watchFreeDay, { quiet: true })
+  void every(60_000, 'logins of other workspaces', keepInStep, { everywhere: true })()
+  if (!WORKSPACE) every(60_000, 'Supabase of all workspaces', () => share(), { everywhere: true })
+  if (process.env.CRM_HOST === 'cloudflare' && !WORKSPACE) every(60_000, 'free day at Cloudflare', async () => { if (usage()) countOthers(await usageElsewhere()); watchFreeDay() }, { quiet: true })
   if (!process.env.CRM_HOST) every(3_000, 'downloads folder', lookInDownloads, { everywhere: true })
   void every(3_600_000, 'backup', backupIfDue, { everywhere: true })()
   // Another computer may have brought somebody back while this one was off.
@@ -59,7 +65,7 @@ export function release() {
   releaseResults()
 }
 /** In the middle of going out. Twilio has those with a number already, and carries them by itself. */
-const goingOut = sqlite.prepare(`select 1 from all_messages where status = 'sending' and provider_id is null and created_at > ? limit 1`)
+export const goingOut = sqlite.prepare(`select 1 from all_messages where status = 'sending' and provider_id is null and created_at > ? limit 1`)
 const thinking = sqlite.prepare(`select 1 from ai_runs where status = 'running' limit 1`)
 /** How long a message may take to get out, and an agent to finish its sentence. */
 export const patience = { message: 120_000, agent: 60_000 }

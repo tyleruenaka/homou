@@ -10,6 +10,7 @@ import type { FileRow } from '../../shared/types.ts'
 import { blocklist, contacts, db, workflowPeople, workflows } from '../db/index.ts'
 import { changed } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
+import { ask, others } from '../lib/inside.ts'
 import { PORT } from '../lib/paths.ts'
 import { getSetting, setSetting } from '../lib/settings.ts'
 import { markSeen, notify } from './activity.ts'
@@ -164,6 +165,7 @@ const sizes = new Map<string, number>()
 const say = (next: typeof problem) => { if (next !== problem) { problem = next; changed('leads') } }
 export const downloadsWatch = (): DownloadsWatch => { const on = !!getSetting<{ on: boolean }>(WATCH)?.on; return { on, folder: '~/Downloads', problem: on ? problem : null } }
 export async function watchDownloads(on: boolean): Promise<DownloadsWatch> {
+  if (on) for (const id of await others()) await ask(id, 'downloads-off')
   setSetting(WATCH, { on, since: Date.now() })
   sizes.clear()
   problem = null

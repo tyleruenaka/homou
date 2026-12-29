@@ -53,10 +53,11 @@ export function newLink(kind: Link['kind'], memberId: string, byId: string, now 
   return { token, row: { kind, tokenHash: fingerprint(token), memberId, byId, createdAt: now, expiresAt: now + LINK[kind], usedAt: null, revokedAt: null } }
 }
 type Standing = { role: Role; status: MemberLite['status'] }
+export const mayHelp = (person: Pick<Standing, 'role'> | undefined, by: Standing | undefined) => by?.status === 'active' && (by.role === 'owner' || (by.role === 'admin' && person?.role === 'member'))
 /** Uses nothing up. `by` made the link, and must still be here and still be allowed to give that role. */
 export const linkWorks = (link: Link | undefined, person: Standing | undefined, by: Standing | undefined, now = Date.now()): link is Link =>
   !!link && link.usedAt === null && link.revokedAt === null && lasts(link.expiresAt, LINK[link.kind], now)
-  && person?.status === (link.kind === 'invite' ? 'invited' : 'active') && by?.status === 'active' && (by.role === 'owner' || (by.role === 'admin' && person.role === 'member'))
+  && person?.status === (link.kind === 'invite' ? 'invited' : 'active') && mayHelp(person, by)
 /** Uses it up. One statement, so of two at the same moment only one gets it. After `linkWorks`, in the same transaction. `get` is the database. */
 export const takeLink = (get: (sql: string, ...values: (string | number)[]) => unknown, token: string, now = Date.now()) =>
   !!get('update links set used_at = ? where token_hash = ? and used_at is null and revoked_at is null and expires_at > ? returning token_hash', now, fingerprint(token), now)

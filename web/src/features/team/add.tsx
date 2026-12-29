@@ -97,7 +97,7 @@ function Links({ me, added, online, onClose }: { me: Me; added: Added[]; online:
     <>
       <DialogHeader>
         <DialogTitle>{one ? `${one.name} is in your team` : `${links.length} teammates added`}</DialogTitle>
-        <DialogDescription className="text-pretty">{ready ? (one ? `Send ${first} this link. It works once, for 7 days, and whoever has it can join as ${first}.` : 'Send each of them their own link. It works once, for 7 days, and whoever has it can join as that person.')
+        <DialogDescription className="text-pretty">{ready ? (one ? `Send this link to ${first} and nobody else. It works once, for 7 days.` : 'Send each of them their own link, and nobody else. It works once, for 7 days.')
           : `You can give ${one ? first : 'them'} contacts and tasks right away.`}</DialogDescription>
       </DialogHeader>
       {ready ? <ul className="space-y-2">{links.map(l => <LinkRow key={l.id} {...l} link={l.link!} named={!one} />)}</ul> : <WayIn />}
@@ -129,7 +129,7 @@ export function LinkWindow({ id, name, link, joined, onClose }: { id: string; na
   return (
     <Dialog open={!!link} onOpenChange={o => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>A new link for {first}</DialogTitle><DialogDescription className="text-pretty">{joined ? `${first} chooses a new password with it, and is signed out everywhere then. It works once, for 24 hours.` : `It works once, for 7 days, and whoever has it can join as ${first}. The one before it has ended.`}{/^http:\/\/localhost/.test(last.current ?? '') && ' It only opens on this computer, for example in a private window.'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>A new link for {first}</DialogTitle><DialogDescription className="text-pretty">{joined ? `${first} chooses a new password with it, and is signed out everywhere then. It works once, for 24 hours.` : `Send it to ${first} and nobody else. It works once, for 7 days. The one before it has ended.`}{/^http:\/\/localhost/.test(last.current ?? '') && ' It only opens on this computer, for example in a private window.'}</DialogDescription></DialogHeader>
         {last.current && <ul><LinkRow id={id} name={name} link={last.current} named={false} /></ul>}
         <DialogFooter><Button variant="outline" onClick={onClose}>Done</Button></DialogFooter>
       </DialogContent>

@@ -42,14 +42,14 @@ export async function vercelWorld(dir: string, fill: Record<string, number>, mor
     },
     async kill(signal: NodeJS.Signals = 'SIGKILL') { const mine = home; home = null; if (!mine || mine.exitCode !== null || mine.signalCode) return; await new Promise<void>(done => { mine.once('exit', () => done()); mine.kill(signal) }) },
     log: () => fs.readFileSync(log, 'utf8').slice(-3000),
-    async ask<T = any>(method: string, to: string, body?: unknown): Promise<{ status: number; body: T }> {
-      const res = await fetch(`http://localhost:${port}/api${to}`, { method, headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    async ask<T = any>(method: string, to: string, body?: unknown, id = ''): Promise<{ status: number; body: T }> {
+      const res = await fetch(`http://localhost:${port}${id && `/w/${id}`}/api${to}`, { method, headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
       return { status: res.status, body: await res.json().catch(() => null) as T }
     },
-    async connect() {
+    async connect(...ids: string[]) {
       const done = await world.ask('POST', '/supabase/connect', { token: supabase.addToken(), ref: project.ref })
       if (done.status !== 200) throw new Error(JSON.stringify(done.body))
-      await world.wait(async () => (await world.ask('GET', '/supabase/status')).body.phase === 'live', 'Supabase is in step')
+      for (const id of ['', ...ids]) await world.wait(async () => (await world.ask('GET', '/supabase/status', undefined, id)).body.phase === 'live', 'Supabase is in step')
     },
     async lock() {
       await world.ask('POST', '/me/password', { password: PASSWORD })
@@ -57,8 +57,19 @@ export async function vercelWorld(dir: string, fill: Record<string, number>, mor
       const on = await world.ask('POST', '/me/code', { code: codeOf(secret, Math.floor(Date.now() / 30_000) - 1) })
       if (on.status !== 200) throw new Error(JSON.stringify(on.body))
     },
+    async another(name: string, { people = 20, texts = 0, from = 0, every = 1_000, big = 0 } = {}) {
+      const must = async (method: string, to: string, body: unknown, id = '') => { const r = await world.ask(method, to, body, id); if (r.status !== 200) throw new Error(`${method} ${to} ${JSON.stringify(r)}`); return r.body }
+      const { id } = await must('POST', '/workspaces', { name }) as { id: string }, start = Date.now(), planned: string[] = []
+      for (let i = 0; i < people; i++) {
+        const c = await must('POST', '/contacts', { firstName: `${name} ${i}`, phone: `+1415556${1000 + i}` }, id)
+        if (i < texts) planned.push((await must('POST', '/messages', { contactId: c.id, channel: 'sms', body: `Planned ${name} ${i}`, scheduledAt: Math.max(start + 1_000, start + from + i * every) }, id)).id)
+      }
+      if (big) await fetch(`http://localhost:${port}/w/${id}/api/files?name=large.bin`, { method: 'POST', headers: { 'x-crm': '1' }, body: Buffer.from(Array.from({ length: big }, (_, i) => (i * 17 + (i >> 8)) & 255)) })
+      return { id, planned }
+    },
     vercelToken: (token = [...vercel.tokens][0]) => world.ask('POST', '/host/vercel', { token }),
-    async begin() { await world.vercelToken(); return world.ask<HostView>('POST', '/host/begin', { host: 'vercel' }) },
+    async begin(memory?: number) { await world.vercelToken(); return world.ask<HostView>('POST', '/host/begin', { host: 'vercel', memory }) },
+    renew: (more = '') => { const { HOMOU_DOOR } = vercel.mine()!.env; return fetch(`${vercel.site}/api/homou-door?do=renew${more}`, { method: 'POST', headers: { authorization: `Bearer ${HOMOU_DOOR}` } }) },
     view: async () => (await world.ask<HostView>('GET', '/host')).body,
     async wait(right: () => unknown, what: string, ms = 90_000) {
       for (const from = Date.now(); Date.now() - from < ms; await sleep(60)) if (await Promise.resolve(right()).catch(() => false)) return
@@ -91,7 +102,7 @@ export async function vercelWorld(dir: string, fill: Record<string, number>, mor
       return go
     },
     /** The note in Supabase, the way the door reads it. */
-    note: async () => { const [row] = await supabase.byHand(project, 'select n, value from crm._online'); return row ? { n: Number(row.n), ...JSON.parse(row.value) } : null },
+    note: async (id = '') => { const [row] = await supabase.byHand(project, `select n, value from ${id ? `crm_${id}` : 'crm'}._online`); return row ? { n: Number(row.n), ...JSON.parse(row.value) } : null },
     async end() { await world.kill(); await vercel.stop(); await supabase.stop(); for (const s of [sink, claude]) { s.closeAllConnections(); s.close() } },
   }
   return world

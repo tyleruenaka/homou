@@ -6,7 +6,7 @@ import { sqlite } from '../db/index.ts'
 import { refuseNewer } from '../db/update.ts'
 import { AppError } from './errors.ts'
 import { holdIn } from './hold.ts'
-import { BACKUP_DIR, DATA_DIR, DB_FILE } from './paths.ts'
+import { BACKUP_DIR, DATA_DIR, DB_FILE, WORKSPACE } from './paths.ts'
 import { replaceFile } from './replace.ts'
 
 const KEEP = 14
@@ -40,6 +40,7 @@ function keepPeople(copy: Database.Database) {
       }
     }
     copy.exec(`update members set status = 'left', leaving = null where status = 'leaving'`)
+    for (const row of sqlite.prepare(`select * from settings where key in ('held_logins', 'held_logins_taken')`).all()) copy.prepare('insert or replace into settings (key, value, secret, updated_at) values (@key, @value, @secret, @updated_at)').run(row)
   })()
 }
 /** An online copy knows in there whether it is open and under which address. That is about now, whenever the backup is from. */
@@ -49,24 +50,24 @@ function keepPlace(copy: Database.Database) {
   for (const row of sqlite.prepare('select key, value from host_state').all()) copy.prepare('insert or replace into host_state (key, value) values (@key, @value)').run(row)
   for (const row of sqlite.prepare(`select * from settings where key = 'team_address'`).all()) copy.prepare('insert or replace into settings (key, value, secret, updated_at) values (@key, @value, @secret, @updated_at)').run(row)
 }
-export const listBackups = () => fs.readdirSync(BACKUP_DIR).filter(f => f.endsWith('.db')).sort().reverse().map(name => ({ name, size: fs.statSync(path.join(BACKUP_DIR, name)).size, createdAt: fs.statSync(path.join(BACKUP_DIR, name)).mtimeMs })).sort((a, b) => b.createdAt - a.createdAt)
+export const listBackups = (dir = BACKUP_DIR) => fs.readdirSync(dir).filter(f => f.endsWith('.db')).sort().reverse().map(name => ({ name, size: fs.statSync(path.join(dir, name)).size, createdAt: fs.statSync(path.join(dir, name)).mtimeMs })).sort((a, b) => b.createdAt - a.createdAt)
 let last: Promise<unknown> = Promise.resolve()
 /** One after the other. Two in the same second would write into one file, and both would be gone. */
-export function backupNow(): Promise<string> { const mine = last.then(make, make); last = mine; return mine }
-async function make() {
+export function backupNow(of?: { db: string; backups: string }): Promise<string> { const mine = last.then(() => make(of), () => make(of)); last = mine; return mine }
+async function make({ db, backups } = { db: '', backups: BACKUP_DIR }) {
   const second = `crm-${format(new Date(), 'yyyy-MM-dd-HH-mm-ss')}`
   let name = `${second}.db`
-  for (let n = 2; fs.existsSync(path.join(BACKUP_DIR, name)); n++) name = `${second}-${n}.db`
-  const file = path.join(BACKUP_DIR, name)
-  try { await sqlite.backup(file) } catch (err) {
+  for (let n = 2; fs.existsSync(path.join(backups, name)); n++) name = `${second}-${n}.db`
+  const file = path.join(backups, name), from = db ? new Database(db) : sqlite
+  try { await from.backup(file) } catch (err) {
     // Without any room SQLite cannot even begin, and only says that it could not open the file. Writing one says why.
     const probe = `${file}.try`
     try { fs.writeFileSync(probe, Buffer.alloc(1_000_000)) } finally { fs.rmSync(probe, { force: true }) }
     throw err
-  }
+  } finally { if (db) from.close() }
   fs.chmodSync(file, 0o600)
   withoutSignIns(file)
-  for (const old of listBackups().slice(KEEP)) fs.rmSync(path.join(BACKUP_DIR, old.name))
+  for (const old of listBackups(backups).slice(KEEP)) fs.rmSync(path.join(backups, old.name))
   return name
 }
 export async function backupIfDue() {
@@ -77,7 +78,7 @@ export async function backupIfDue() {
 /** The backup that takes the place of the data once nothing uses it any more. */
 const NEXT = path.join(DATA_DIR, 'crm-next.db')
 /** Windows cannot start a program in the place of a running one, so there you start the CRM yourself. The desktop app does it for you everywhere. */
-const inApp = !!process.env.CRM_APP, startsAgain = inApp || process.platform !== 'win32'
+const inApp = !!process.env.CRM_APP, startsAgain = !!WORKSPACE || inApp || process.platform !== 'win32'
 let waiting = false, anew = false
 /** Goes back to a backup. So much of the data is in use that only a fresh start can do it. What is here now is saved first. */
 export async function putBack(name: string) {
@@ -112,5 +113,5 @@ export function finishPutBack() {
     replaceFile(NEXT, DB_FILE)
   }
   if (!startsAgain && !process.env.CRM_HOST) console.log('Everything is in place. Start Homou again, the same way as before.')
-  if (startsAgain && !inApp && !process.env.CRM_HOST) process.execve!(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], process.env)
+  if (startsAgain && !WORKSPACE && !inApp && !process.env.CRM_HOST) process.execve!(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], process.env)
 }

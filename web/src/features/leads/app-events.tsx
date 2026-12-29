@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { BASE } from '@/lib/place'
 import { macApp, tellApp, useAppAbout } from './app'
 
 /** What the desktop app has to say, wherever you are in the CRM. */
@@ -15,8 +16,12 @@ export function AppEvents() {
     if (news.on === 'failed') toast.error(news.text)
     if (news.on === 'go') void navigate(news.to)
     if (news.on === 'outside') toast('Carry on in your browser', { id: 'outside', description: `${news.host} opened there. This page updates by itself when you are done.` })
-    // On the page itself a bar says so.
-    if (news.on === 'export' && at.current !== '/leads') toast.success(`${news.name} is here`, { duration: 15_000, action: { label: 'Open', onClick: () => void navigate(`/leads?exports=${news.fileId}`) } })
+    if (news.on === 'export') {
+      const to = `/leads?exports=${news.fileId}`, place = news.place ?? BASE
+      // On the page itself a bar says so.
+      if (place !== BASE) toast.success(`${news.name} is in your other workspace`, { duration: 15_000, action: { label: 'Open', onClick: () => location.assign(place + to) } })
+      else if (at.current !== '/leads') toast.success(`${news.name} is here`, { duration: 15_000, action: { label: 'Open', onClick: () => void navigate(to) } })
+    }
   }), [navigate])
   return null
 }

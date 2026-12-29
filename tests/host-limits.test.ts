@@ -54,6 +54,17 @@ describe('counting a free day', () => {
     expect(usage()!.share).toBeLessThan(0.001)
     expect(real.prepare('select read from host_usage order by day limit 1').pluck().get()).toBe(FREE.read * 0.9)
   })
+  it('adds up what all workspaces used, and only the first one says it', async () => {
+    const { counted, countOthers, usage } = await start()
+    cost(FREE.read / 4)
+    expect(counted()).toMatchObject({ read: FREE.read / 4 })
+    countOthers([{ read: FREE.read / 2, written: 0, requests: 0 }, null, { read: 0, written: FREE.written / 10, requests: 0 }])
+    expect(usage()!.share).toBe(0.75)
+    countOthers([])
+    expect(usage()!.share).toBe(0.25)
+    vi.stubEnv('CRM_WORKSPACE', 'bbbbbbbb')
+    expect(usage()).toBeNull()
+  })
   it('says nothing on the paid plan, also when it only shows by how far it goes', async () => {
     vi.stubEnv('CRM_PLAN', 'paid')
     expect((await start()).usage()).toBeNull()
@@ -84,7 +95,7 @@ describe('the page while the CRM cannot answer', () => {
       'cloudflare:workers': 'export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env } }', 'crm:files': 'export default {}', 'crm:reader': '',
       'crm:program': 'export default place => ({ mark() {}, goBack() {}, bringUpToDate() {}, running: () => false, again() {}, online: async () => ({ fetch: request => globalThis.crmBehind(place, request) }) })',
     }
-    const { outputFiles } = await build({ entryPoints: [path.resolve(import.meta.dirname, '../host/cloudflare/worker.ts')], bundle: true, write: false, format: 'esm', target: 'es2024', plugins: [{ name: 'stubs', setup(b) {
+    const { outputFiles } = await build({ entryPoints: [path.resolve(import.meta.dirname, '../host/cloudflare/worker.ts')], bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2024', plugins: [{ name: 'stubs', setup(b) {
       b.onResolve({ filter: /^(crm|cloudflare):/ }, a => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: STUBS[a.path] }))
     } }] })
     worker = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
@@ -116,6 +127,9 @@ describe('the page while the CRM cannot answer', () => {
     expect(await (await ask('/api/contacts')).json()).toMatchObject({ code: 'used_up', data: { until: nextFreeDay(Date.now() - 300_000) } })
     fails = new Error('Durable Object exceeded its CPU time limit and was reset.')
     expect(await (await ask('/api/contacts')).json()).toMatchObject({ code: 'host_away', error: expect.stringMatching(/starting/) })
+    const inAnother = { fetch: async () => { throw fails }, workspaces: async () => ['aaaaaaaa'] }
+    expect(await (await ask('/w/aaaaaaaa/api/contacts', inAnother)).json()).toMatchObject({ code: 'host_away' })
+    expect(await (await ask('/w/aaaaaaaa/contacts', inAnother)).text()).toContain('Your CRM is starting')
     const starting = await ask('/')
     expect([starting.headers.get('retry-after'), await starting.text()]).toEqual(['5', expect.stringMatching(/http-equiv="refresh" content="5".*Your CRM is starting/)])
     fails = new Error('Exceeded the account\'s spending cap for Durable Objects.')

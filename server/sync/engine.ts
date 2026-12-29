@@ -4,6 +4,7 @@ import { between, changesRecords, DATA, noRoom } from '../db/update.ts'
 import { backupNow } from '../lib/backup.ts'
 import { changed, onTopics } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 import { every } from '../lib/ticker.ts'
 import { readHere } from '../services/knowledge.ts'
 import { deletedElsewhere } from '../services/trash.ts'
@@ -201,7 +202,7 @@ async function bringDown() {
       if (!p.more) break
     }
     await backupNow()
-    replaceAll(inbox, () => saveLink({ after, phase: 'live', total: 0 }))
+    await replaceAll(inbox, () => saveLink({ after, phase: 'live', total: 0 }))
     done = true
   } catch (err) { rereadLink(); throw err } finally { if (done) inbox.close(); else inbox.rest() }
   changed(...TABLES.flatMap(t => topicsOf(t.name)), 'supabase', 'backups')
@@ -227,7 +228,7 @@ function outdated() {
 async function renewFunctions(): Promise<boolean> {
   const secret = renewKey()
   if (!secret) return false
-  try { await rpc(access()!, 'sync_renew', { secret, sql: setupSql() }); return true } catch (err) {
+  try { await rpc(access()!, 'sync_renew', { secret, sql: setupSql(access()!.workspace) }); return true } catch (err) {
     if (!(err instanceof SupabaseError) || !['key', 'data', 'tables', 'failed'].includes(err.kind)) throw err
     console.error(`[supabase] could not renew its functions: ${err.message}`)
     return false
@@ -358,7 +359,7 @@ async function cycle() {
       tell()
     }
     if (!link() || link()!.apart || live.look || live.trouble) return
-    if (link()!.phase === 'up') saveLink({ phase: 'live', total: 0 })
+    if (link()!.phase === 'up') { if (WORKSPACE) await rpc(access()!, 'sync_complete', {}); saveLink({ phase: 'live', total: 0 }) }
     live.lastSyncAt = Date.now()
     live.misses = 0
   } catch (err) {

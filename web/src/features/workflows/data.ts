@@ -11,6 +11,7 @@ import { useWorkflows } from '@/features/contacts/data'
 import { useSmartLists } from '@/features/contacts/smart-lists'
 import { useResults } from '@/features/phone/results'
 import { api, qs } from '@/lib/api'
+import { own } from '@/lib/place'
 import { putBack, queryClient as qc, useCalendars, useContact, useContactSearch, useFields, useFieldSources, usePipelines, usePref, useTags, useValues } from '@/lib/queries'
 import type { Names } from './describe'
 
@@ -121,6 +122,6 @@ export function mostUsed(graphs: WorkflowGraph[], n = 5): string[] {
 // ---- Copied steps ----
 
 /** Kept in the browser so a step can be pasted into another automation. */
-const CLIP = 'crm-copied-step'
+const CLIP = own('crm-copied-step')
 export const copyToClipboard = (step: WorkflowStep) => localStorage.setItem(CLIP, JSON.stringify(step))
 export function copiedStep(): WorkflowStep | null { try { const s = JSON.parse(localStorage.getItem(CLIP) ?? 'null'); return s && stepDef(s.type) ? s : null } catch { return null } }

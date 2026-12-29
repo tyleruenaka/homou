@@ -1,3 +1,4 @@
+import { aMonth, SIZES } from './host.ts'
 import { AI_CARDS } from './models.ts'
 
 type Entry = { key: string; name: string; /** What it gives you, in one line. */ gives: string; costs: string; /** Other words people search for. */ words: string; /** A small word next to the name. */ mark?: string; /** Folded away until it is connected. */ more?: boolean }
@@ -15,7 +16,7 @@ const LIST = [
   ] },
   { key: 'website', name: 'Hosting', about: 'Booking links, and your whole CRM online if you like.', cards: [
     { key: 'cloud', name: 'Cloudflare', gives: 'Booking links and website chat, or your whole CRM.', costs: 'Free to start', mark: 'Recommended', words: 'hosting host online server public page website booking links website chat domain opens clicks tracking unsubscribe' },
-    { key: 'vercel', name: 'Vercel', gives: 'Your whole CRM online, with its data in your Supabase.', costs: 'From $32 a month', words: 'hosting host online server domain deploy' },
+    { key: 'vercel', name: 'Vercel', gives: 'Your whole CRM online, with its data in your Supabase.', costs: `From about ${aMonth(SIZES[0].gb, 'iad1')} a month (estimate)`, words: 'hosting host online server domain deploy' },
   ] },
   // Where the data is stands under it on the page, because that changes (features/settings/data-place.tsx).
   { key: 'data', name: 'Data and backup', about: 'Your data is on this computer.', cards: [

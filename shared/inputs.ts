@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isWebLink } from './booking.ts'
 import { EMAIL_STATUSES, INTERESTS } from './campaigns.ts'
 import { RIGHTS, isPhone, type Right } from './team.ts'
+import { isWorkspaceId } from './workspaces.ts'
 
 /** Input rules shared by the API routes and the AI tools, so both accept exactly the same thing. */
 const text = z.string().max(20_000)
@@ -201,8 +202,9 @@ export const addPeopleInput = z.object({
   /** Asked once, when the team begins. */
   mainMailbox: z.enum(['mine', 'team']).optional(),
 })
+export const intoWorkspaceInput = z.object({ workspace: z.string().refine(id => !id || isWorkspaceId(id), 'There is no such workspace'), role: role.default('member'), sees: sees.default('all'), rights: rights.optional() })
 const leaveKind = z.enum(['contacts', 'companies', 'opportunities', 'tasks', 'appointments', 'numbers', 'named'])
-export const leavingInput = z.object({ to: giveInput, split: z.partialRecord(leaveKind, giveInput).optional(), mailbox: z.enum(['keep', 'disconnect']).default('keep'), messages: z.enum(['send', 'stop']).default('send') })
+export const leavingInput = z.object({ to: giveInput.default({ kind: 'nobody' }), split: z.partialRecord(leaveKind, giveInput).optional(), mailbox: z.enum(['keep', 'disconnect']).default('keep'), messages: z.enum(['send', 'stop']).default('send') })
 export const teamSettingsInput = z.object({ newContacts: z.object({ to: z.union([giveInput, z.object({ kind: z.literal('first') })]), ownNumber: z.boolean() }), /** Who rings on numbers that have nobody, asked once when the first person joins who may take calls. */ asked: z.enum(['ring']) }).partial()
 export const assignInput = z.object({
   what: z.enum(['contacts', 'companies', 'opportunities', 'tasks', 'appointments', 'conversations']), ids: z.array(id).min(1).max(100_000), to: giveInput,

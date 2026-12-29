@@ -158,7 +158,7 @@ world('Going online at Vercel', () => {
     w.vercel.projects.set(other.id, { ...other })
     // The answer gets lost after it was made, after it was sent up, and Vercel stumbles in between.
     Object.assign(w.vercel.wrong, { 'forget POST /v11/projects': 1, 'POST /v10/projects/*/env': 1, 'forget POST /v13/deployments': 1, 'forget POST /v4/sandboxes': 1 })
-    await w.begin()
+    await w.begin(4)
     for (let i = 0; i < 6; i++) { try { await w.until('away'); break } catch (err) { expect(String(err)).not.toMatch(/^Error: Never/); await w.ask('POST', '/host/again', {}) } }
     expect((await w.view()).phase).toBe('away')
     expect(w.vercel.projects.size).toBe(2)
@@ -323,6 +323,9 @@ world('An update, and the way back', () => {
     const about = JSON.parse(fs.readFileSync(path.join(newer, 'package.json'), 'utf8'))
     fs.writeFileSync(path.join(newer, 'package.json'), JSON.stringify({ ...about, version: '99.0.0' }))
     await w.kill('SIGTERM')
+    expect(new Set(Object.values(w.vercel.sizes))).toEqual(new Set([4]))
+    expect((await olive('POST', '/api/host/memory', { gb: 2 })).status).toBe(200)
+    await another(was)
     w.program = w.vercel.program = newer
     // The token had an end, as the page says it may. The CRM goes on, and the page of the computer takes the next one.
     w.vercel.tokens = new Set(['vcp_anothertokenanother56'])
@@ -334,7 +337,8 @@ world('An update, and the way back', () => {
     await w.wait(async () => { const v = await w.view(); return v.phase === 'away' && !v.busy && v.onlineVersion === '99.0.0' }, 'the new version online')
     await inside()
     expect(await box()).not.toBe(was)
-    expect((await w.note())!.version).toBe('99.0.0')
+    expect(await w.note()).toMatchObject({ version: '99.0.0', memory: 2 })
+    expect(w.vercel.sizes[await box()]).toBe(2)
     expect((await olive('GET', `/api/contacts/${who}`)).body.firstName).toBe('Early')
     expect([...w.vercel.projects.keys()]).toEqual(projects)
   }, 180_000)
@@ -400,6 +404,7 @@ world('An update, and the way back', () => {
     let said: unknown
     await w.wait(async () => { const r = await w.begin(); said = r.body; return r.status === 200 }, 'it begins').catch(err => { throw new Error(`${JSON.stringify(said)} ${err}`) })
     await w.wait(async () => (await w.note())!.epoch > epoch, 'the first machine began')
+    expect((await w.note())!.memory).toBe(2)
     w.vercel.signal(await box(), 'SIGKILL')
     await w.vercel.cron()
     const since = Date.now()

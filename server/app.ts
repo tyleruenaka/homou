@@ -9,7 +9,7 @@ import { isHost, isSecure } from './lib/address.ts'
 import { door, doorOf, visitorOf } from './lib/door.ts'
 import { duty } from './lib/duty.ts'
 import { AppError } from './lib/errors.ts'
-import { ROOT } from './lib/paths.ts'
+import { BASE, ROOT, WORKSPACE } from './lib/paths.ts'
 import { aiRoutes } from './routes/ai.ts'
 import { blocklistRoutes } from './routes/blocklist.ts'
 import { cloudRoutes } from './routes/cloud.ts'
@@ -19,6 +19,7 @@ import { dashboardsRoutes } from './routes/dashboards.ts'
 import { googleRoutes } from './routes/google.ts'
 import { hostRoutes } from './routes/host.ts'
 import { inRoutes } from './routes/in.ts'
+import { insideRoutes } from './routes/inside.ts'
 import { knowledgeRoutes } from './routes/knowledge.ts'
 import { leadsRoutes } from './routes/leads.ts'
 import { modelsRoutes, signedInAt } from './routes/models.ts'
@@ -31,6 +32,7 @@ import { syncRoutes } from './routes/sync.ts'
 import { meRoutes, teamRoutes } from './routes/team.ts'
 import { widgetRoutes } from './routes/widget.ts'
 import { workflowsRoutes } from './routes/workflows.ts'
+import { workspacesRoutes } from './routes/workspaces.ts'
 import { setupView } from './services/setup.ts'
 import { goesWithDeleted } from './services/trash.ts'
 
@@ -56,9 +58,12 @@ app.use('*', async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
       const origin = c.req.header('origin')
       if (c.req.header('x-crm') !== '1' || (origin && (!isHost(way, origin.replace(/^https?:\/\//, '')) || (isSecure(c) && !origin.startsWith('https:'))))) return c.text('Forbidden', 403)
+      if ((c.req.header('x-crm-in') ?? WORKSPACE) !== WORKSPACE) return c.json({ error: 'This page belongs to another of your workspaces. Load it again, then try once more.', code: 'other_workspace' }, 409)
     }
   }
   await next()
+  const to = BASE && c.res.headers.get('location')
+  if (to && /^\/(?!\/)/.test(to) && !to.startsWith(`${BASE}/`)) c.header('Location', BASE + to)
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'no-referrer')
   c.header('Cross-Origin-Resource-Policy', 'same-origin')
@@ -73,7 +78,8 @@ app.onError((err, c) => {
   return c.json({ error: 'Something went wrong. The details are in the server log.', code: 'internal' }, 500)
 })
 
-const api = new Hono()
+const api = new Hono(), started = Date.now()
+api.route('/inside', insideRoutes)
 /** The CRM is somewhere else, or on its way (host/work.ts). What is here is old by then, so nothing is shown and nothing changed, only how the move goes. */
 api.use('*', async (c, next) => {
   if (/^\/api\/(health|host|in|leads\/app)(\/|$)/.test(c.req.path) || (c.req.path === '/api/me' && c.req.method === 'GET') || c.req.path === '/api/me/prove') return next()
@@ -86,7 +92,7 @@ api.use('*', async (c, next) => {
 /** Who it is, whether they may and whether they see it. In front of everything, or a route would be open. */
 api.use('*', door)
 /** `since` tells one start from the next, `pid` and `inApp` one CRM on this computer from another. An older app or start file only knows a CRM whose name ends in "crm", so this one does. */
-api.get('/health', c => c.json({ ok: true, app: 'homou-crm', since: Math.round(performance.timeOrigin), pid: process.pid, inApp: !!process.env.CRM_APP }))
+api.get('/health', c => c.json({ ok: true, app: 'homou-crm', since: started, pid: process.pid, inApp: !!process.env.CRM_APP }))
 /** Live updates: tells open tabs which kinds of data changed. */
 api.get('/events', c => streamSSE(c, async stream => {
   // Looking at it as somebody else, nobody can be called.
@@ -107,6 +113,7 @@ api.use('*', async (c, next) => {
 api.route('/', crm)
 api.route('/me', meRoutes)
 api.route('/team', teamRoutes)
+api.route('/workspaces', workspacesRoutes)
 api.route('/in', inRoutes)
 api.route('/google', googleRoutes)
 api.route('/phone/registration', registrationRoutes)

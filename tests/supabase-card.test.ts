@@ -31,7 +31,7 @@ it('goes from the project to the token for it, with every permission as a line t
   expect(box.textContent).toMatch(/GitHub is not needed/)
 })
 it('says where the tables are once they are made, and leads there', () => {
-  show({ ...OFF, project: { ref: 'abc', name: 'Example', organization: '', tablesUrl: 'https://supabase.com/dashboard/project/abc/editor?schema=crm' }, phase: 'live' })
+  show({ ...OFF, project: { ref: 'abc', name: 'Example', organization: '', schema: 'crm', tablesUrl: 'https://supabase.com/dashboard/project/abc/editor?schema=crm' }, phase: 'live' })
   expect(box.textContent).toContain('choose crm instead of public')
   expect(box.querySelector('a[href$="/project/abc/editor?schema=crm"]')?.textContent).toBe('Open the tables')
 })

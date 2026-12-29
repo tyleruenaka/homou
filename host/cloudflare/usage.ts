@@ -1,9 +1,9 @@
+import type { Count } from '../../server/host/usage.ts'
 import { FREE, type HostUsage } from '../../shared/host.ts'
 import * as outside from './outside.ts'
 import { place } from './place.ts'
 import { ask } from './shelf.ts'
 
-type Count = Record<keyof typeof FREE, number>
 const DAY = 86_400_000, KINDS = Object.keys(FREE) as (keyof Count)[], shareOf = (c: Count) => Math.max(...KINDS.map(k => c[k] / FREE[k]))
 const today = () => Math.floor(Date.now() / DAY), NONE: Count = { read: 0, written: 0, requests: 0 }
 ask('create table if not exists host_usage (day integer primary key, read integer not null, written integer not null, requests integer not null)')
@@ -27,7 +27,11 @@ export function again(written = 0) {
   now.written += written
   if (KINDS.some(k => now[k] - saved[k] >= FREE[k] / 100)) save()
 }
+let beside = NONE
+export const counted = (): Count => (today() === day ? now : NONE)
+export const countOthers = (counts: (Count | null)[]) => { beside = counts.reduce<Count>((sum, c) => (c ? { read: sum.read + c.read, written: sum.written + c.written, requests: sum.requests + c.requests } : sum), NONE) }
 export function usage(): HostUsage | null {
-  if (process.env.CRM_PLAN === 'paid' || shareOf(now) > 1.5 || [...days].some(([d, c]) => d > today() - 7 && shareOf(c) > 1.5)) return null
-  return { share: today() === day ? Math.min(1, shareOf(now)) : 0, until: (today() + 1) * DAY }
+  if (process.env.CRM_WORKSPACE || process.env.CRM_PLAN === 'paid' || shareOf(now) > 1.5 || [...days].some(([d, c]) => d > today() - 7 && shareOf(c) > 1.5)) return null
+  const { read, written, requests } = counted()
+  return { share: Math.min(1, shareOf({ read: read + beside.read, written: written + beside.written, requests: requests + beside.requests })), until: (today() + 1) * DAY }
 }

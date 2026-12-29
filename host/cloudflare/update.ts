@@ -37,6 +37,12 @@ export function bringUpToDate(file?: string) {
     throw place.failed = new UpdateError(`The CRM could not update your data, so it changed nothing. Everything is exactly as it was. What went wrong: ${(err as Error).message}`, { cause: err })
   }
 }
+async function checks(on: boolean) { while (FK() !== Number(on)) { await place.storage.sync(); place.storage.sql.exec(`pragma foreign_keys = ${on ? 'ON' : 'OFF'}`) } }
+export async function withoutChecks(_db: import('better-sqlite3').Database, job: () => void, mend: () => void) {
+  await checks(false)
+  try { job() } finally { await checks(true) }
+  mend()
+}
 /** Before an update. The point to go back to is written down, for whoever has to. */
 export async function mark() {
   const db = new Database() as unknown as import('better-sqlite3').Database, from = versionOf(db)

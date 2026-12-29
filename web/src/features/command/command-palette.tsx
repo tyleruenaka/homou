@@ -28,6 +28,7 @@ import { api, qs } from '@/lib/api'
 import { phoneText, shortWhen } from '@/lib/format'
 import { keys } from '@/lib/keys'
 import { fade } from '@/lib/look'
+import { own } from '@/lib/place'
 import { NEED_STATES, queryClient, useContactSearch, useMe } from '@/lib/queries'
 
 type HitType = 'contact' | 'company' | 'opportunity' | 'conversation' | 'task' | 'note' | 'message' | 'file' | 'workflow' | 'agent' | 'dashboard' | 'booking' | 'knowledge'
@@ -46,7 +47,7 @@ const PAGES: [label: string, to: string, icon: LucideIcon, words?: string][] = [
 const RIGHTS: [RegExp, Right][] = [[/^\/chat/, 'ai'], [/^\/leads/, 'leads'], [/^\/(workflows|agents)/, 'automations'], [/^\/reports/, 'reports']]
 
 /** The last few people and companies opened, kept in this browser. */
-const RECENT = 'crm-recent'
+const RECENT = own('crm-recent')
 const readRecent = (): Hit[] => { try { return (JSON.parse(localStorage.getItem(RECENT) ?? '[]') as Hit[]).filter(h => KINDS[h.type]) } catch { return [] } }
 const remember = (hit: Hit) => localStorage.setItem(RECENT, JSON.stringify([hit, ...readRecent().filter(r => r.link !== hit.link)].slice(0, 6)))
 function useRememberVisits() {

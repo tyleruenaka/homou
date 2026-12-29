@@ -1,6 +1,8 @@
+import { own } from '@/lib/place'
+
 /** The contact list you were last looking at, so a contact page can offer previous, next and a way back. */
 export type ListMemory = { url: string; name: string; ids: string[] }
-const KEY = 'last_contact_list'
+const KEY = own('last_contact_list')
 let current: ListMemory | null = null
 export const rememberList = (list: ListMemory) => { current = list }
 export function recallList(): ListMemory | null {

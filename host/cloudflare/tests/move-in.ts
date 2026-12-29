@@ -6,10 +6,10 @@ import { versionOf } from '../../../server/db/update.ts'
 import { KEY, MASTER, type Running } from './start.ts'
 
 type Answer = Awaited<ReturnType<Running['call']>>
-export const hostAsk = (crm: Pick<Running, 'call'>) => (method: string, what: string, body?: unknown, headers: Record<string, string> = {}) => crm.call(method, `/api/host/${what}`, body, { authorization: `Bearer ${KEY}`, ...headers })
-export async function moveIn(crm: Running, db: Database.Database, dir?: string, { address = crm.base, open = true } = {}) {
-  const ask = hostAsk(crm), id: string = crypto.randomUUID(), must = (r: Answer) => { if (r.status !== 200) throw new Error(`${r.status} ${r.text}`); return r.json }
-  must(await ask('POST', 'take', { id, data: versionOf(db), mark: markOf(Buffer.from(MASTER, 'base64')), address, from: '' }, { 'x-part': 'begin' }))
+export const hostAsk = (crm: Pick<Running, 'call'>, workspace = '') => (method: string, what: string, body?: unknown, headers: Record<string, string> = {}) => crm.call(method, `/api/host/${what}`, body, { authorization: `Bearer ${KEY}`, ...(workspace && { 'x-homou-workspace': workspace }), ...headers })
+export async function moveIn(crm: Running, db: Database.Database, dir?: string, { address = crm.base, open = true, workspace = '', workspaces = undefined as string[] | undefined } = {}) {
+  const ask = hostAsk(crm, workspace), id: string = crypto.randomUUID(), must = (r: Answer) => { if (r.status !== 200) throw new Error(`${r.status} ${r.text}`); return r.json }
+  must(await ask('POST', 'take', { id, data: versionOf(db), mark: markOf(Buffer.from(MASTER, 'base64')), address, from: '', workspaces }, { 'x-part': 'begin' }))
   let parts = 0, bytes = 0
   for (let next: Cursor | null = START; next;) {
     const part = readPart(db, next, dir)

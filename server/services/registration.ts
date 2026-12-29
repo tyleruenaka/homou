@@ -9,6 +9,7 @@ import { claudeReady } from '../ai/client.ts'
 import { changed, runAs } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
 import { AppError, notConnected } from '../lib/errors.ts'
+import { usedElsewhere } from '../lib/inside.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
 import { every } from '../lib/ticker.ts'
@@ -84,6 +85,8 @@ function load(): Saved {
   const saved = { ...NOTHING, ...getSetting<Partial<Saved>>(KEY) }, account = getState()?.accountSid
   return account && saved.account && saved.account !== account ? { ...NOTHING, account, form: saved.form, startedAt: saved.startedAt } : saved
 }
+export const madeForTexts = () => { const r = load(); return [...new Set([r.brand?.sid, r.service, r.campaign?.service, ...r.left, ...Object.values(r.old)])].filter(id => id !== undefined) }
+const madeElsewhere = async () => (await usedElsewhere()).flatMap(u => u.registration)
 function change(edit: (r: Saved) => void): Saved {
   const r = structuredClone(load()), numbers = () => JSON.stringify([r.members, r.ready, r.later, r.old]), before = numbers()
   edit(r)
@@ -338,12 +341,12 @@ const keepCampaign = (r: Saved, c: Campaign) => {
 
 /** Finds registrations that were made before, or by hand on Twilio's site. Practice ones do not count. */
 async function findBrand(s: PhoneState, r: Saved): Promise<Brand | null> {
-  const real = (await a2p.listBrands(s)).filter(b => !b.mock && b.sid !== r.practice?.brand && !r.left.includes(b.sid) && !b.status.startsWith('DELETION')), order = ['APPROVED', 'IN_REVIEW', 'PENDING', 'SUSPENDED', 'FAILED']
+  const theirs = await madeElsewhere(), real = (await a2p.listBrands(s)).filter(b => !b.mock && b.sid !== r.practice?.brand && ![...r.left, ...theirs].includes(b.sid) && !b.status.startsWith('DELETION')), order = ['APPROVED', 'IN_REVIEW', 'PENDING', 'SUSPENDED', 'FAILED']
   return real.find(b => b.bundle && b.bundle === r.have.product) ?? real.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || b.createdAt - a.createdAt)[0] ?? null
 }
 async function findCampaign(s: PhoneState, r: Saved): Promise<Campaign | null> {
-  const all: Campaign[] = [], order = ['VERIFIED', 'IN_PROGRESS', 'PENDING', 'SUSPENDED', 'FAILED']
-  for (const service of await a2p.listServices(s)) if (service.sid !== r.practice?.service) all.push(...(await a2p.campaignsIn(s, service.sid)).filter(c => !c.mock && !r.left.includes(c.brand)))
+  const theirs = await madeElsewhere(), all: Campaign[] = [], order = ['VERIFIED', 'IN_PROGRESS', 'PENDING', 'SUSPENDED', 'FAILED']
+  for (const service of await a2p.listServices(s)) if (service.sid !== r.practice?.service && !theirs.includes(service.sid)) all.push(...(await a2p.campaignsIn(s, service.sid)).filter(c => !c.mock && ![...r.left, ...theirs].includes(c.brand)))
   return all.find(c => c.service === r.service) ?? all.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || b.createdAt - a.createdAt)[0] ?? null
 }
 
@@ -753,7 +756,13 @@ export const addToRegistration = (sid: string, { swap = false, move = false } = 
     if (!swap) throw new AppError(`Without a tax ID only one number can text US phones, and that is ${formatPhone(candidates().find(x => others.includes(x.sid))?.number) || 'another one'}. Use ${formatPhone(l.number)} instead?`, { status: 409, code: 'only_one' })
     for (const m of others) { await a2p.removeNumber(s, r.campaign.service, m); change(x => { x.members = x.members.filter(v => v !== m); delete x.ready[m] }) }
   }
-  if (move && r.elsewhere[sid]) for (const m of await a2p.listServices(s)) if (m.sid !== r.campaign.service && (await a2p.numbersIn(s, m.sid)).includes(sid)) await a2p.removeNumber(s, m.sid, sid)
+  if (move && r.elsewhere[sid]) {
+    const theirs = await madeElsewhere()
+    for (const m of await a2p.listServices(s)) if (m.sid !== r.campaign.service && (await a2p.numbersIn(s, m.sid)).includes(sid)) {
+      if (theirs.includes(m.sid)) throw new AppError(`Another workspace texts from ${formatPhone(l.number)}, so it stays there.`, { status: 409, code: 'taken' })
+      await a2p.removeNumber(s, m.sid, sid)
+    }
+  }
   await putIn(s, r.campaign.service, l)
   const name = load().elsewhere[sid]
   if (name) throw new AppError(`${formatPhone(l.number)} belongs to the messaging service "${name}" at Twilio. If you move it here, "${name}" can't text from it any more.`, { status: 409, code: 'elsewhere', data: { name } })

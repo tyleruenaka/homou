@@ -1,13 +1,14 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { api, showError } from '@/lib/api'
+import { at, FROM_HERE } from '@/lib/place'
 import { queryClient } from '@/lib/queries'
 
 /** Deletes waiting for their Undo toast to close. Leaving the page sends them right away. */
 type Delete = { path: string; /** Several go in one request. */ ids?: string[]; done: () => void }
 const waiting = new Set<Delete>()
 window.addEventListener('pagehide', () => {
-  for (const { path, ids, done } of waiting) { done(); void fetch(`/api${path}`, { method: ids ? 'POST' : 'DELETE', headers: { 'x-crm': '1', ...(ids && { 'content-type': 'application/json' }) }, body: ids && JSON.stringify({ ids }), keepalive: true }) }
+  for (const { path, ids, done } of waiting) { done(); void fetch(at(`/api${path}`), { method: ids ? 'POST' : 'DELETE', headers: { ...FROM_HERE, ...(ids && { 'content-type': 'application/json' }) }, body: ids && JSON.stringify({ ids }), keepalive: true }) }
   waiting.clear()
 })
 

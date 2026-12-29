@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { FileRow, FileView } from '@shared/types'
 import { optimistic } from '@/features/tasks/optimistic'
 import { api, qs } from '@/lib/api'
+import { at, FROM_HERE } from '@/lib/place'
 
 /** Files without a folder of their own. Everything uploaded by hand gets a folder, which is how the server tells library files from loose attachments. */
 export const GENERAL = 'General'
@@ -37,7 +38,7 @@ export function iconOf(f: Pick<FileRow, 'mime' | 'name'>): LucideIcon {
   if (['zip', 'gz', 'rar', '7z', 'tar'].includes(ext)) return FileArchive
   return f.mime === 'application/pdf' || f.mime.startsWith('text/') || ['doc', 'docx', 'pages', 'md'].includes(ext) ? FileText : File
 }
-export const fileUrl = (f: Pick<FileRow, 'id'>) => `/api/files/${f.id}/content`
+export const fileUrl = (f: Pick<FileRow, 'id'>) => at(`/api/files/${f.id}/content`)
 /** The name is in the address so a renamed file does not download under the old name kept by the browser. */
 export const downloadUrl = (f: FileRow) => `${fileUrl(f)}${qs({ download: 1, name: f.name })}`
 
@@ -59,8 +60,8 @@ export function uploadFiles(files: Iterable<File>, links: FileLinks & { folder?:
       if (file.size > MAX) return update(key, { error: 'Files can be up to 100 MB' })
       // fetch cannot report upload progress, so this one uses XMLHttpRequest.
       const xhr = new XMLHttpRequest()
-      xhr.open('POST', `/api/files${qs({ name: file.name, folder: GENERAL, ...links })}`)
-      xhr.setRequestHeader('x-crm', '1')
+      xhr.open('POST', at(`/api/files${qs({ name: file.name, folder: GENERAL, ...links })}`))
+      for (const [name, said] of Object.entries(FROM_HERE)) xhr.setRequestHeader(name, said)
       xhr.setRequestHeader('content-type', file.type || 'application/octet-stream')
       xhr.upload.onprogress = e => { if (e.lengthComputable) update(key, { percent: Math.round((e.loaded / e.total) * 100) }) }
       xhr.onerror = () => update(key, { error: 'The CRM could not be reached' })

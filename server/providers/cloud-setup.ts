@@ -4,6 +4,7 @@ import * as booking from '../../cloud/booking.ts'
 import { COMPATIBLE, type Built } from '../../cloud/build.ts'
 import { TABLES } from '../../cloud/store.ts'
 import { AppError } from '../lib/errors.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 /** The last one is for picking an own domain that is there already. A token without it does everything else. */
@@ -11,9 +12,9 @@ const PERMISSIONS = [{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type
 /** Cloudflare's own page for a new token, with the name and the permissions filled in. */
 export const TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent('Homou')}`
 /** Marks what belongs to the CRM, so nothing else in the account is ever touched. */
-const TAG = 'crm-public-page'
+const OWN = WORKSPACE && `-${WORKSPACE}`, TAG = `crm-public-page${OWN}`
 /** The first word of the address people see. The next one is only used when something else in the account already has it. */
-const NAMES = ['go', 'page', 'crm-page', 'crm-public-page']
+const NAMES = ['go', 'page', 'crm-page', 'crm-public-page'].map(name => name + OWN)
 
 export const timing = { retry: 500, request: 30_000, /** For whole programs. */ upload: 300_000, look: 2_000, looks: 30, push: 1_500 }
 let rewrite = (url: string) => url

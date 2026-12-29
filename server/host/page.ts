@@ -11,3 +11,11 @@ export function page(title: string, text: string, { again, small, script, header
     },
   })
 }
+const plainly = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+export const wantsData = (path: string, accept: string | null | undefined) => /^(\/w\/[^/]+)?\/api\//.test(path) && !accept?.includes('text/html')
+export function refusal(data: boolean, status: number, title: string, text: string, code: string, more: More = {}): Response {
+  const { body, headers } = data ? Response.json({ error: `${title}. ${text}`, code }, { headers: { 'cache-control': 'no-store' } }) : page(title, plainly(text), { small: '<a href="/">Open Homou</a>', ...more })
+  return new Response(body, { status, headers })
+}
+export const nowhere = (data: boolean) => refusal(data, 404, 'There is no workspace at this address', 'Part of the address may be missing, or it was typed wrong.', 'not_found')
+export const onItsWay = (data: boolean) => refusal(data, 503, 'One moment', 'This workspace is being moved. This page comes back by itself.', 'away', { again: 5, small: undefined })

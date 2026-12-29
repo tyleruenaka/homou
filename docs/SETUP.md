@@ -163,9 +163,9 @@ The other place your whole CRM can run, see [Run it online](#run-it-online). Ver
 
 1. Go to **Settings > Connections > Vercel** and click **Open Vercel**. The card says what to choose there.
 2. Create the token, copy it, paste it into the CRM and click **Connect**. That alone costs nothing and moves nothing.
-3. Click **Host it on Vercel**.
+3. Click **Host it on Vercel** and pick how much memory it should have. All your workspaces share it, so each size says for how many it is recommended and about what it costs a month.
 
-It costs more than Cloudflare. The card says how much before you click.
+It costs more than Cloudflare. What the CRM says about the price is an estimate. Vercel sets the prices and bills you.
 
 ## Booking links
 
@@ -286,6 +286,7 @@ That is all. You can go on working while it is prepared. Then it closes on this 
 - This computer does nothing by itself any more, so nothing goes out twice. It may be off. Keep it all the same: only from there you can update your online CRM, change its domain, bring it back, or get in again without your password.
 - Mailboxes, your phone number and Supabase go on without a new sign-in. **First thing to do there:** tell Google the new address, or no other Google account can be connected. Each click is under **Settings > Connections > Google**. The same goes for a domain of your own that you add later.
 - Your booking page stays where it is.
+- At Vercel you can change the memory at any time, on the card under **Settings > Connections > Vercel** or on the page of this computer. Your CRM pauses for a few seconds.
 - Not online: AI through the sign-in on your computer (it takes an API key there), and lists that come in by themselves from your Downloads folder. Lead platforms still open inside the app on the computer you put it online from.
 
 **An update of the app** brings your online CRM along. It stops for a minute or two for that, and when the update changes how the data is kept, it is tried on a copy first.

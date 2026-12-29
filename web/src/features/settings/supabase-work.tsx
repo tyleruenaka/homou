@@ -6,7 +6,9 @@ import { useConfirm } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api } from '@/lib/api'
+import { useSeveral } from '@/features/workspaces/together'
 import { ago } from '@/lib/format'
+import { BASE } from '@/lib/place'
 import { useIsOwner } from './sections'
 
 export const STATUS = ['supabase', 'status']
@@ -16,7 +18,7 @@ export const both = (list: string[]) => new Intl.ListFormat('en').format(list)
 
 /** Moves the sending and the automations to this computer, after saying what that means. */
 export function useRunHere() {
-  const qc = useQueryClient(), confirm = useConfirm()
+  const qc = useQueryClient(), confirm = useConfirm(), several = useSeveral() && !BASE
   const work = useMutation({ mutationFn: (here: boolean) => api.post<SupabaseStatus>('/supabase/work', { here }), onSuccess: s => { qc.setQueryData(STATUS, s) } })
   const ask = async ({ work: w }: SupabaseStatus) => {
     const other = w.computer ?? 'The other computer'
@@ -27,6 +29,7 @@ export function useRunHere() {
           <span className="space-y-2 [&>span]:block">
             <span>{w.state === 'elsewhere' ? `${other} finishes what it is doing and stops. Then this computer sends messages, checks for new mail and runs the automations. It takes a few seconds.` : `This computer then sends messages, checks for new mail and runs the automations. ${other} was last heard from ${w.seenAt ? ago(w.seenAt) : 'a while ago'}, and stops by itself when it is back.`}</span>
             {w.unsure && w.state !== 'elsewhere' && <span>If {other} is on but has no internet, close the CRM there first. Otherwise people could get things twice.</span>}
+            {several && <span>This goes for all workspaces.</span>}
             {w.missing.length > 0 && <span className="font-medium text-foreground">Not connected on this computer yet: {both(w.missing)}. Sign-ins never leave the computer they were made on, so connect them here too. Until then, what needs them does not go out.</span>}
           </span>
         ),

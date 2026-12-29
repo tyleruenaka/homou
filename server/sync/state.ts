@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { db, syncState } from '../db/index.ts'
+import type { Keep } from '../../shared/sync.ts'
 import { getSetting } from '../lib/settings.ts'
 import type { Access } from './supabase.ts'
 
@@ -40,7 +41,9 @@ export type Link = {
   /** Tables Supabase had lost. They are made again, and then everything in them goes up once more, as it was at that moment. */
   resend?: { tables: string[]; at: number }
   /** The two sides cannot be told to belong together any more. The owner has to choose. */
-  apart?: 'replaced' | 'rewound'
+  apart?: 'replaced' | 'rewound' | 'unsure'
+  share?: { turn: string; keep: Keep | null; left: string[] }
+  turn?: string
 }
 
 export function recall<T>(key: string): T | null { return (db.select().from(syncState).where(eq(syncState.key, key)).get()?.value ?? null) as T | null }
@@ -52,7 +55,7 @@ export function keep(key: string, value: unknown) {
 /** Both are asked for with everything that happens, so they are remembered. */
 let known: Link | null | undefined, standby: boolean | undefined
 /** The copy that runs online, while this computer does something for it. Nothing of that is kept here. */
-export type Lent = { link: Link; key: string; renew: string | null }
+export type Lent = { link: Link; key: string; renew: string | null; workspace?: string }
 let lent: Lent | null = null
 export async function inPlaceOf<T>(other: Lent, job: () => Promise<T>): Promise<T> { lent = { ...other }; try { return await job() } finally { lent = null } }
 export const link = (): Link | null => (lent ? lent.link : known === undefined ? (known = recall<Link>('link')) : known)
@@ -70,7 +73,7 @@ export const rereadLink = () => { known = standby = undefined }
 export const SECRET = 'supabase_key', RENEW = 'supabase_renew'
 export function access(): Access | null {
   const l = link(), key = lent ? lent.key : l && getSetting<string>(SECRET)
-  return key ? { ref: l!.ref, key } : null
+  return key ? { ref: l!.ref, key, ...(lent && { workspace: lent.workspace }) } : null
 }
 export const renewKey = () => (lent ? lent.renew : getSetting<string>(RENEW))
 /** A copy that was disconnected while other computers carry on. It must not send the same things again. */

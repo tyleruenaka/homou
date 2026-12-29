@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { FIRST_ID } from '@shared/team'
 import { Button } from '@/components/ui/button'
 import { playOpening, useFilm } from '@/features/opening/play'
+import { own } from '@/lib/place'
 import { SETUP, useBasics, useMe } from '@/lib/queries'
 
 export const useSetup = () => useQuery(SETUP)
@@ -38,7 +39,7 @@ class Unless extends Component<{ onError: () => void; children: ReactNode }, { f
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export const PLACE = 'setup-page'
+export const PLACE = own('setup-page')
 /** The way back while you are off connecting something. */
 export function SetupBar() {
   const film = useFilm()

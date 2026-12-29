@@ -1,4 +1,8 @@
+import fs from 'node:fs'
 import { registerHooks } from 'node:module'
+import path from 'node:path'
+
+if (process.env.HOMOU_CHILD) { fs.mkdirSync(process.env.CRM_DATA_DIR!, { recursive: true }); fs.writeFileSync(path.join(process.env.CRM_DATA_DIR!, 'pid'), String(process.pid)) }
 
 /**
  * For a machine at the stand-in for Vercel. The Supabase and the Claude the CRM talks to are stand-ins on this computer, and practice messages really go somewhere: to SINK, which counts

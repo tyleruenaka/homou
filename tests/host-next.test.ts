@@ -6,12 +6,12 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cloudflare } from '../server/host/cloudflare.ts'
 import { vercel } from '../server/host/vercel.ts'
-import type { HostView } from '../shared/host.ts'
+import { SIZES, type HostView } from '../shared/host.ts'
 
-const server = vi.hoisted(() => ({ view: {} as object, store: 'on', begun: 0 }))
+const server = vi.hoisted(() => ({ view: {} as object, store: 'on', begun: 0, workspaces: 1, sent: undefined as unknown }))
 vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: {
-  get: async (path: string) => (path === '/host' ? server.view : path === '/connections/needs' ? { supabase: server.store } : { notes: [], signIn: { email: 'robin@example.com', password: true, code: true } }),
-  post: async (path: string) => { if (path === '/host/begin') server.begun++; server.view = { ...server.view, phase: 'making' }; await queryClient.refetchQueries({ queryKey: ['host'] }); return server.view },
+  get: async (path: string) => (path === '/host' ? server.view : path === '/connections/needs' ? { supabase: server.store } : { notes: [], workspaces: server.workspaces, signIn: { email: 'robin@example.com', password: true, code: true } }),
+  post: async (path: string, body: unknown) => { if (path === '/host/begin') { server.begun++; server.sent = body } server.view = { ...server.view, phase: 'making' }; await queryClient.refetchQueries({ queryKey: ['host'] }); return server.view },
 } }))
 const { queryClient } = await import('../web/src/lib/queries'), { HostNext, hostNext } = await import('../web/src/features/settings/online-next')
 
@@ -49,6 +49,22 @@ describe('hosting that was chosen in the setup', () => {
     }
     await after('vercel')
     expect(said()).toBe('Host your CRM on Vercel?')
+  })
+  it('has the smallest size picked that is recommended for as many as there are, and sends the one that was picked', async () => {
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[role=radio]')], picked = () => rows().findIndex(r => r.getAttribute('aria-checked') === 'true'), dialog = () => document.querySelector('[role=dialog]')!.textContent!
+    for (const [workspaces, row, says] of [[1, 0, false], [SIZES[0].to + 1, 1, false], [SIZES[1].to + 1, 1, true]] as const) {
+      server.workspaces = workspaces
+      await after('vercel')
+      await until(() => rows().length === SIZES.length)
+      expect([picked(), dialog().includes('Homou gets slow')], String(workspaces)).toEqual([row, says])
+      if (!says) { await act(async () => root.unmount()); queryClient.clear() }
+    }
+    await act(async () => rows()[0].click())
+    expect([picked(), dialog()]).toEqual([0, expect.stringContaining(`You have ${SIZES[1].to + 1} workspaces, and ${SIZES[0].gb} GB of memory is recommended for up to ${SIZES[0].to}.`)])
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Host it')!.click())
+    await until(() => server.begun === 1)
+    expect(server.sent).toEqual({ host: 'vercel', memory: SIZES[0].gb })
+    server.workspaces = 1
   })
   it('is gone when something in it leads to another page', async () => {
     await after('cloudflare')

@@ -11,5 +11,5 @@ export default defineConfig({
   resolve: { alias: { '@': path.join(root, 'web/src'), '@shared': path.join(root, 'shared') } },
   build: { outDir: path.join(root, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1500 },
   cacheDir: path.join(root, `node_modules/.vite-${port}`),
-  server: { port, strictPort: true, host: '127.0.0.1', proxy: { '/api': `http://127.0.0.1:${process.env.CRM_PORT ?? 4747}` } },
+  server: { port, strictPort: true, host: '127.0.0.1', proxy: { '^(/w/[a-z0-9]{8})?/api/': `http://127.0.0.1:${process.env.CRM_PORT ?? 4747}` } },
 })

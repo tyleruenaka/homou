@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron'
-import type { AppAbout, AppCommand, AppInfo, AppNews, LeadSite, Rect } from '../shared/leads.ts'
+import type { AppAbout, AppCommand, AppInfo, AppNews, Rect } from '../shared/leads.ts'
 import { homeOf } from './home.ts'
 import { addressOf, cannotWrite, closeOther, hasOwn, isUp, keep, logOf, startServer, stopServer, type Setup, type Trouble } from './server.ts'
 import * as sites from './sites.ts'
@@ -37,7 +37,8 @@ let trouble: Trouble | null = null
 let online: string | null = null
 async function whereIsIt() { const at = await ask<{ phase: string; address: string | null }>('/host'); if (at) online = at.phase === 'here' ? null : URL.parse(at.address ?? '')?.origin ?? null }
 const isHome = (url: string) => [ORIGIN, `http://localhost:${setup.port}`, addressOf(setup.port)].includes(URL.parse(url)?.origin ?? ''), isCrm = (url: string) => isHome(url) || (!!online && URL.parse(url)?.origin === online)
-const isOwnPage = (url: string) => isCrm(url) && /^\/api\/(?!google\/)/.test(URL.parse(url)!.pathname)
+const placeOf = (url: string) => /^\/w\/[a-z0-9]{8}(?=\/|$)/.exec(URL.parse(url)?.pathname ?? '')?.[0] ?? ''
+const isOwnPage = (url: string) => isCrm(url) && /^\/api\/(?!google\/)/.test(URL.parse(url)!.pathname.slice(placeOf(url).length))
 /** Compared as a file, because the same folder can be written in several ways in an address. */
 const isStart = (url: string) => { try { return fileURLToPath(url) === START } catch { return false } }
 const tell = (news: AppNews) => { if (win && isCrm(win.webContents.getURL())) win.webContents.send('crm', news) }
@@ -87,7 +88,7 @@ async function ready() {
     sites.catchDownload(item, null)
     if (window && window !== win && !window.isVisible()) item.once('done', () => { if (!window.isDestroyed()) window.close() })
   })
-  sites.startSites({ window: () => win, ask: fromWindow, isCrm, tell, outside, menu: contextMenu })
+  sites.startSites({ window: () => win, place: () => placeOf(win!.webContents.getURL()), ask: askPlace, isCrm, tell, outside, menu: contextMenu })
   Menu.setApplicationMenu(menu())
   openWindow()
   await inside?.start({ data: setup.data!, notes: setup.notes, window: () => win, show, news, close: () => { quitting = true; win?.hide(); return stopServer(setup) }, open: async () => { quitting = false; show(); await boot() } })
@@ -238,8 +239,8 @@ const boot = () => (booting ??= (async () => {
   trouble = null
   await whereIsIt()
   if (win && !isCrm(win.webContents.getURL())) {
-    const known = await ask<LeadSite[]>('/leads/sites')
-    if (known) sites.sweep(known.map(s => s.id))
+    const known = await ask<string[]>('/leads/app/sites')
+    if (known) sites.sweep(known)
     // The light comes up slowly, and the page expects it to be there.
     if (style.opening) await new Promise(done => setTimeout(done, Math.max(0, 1_600 - (Date.now() - since))))
     await win.loadURL(`${ORIGIN}/`).catch(() => {})
@@ -262,7 +263,7 @@ function gone(ranFor: number, code: number | null) {
 // ---- What the CRM knows ----
 
 /** To the CRM that is in the window. Online it wants to know who it is, and the window is signed in there. */
-const fromWindow = (at: string, init: RequestInit) => (isHome(win!.webContents.getURL()) ? fetch(`${addressOf(setup.port)}/api${at}`, init) : session.defaultSession.fetch(`${online}/api${at}`, { ...init, credentials: 'include' }))
+const askPlace = (place: string, at: string, init: RequestInit) => { const to = `${place}/api${at}`; return isHome(win!.webContents.getURL()) ? fetch(`${addressOf(setup.port)}${to}`, init) : session.defaultSession.fetch(`${online}${to}`, { ...init, credentials: 'include' }) }
 async function ask<T>(at: string): Promise<T | null> { try { const res = await fetch(`${addressOf(setup.port)}/api${at}`, { signal: AbortSignal.timeout(5_000) }); return res.ok ? await res.json() as T : null } catch { return null } }
 let awake: number | null = null, missed = 0
 async function look() {

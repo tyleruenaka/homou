@@ -1,5 +1,14 @@
 # What changed
 
+## 1.2.0
+
+**Workspaces**
+- **Several companies in one Homou:** click your company name at the top left to switch, or to add a workspace. Each has its own contacts, team, phone numbers, Google accounts, AI and settings.
+- They share where Homou runs, your Supabase and your address. That works on your computer, at Cloudflare and at Vercel. At Cloudflare several workspaces need the $5 plan.
+- Everybody sees only the workspaces they were added to, with one login for all of them. Add somebody by email, or under Workspaces on their page in Team. Whoever has a login already joins with a link and their usual password.
+- When somebody leaves or is removed, their open work there belongs to nobody again, so somebody else can take it.
+- At Vercel you choose how much memory Homou has, with the number of workspaces each size is good for and about what it costs. Vercel sets the prices.
+
 ## 1.1.3
 
 - Looking at an email you sent in Gmail no longer counts as them opening it. Right after a tracked email goes out, Homou replaces your copy in Sent with the same email without the tracking, and Gmail deletes the first one after 30 days in the trash. Emails sent before this update still count.

@@ -32,6 +32,7 @@ import { useIsOwner } from '@/features/settings/sections'
 import { api, showError } from '@/lib/api'
 import { fileSize, phoneText } from '@/lib/format'
 import { useOnline } from '@/features/needs/sleep'
+import { at } from '@/lib/place'
 import { useAccount, useConnections, useMe, usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { asHtml, fillMessage, fillTags, fillTemplate, notice, plainText, tagLabel, textParts, useAttach, useMessage, useMyAddress, useSend, useSender, useSpeaker, withoutTags } from './data'
@@ -83,7 +84,7 @@ const PLAIN_INPUT = 'h-7 min-w-0 flex-1 bg-transparent text-[13px] outline-none 
 function Attachment({ file, onRemove }: { file: DraftFile; onRemove: () => void }) {
   return (
     <span className="flex h-8 max-w-56 items-center gap-1.5 rounded-md border bg-background pr-1 pl-1.5 text-xs">
-      {kindOf(file) === 'image' ? <img src={`/api/files/${file.id}/content`} alt="" className="size-5 rounded-sm object-cover" /> : <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+      {kindOf(file) === 'image' ? <img src={at(`/api/files/${file.id}/content`)} alt="" className="size-5 rounded-sm object-cover" /> : <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />}
       <span className="truncate">{file.name}</span><span className="shrink-0 text-muted-foreground">{fileSize(file.size)}</span>
       <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`Remove ${file.name}`} onClick={onRemove}><X /></Button>
     </span>

@@ -2,14 +2,17 @@ import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { TOKEN_RIGHTS, type Project } from '../../shared/sync.ts'
+import { nameFor } from '../../shared/workspaces.ts'
 import { DATA } from '../db/update.ts'
 import { AppError } from '../lib/errors.ts'
 import { otherKey } from '../lib/keys.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 import { TABLES } from './tables.ts'
 
 /** Raise it whenever setup.sql changes. Connected projects then get the new one by themselves. */
-export const VERSION = 4
-export const BUCKET = 'crm-files'
+export const VERSION = 5
+export const schemaOf = (workspace: string) => (workspace ? `crm_${workspace}` : 'crm')
+export const SCHEMA = schemaOf(WORKSPACE), BUCKET = nameFor(WORKSPACE, 'crm-files')
 export const TOKEN_PAGE = 'https://supabase.com/dashboard/account/tokens'
 
 export const urls = { api: 'https://api.supabase.com', project: (ref: string) => `https://${ref}.supabase.co` }
@@ -44,7 +47,7 @@ export const isOnline = () => reach(urls.api, { method: 'HEAD' }, 10_000).then((
 
 // ---- The project itself, with its own secret key ----
 
-export type Access = { ref: string; key: string }
+export type Access = { ref: string; key: string; workspace?: string }
 /** New secret keys are not JWTs and go on `apikey` only. The old service_role key goes on both. */
 const signed = ({ key }: Access): Record<string, string> => ({ apikey: key, ...(key.startsWith('sb_') ? {} : { authorization: `Bearer ${key}` }), 'user-agent': 'homou-sync' })
 
@@ -62,15 +65,17 @@ function troubleOf(status: number, code: string): Trouble {
 }
 /** Calls one of the functions from setup.sql, and says which version of the data this CRM works with. Supabase goes by that. */
 export async function rpc<T>(access: Access, name: string, p: object | undefined): Promise<T> {
-  const res = await reach(`${urls.project(access.ref)}/rest/v1/rpc/${name}`, { method: 'POST', headers: { ...signed(access), 'content-type': 'application/json', 'content-profile': 'crm', 'accept-profile': 'crm' }, body: JSON.stringify({ p: p && { data: DATA, ...p } }) })
+  const given = p && { data: DATA, ...p }, { workspace = WORKSPACE } = access, direct = !workspace || name === 'sync_renew'
+  const res = await reach(`${urls.project(access.ref)}/rest/v1/rpc/${direct ? name : 'sync_in'}`, { method: 'POST', headers: { ...signed(access), 'content-type': 'application/json', 'content-profile': 'crm', 'accept-profile': 'crm' }, body: JSON.stringify({ p: direct ? given : { workspace, name, p: given } }) })
   const text = await res.text()
   let json: any = null
   try { json = text ? JSON.parse(text) : null } catch { /* a page from the gateway */ }
   if (res.ok) return json as T
   throw new SupabaseError(troubleOf(res.status, String(json?.code ?? '')), String(json?.message ?? `HTTP ${res.status}`), res.status)
 }
-/** Reads a table of the CRM straight through the Data API. `query` is what PostgREST takes, such as "key=eq.x". */
-export async function readRows<T>(access: Access, table: string, query: string): Promise<T[]> {
+export async function readRows<T>(access: Access, table: string, columns: string[], like: Record<string, string> = {}): Promise<T[]> {
+  if (WORKSPACE) return rpc<T[]>(access, 'sync_rows', { table, like })
+  const query = [`select=${columns}`, ...Object.entries(like).map(([k, v]) => `${k}=eq.${v}`)].join('&')
   const res = await reach(`${urls.project(access.ref)}/rest/v1/${table}?${query}`, { headers: { ...signed(access), 'accept-profile': 'crm' } }), json = await res.json().catch(() => null)
   if (res.ok) return json
   throw new SupabaseError(troubleOf(res.status, String(json?.code ?? '')), String(json?.message ?? `HTTP ${res.status}`), res.status)
@@ -153,26 +158,29 @@ export async function createProject(token: string, input: { name: string; organi
 
 export const tableList = () => ({ tables: TABLES.map(t => ({ name: t.name, pk: t.pk, columns: t.columns, parents: t.parents, uniques: t.uniques, quiet: t.quiet })) })
 /** The functions, and the few tables they need for themselves. */
-export function setupSql() {
-  const sql = fs.readFileSync(path.join(import.meta.dirname, 'setup.sql'), 'utf8')
-  return sql.replaceAll('/*VERSION*/0', String(VERSION)).replace('/*FUNCTIONS*/', [...new Set([...sql.matchAll(/create or replace function crm\.(\w+)/g)].map(m => m[1]))].join())
+export function setupSql(workspace = WORKSPACE) {
+  const file = fs.readFileSync(path.join(import.meta.dirname, 'setup.sql'), 'utf8'), sql = workspace ? file.replaceAll(/\bcrm\b/g, schemaOf(workspace)).replaceAll('74610001', String(parseInt(workspace, 36))) : file
+  return sql.replaceAll('/*VERSION*/0', String(VERSION)).replace('/*FUNCTIONS*/', [...new Set([...file.matchAll(/create or replace function crm\.(\w+)/g)].map(m => m[1]))].join())
 }
 /** What Supabase keeps of the key for renewing the functions. Nobody gets the key back from it. */
 const checksum = (secret: string) => createHash('sha256').update(secret).digest('hex')
 export const newSecret = () => randomBytes(32).toString('base64url')
 const quoted = (value: unknown) => `$crm$${JSON.stringify(value)}$crm$::jsonb`
 /** All of it at once, so a line that fails leaves nothing behind. A project that has the tables already keeps them as they are: the CRM brings those up to date itself, together with what is in them. */
-export const wholeSetup = (secret?: string) => `${setupSql()}\nselect crm.sync_upgrade(${quoted({ fresh: true, data: DATA, ...tableList() })});\n${secret ? `insert into crm._keys (hash) values ('${checksum(secret)}') on conflict do nothing;\n` : ''}insert into storage.buckets (id, name, public) values ('${BUCKET}', '${BUCKET}', false) on conflict (id) do nothing;`
+export const wholeSetup = (secret?: string, workspace = WORKSPACE) => `${setupSql(workspace)}\nselect ${schemaOf(workspace)}.sync_upgrade(${quoted({ fresh: true, data: DATA, ...tableList() })});\n${secret ? `insert into ${schemaOf(workspace)}._keys (hash) values ('${checksum(secret)}') on conflict do nothing;\n` : ''}insert into storage.buckets (id, name, public) values ('${nameFor(workspace, 'crm-files')}', '${nameFor(workspace, 'crm-files')}', false) on conflict (id) do nothing;`
 
 export type About = { epoch: string; version: number; /** The version of the data. Not there before version 2 of the functions, and null until someone wrote it down. */ data?: number | null; updating?: boolean; /** How many tables are there. Not said before version 3. */ tables?: number; people: number; rows: number; computers: { name: string; seenAt: number }[] }
 /** Looks without changing anything: is the name free, and is there a CRM in it already? */
-export async function lookInside(token: string, ref: string): Promise<{ taken: boolean; about: About | null; openBucket: boolean }> {
+export async function lookInside(token: string, ref: string): Promise<{ taken: boolean; about: About | null; openBucket: boolean; others: { id: string; about: About }[] }> {
   const [row] = await sql(token, ref, `select to_regnamespace('crm') is not null as schema, to_regclass('crm._meta') is not null as ours, to_regproc('crm.sync_about') is not null as about,
-    exists (select 1 from pg_class where relnamespace = to_regnamespace('crm')) as used, exists (select 1 from storage.buckets where id = '${BUCKET}' and public) as open_bucket`)
+    exists (select 1 from pg_class where relnamespace = to_regnamespace('crm')) as used, exists (select 1 from storage.buckets where id = '${BUCKET}' and public) as open_bucket,
+    (select coalesce(json_agg(nspname order by nspname), '[]') from pg_namespace where case when nspname ~ '^crm_[a-z0-9]{8}$' and has_schema_privilege(oid, 'usage') then to_regclass(nspname || '._meta') is not null and to_regproc(nspname || '.sync_about') is not null else false end) as others`)
   if (!row) throw new AppError('Supabase did not answer as expected. Try again.', { status: 502, code: 'supabase' })
   const about = row.ours && row.about ? (await sql<{ about: About }>(token, ref, 'select crm.sync_about() as about'))[0].about : null
-  return { taken: row.schema && row.used && !row.ours, about, openBucket: row.open_bucket }
+  const places = row.others as string[], abouts = places.length ? (await sql<{ all: About[] }>(token, ref, `select json_build_array(${places.map(p => `${p}.sync_about()`)}) as "all"`))[0].all : []
+  return { taken: row.schema && row.used && !row.ours, about, openBucket: row.open_bucket, others: places.map((p, i) => ({ id: p.slice(-8), about: abouts[i] })) }
 }
+export const emptyOut = (token: string, ref: string, workspace: string) => sql(token, ref, `select ${schemaOf(workspace)}.sync_reset(${quoted({ data: DATA })})`)
 /** Adds "crm" to the schemas the Data API answers for. Whatever else is on that list stays. */
 async function expose(token: string, ref: string) {
   const { db_schema } = await manage<{ db_schema: string }>(token, 'GET', `/v1/projects/${ref}/postgrest`, undefined, 'read the Data API settings')

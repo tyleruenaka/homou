@@ -29,9 +29,11 @@ import { SetupBar } from '@/features/setup/first-run'
 import { LookingBar } from '@/features/team/door'
 import { PersonMenu } from '@/features/team/menu'
 import { ProveWindow } from '@/features/team/prove'
+import { WorkspaceMenu } from '@/features/workspaces/menu'
 import { api, qs } from '@/lib/api'
 import { keys } from '@/lib/keys'
 import { fade } from '@/lib/look'
+import { here } from '@/lib/place'
 import { useAccount, useLiveUpdates, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -74,7 +76,7 @@ function TopAction({ onOpen, ...props }: { onOpen: () => void } & React.Componen
 
 const isAt = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`)
 /** On the chat page the address says which chat is open. Elsewhere it is the one in the panel. */
-const threadInView = () => { const [, page, id] = location.pathname.split('/'); return page === 'chat' ? id ?? null : currentThread() }
+const threadInView = () => { const [, page, id] = here().split('/'); return page === 'chat' ? id ?? null : currentThread() }
 
 export function Shell() {
   useLiveUpdates()
@@ -109,7 +111,7 @@ export function Shell() {
       const { threadId, path } = (e as CustomEvent<{ threadId: string; path: string }>).detail
       // Only while that chat is in view. Nobody wants to be taken away from what they do meanwhile.
       if (threadId !== threadInView() || !document.querySelector('[data-ask-box]')) return
-      if (location.pathname.startsWith('/chat')) return openBeside(path)
+      if (here().startsWith('/chat')) return openBeside(path)
       // Where the panel lies over the screen, it makes way for what it opened.
       if (innerWidth < 1024) setAssistantOpen(false)
       void navigate(path)
@@ -171,8 +173,10 @@ export function Shell() {
           <SidebarHeader className="top-row relative gap-1.5 p-2">
             {/* On a Mac the window's buttons have the first row, with nothing of ours but the bell at its other end. It is gone before it would pass behind them as the menu folds away. */}
             <div className="mt-[max(0px,calc(var(--room-top-left)-0.75rem))] flex h-7 items-center gap-2 pr-10 pl-2">
-              {account?.logo ? <img data-film="logo" src={account.logo} alt={account.businessName ? '' : 'Logo'} className="h-6 max-w-24 shrink-0 object-contain" /> : <span data-film="mark" className="size-5 shrink-0"><Mark ofWord={account?.businessName === ''} /></span>}
-              <span data-film="name" className={cn('h-5 font-semibold tracking-tight', account?.businessName && 'truncate')}>{account && (account.businessName || (!account.logo && <Letters />))}</span>
+              <WorkspaceMenu>
+                {account?.logo ? <img data-film="logo" src={account.logo} alt={account.businessName ? '' : 'Logo'} className="h-6 max-w-24 shrink-0 object-contain" /> : <span data-film="mark" className="size-5 shrink-0"><Mark ofWord={account?.businessName === ''} /></span>}
+                <span data-film="name" className={cn('h-5 font-semibold tracking-tight', account?.businessName && 'truncate')}>{account && (account.businessName || (!account.logo && <Letters />))}</span>
+              </WorkspaceMenu>
             </div>
             <NotificationsMenu className="absolute top-[max(0.5rem,calc((var(--room-top-left)-1.75rem)/2))] right-4 in-[.app]:transition-opacity in-[.app]:delay-100 in-[.app]:duration-75 in-[.app]:group-data-[state=collapsed]:opacity-0 in-[.app]:group-data-[state=collapsed]:delay-0" />
             <TopAction variant="outline" className="justify-start gap-2 px-2 font-normal text-muted-foreground shadow-none" onOpen={() => setSearchOpen(true)}><Search />Search<Kbd className="ml-auto">{keys('⌘K')}</Kbd></TopAction>

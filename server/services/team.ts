@@ -2,14 +2,18 @@ import crypto from 'node:crypto'
 import { and, desc, eq, getTableColumns, getTableName, gte, inArray, is, isNull, lte, ne, sql } from 'drizzle-orm'
 import { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { z } from 'zod'
-import type { addPeopleInput, meInput, personInput, teamSettingsInput } from '../../shared/inputs.ts'
+import type { addPeopleInput, intoWorkspaceInput, meInput, personInput, teamSettingsInput } from '../../shared/inputs.ts'
 import { nameFromEmail, type Cover, type MeNow } from '../../shared/people.ts'
+import { addressedTo, type PersonWorkspace } from '../../shared/workspaces.ts'
 import { COLORS, FIRST_ID, MEMBER_RIGHTS, RIGHTS, isPhone, type AssignWhat, type Give, type MemberView, type Right, type Ring, type TeamSettings, type Todo } from '../../shared/team.ts'
 import { appointments, assignLog, contacts, db, files, links, mailboxes, memberLogins, members, notifications, numbers, sessions, tasks, turns } from '../db/index.ts'
 import * as schema from '../db/schema.ts'
 import { pageFor, teamAddress } from '../lib/address.ts'
 import { asCrm, changed } from '../lib/bus.ts'
+import type { Visitor } from '../lib/door.ts'
 import { AppError, notFound } from '../lib/errors.ts'
+import { ask, others } from '../lib/inside.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 import { normalizeEmail, normalizePhone } from '../lib/phone.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
 import { accountIds, inAccount, isSomebodys, mainAccount, state } from '../providers/google-auth.ts'
@@ -19,8 +23,8 @@ import { assign, undoAssign } from './assign.ts'
 import { note } from './audit.ts'
 import { listConversations } from './conversations.ts'
 import { deleteFile } from './files.ts'
-import { emailTaken, endLinks, hasPassword, throwOut } from './logins.ts'
-import { alone, can, firstPerson, isAdmin, lite, memberOf, newContacts, noRight, savePerson, startTeam, team, type Person } from './members.ts'
+import { assertEverywhere, assertNobodys, claiming, emailTaken, endLinks, hasPassword, knownBy, saveLogin, standingOf, standings, tell, tellEmail, throwOut, vouches, type Known } from './logins.ts'
+import { alone, can, firstPerson, isAdmin, isIn, lite, memberOf, newContacts, noRight, savePerson, startTeam, team, type Person } from './members.ts'
 import { cannotRing } from './phone-numbers.ts'
 import { registrationView } from './registration.ts'
 import { fingerprint, linkWorks, newLink } from './sign-in.ts'
@@ -74,9 +78,12 @@ function tidy(id: string, { email, phone, ...patch }: z.infer<typeof personInput
   if (patch.photoId && !/^image\/(png|jpeg|webp|gif)$/.test(db.select({ mime: files.mime }).from(files).where(eq(files.id, patch.photoId)).get()?.mime ?? '')) throw new AppError('That is not a picture')
   return out
 }
-export function changeMe(id: string, patch: z.infer<typeof meInput>): Person {
+const newAddress = (id: string, email: string | null | undefined) => { const mail = normalizeEmail(email); return mail && mail !== memberOf(id)?.email ? [mail] : [] }
+export const changeMe = (id: string, patch: z.infer<typeof meInput>): Promise<Person> => claiming(newAddress(id, patch.email), () => changeSelf(id, patch))
+async function changeSelf(id: string, patch: z.infer<typeof meInput>): Promise<Person> {
+  await assertNobodys(id, patch.email)
   const was = memberOf(id)!, now = savePerson(id, tidy(id, patch))
-  if (was.email !== now.email) { note('changed', { about: id, detail: { email: { from: was.email, to: now.email } } }); tellOldAddress(was, now, was) }
+  if (was.email !== now.email) { note('changed', { about: id, detail: { email: { from: was.email, to: now.email } } }); tellOldAddress(was, now, was); await tellEmail(id) }
   if (was.photoId && was.photoId !== now.photoId && db.select({ id: files.id }).from(files).where(and(eq(files.id, was.photoId), eq(files.folder, 'Profile pictures'), sql`coalesce(${files.memberId}, ${FIRST_ID}) = ${id}`)).get()) deleteFile(was.photoId)
   return now
 }
@@ -95,7 +102,7 @@ export function mayChange(id: string, by: Person, gone = false): { me: Person; t
 const onlyThemselves = (them: Person, me: Person) => { if (them.id === FIRST_ID && me.id !== FIRST_ID) throw new AppError(`Only ${them.name || 'the first person'} changes this, under My profile`, { status: 403, code: 'no_right' }) }
 /** Only what is different from the start, so a right that is added later starts the way it should for everybody. */
 const differs = (rights: Partial<Record<Right, boolean>>) => Object.fromEntries(Object.entries(rights).filter(([r, on]) => on !== MEMBER_RIGHTS.includes(r as Right)))
-function mayGive(me: Person, { role, rights }: Pick<z.infer<typeof personInput>, 'role' | 'rights'>) {
+export function mayGive(me: Person, { role, rights }: Pick<z.infer<typeof personInput>, 'role' | 'rights'>) {
   if (role && role !== 'member' && me.role !== 'owner') throw noRight('owner')
   for (const [r, on] of Object.entries(rights ?? {})) if (on && !can(me, r as Right)) throw noRight(r as Right)
 }
@@ -112,36 +119,48 @@ function linkTo(p: Person, by: Person): string {
   return pageFor(`/join#${token}`)
 }
 /** `link` is only ever in this answer and in the one of `newLinkFor`. Null while nobody could open it (`teamAddress`). `known`: the addresses that were in the team already. */
-export function addPeople({ people, role, sees, rights = {}, mainMailbox }: z.infer<typeof addPeopleInput>, by: Person): { added: { id: string; link: string | null }[]; known: string[] } {
-  const added: { id: string; link: string | null }[] = [], known: string[] = []
+type Adding = Omit<z.infer<typeof addPeopleInput>, 'people'> & { people: { id?: string; name?: string; email?: string | null }[] }
+type Added = { id: string; link: string | null }
+type People = { added: Added[]; known: string[] }
+const addressesOf = (people: Adding['people']) => [...new Set(people.flatMap(p => normalizeEmail(p.email) ?? []))]
+export const addPeople = (adding: Adding, by: Person): Promise<People> => claiming(addressesOf(adding.people), () => addThem(adding, by))
+async function addThem({ people, role, sees, rights = {}, mainMailbox }: Adding, by: Person): Promise<People> {
+  const added: Added[] = [], known: string[] = [], there = await knownBy({ ids: people.flatMap(p => p.id ?? []), emails: addressesOf(people) })
+  const vouched = new Set((await Promise.all(people.map(async p => (p.id && await vouches(by.id, p.id) ? p.id : [])))).flat())
   db.transaction(() => {
     mayGive(memberOf(by.id)!, { role, rights })
-    const fresh: { name: string; email: string | null }[] = []
+    const fresh: (Pick<Person, 'name' | 'email'> & Partial<Person> & Partial<Pick<Known, 'login'>>)[] = []
     for (const p of people) {
-      const email = normalizeEmail(p.email)
-      if (email && (emailTaken(email) || fresh.some(f => f.email === email))) known.push(email); else fresh.push({ name: p.name || nameFromEmail(email!), email })
+      const one = there.find(t => (p.id ? t.id === p.id : p.email && normalizeEmail(t.email) === normalizeEmail(p.email))), email = normalizeEmail(one?.email ?? p.email)
+      if ((email && (emailTaken(email) || fresh.some(f => f.email === email))) || (one && memberOf(one.id))) known.push(email ?? one!.name)
+      else {
+        const login = p.id && vouched.has(p.id) && one && isIn(one) && one.login?.password ? one.login : undefined
+        fresh.push({ name: (login || p.id ? one?.name : p.name) || nameFromEmail(email!), email, ...(one && { id: one.id }), ...(login && { phone: one!.phone, timezone: one!.timezone, login }) })
+      }
     }
     if (!fresh.length) return
     if (alone()) startTeam({ mainMailbox, mainId: mainAccount(), own: accountIds().filter(isSomebodys) })
-    for (const [i, p] of fresh.entries()) {
+    for (const [i, { login, ...p }] of fresh.entries()) {
       // One after the other, so they stand in the order they were typed.
-      const row = db.insert(members).values({ ...p, createdAt: Date.now() + i, role, sees, rights: role === 'member' ? differs(rights) : {}, short: newShort(), color: COLORS[team().length % COLORS.length] }).returning().get()
+      const row = db.insert(members).values({ ...p, ...(login && { status: 'active' as const, joinedAt: Date.now() }), createdAt: Date.now() + i, role, sees, rights: role === 'member' ? differs(rights) : {}, short: newShort(), color: COLORS[team().length % COLORS.length] }).returning().get()
       note('added', { about: row.id, detail: { role, sees, name: row.name } })
-      added.push({ id: row.id, link: teamAddress() ? linkTo(row, by) : null })
+      if (login) saveLogin(row.id, login)
+      added.push({ id: row.id, link: !login && teamAddress() ? linkTo(row, by) : null })
     }
   })
   changed('team', 'me')
   return { added, known }
 }
 /** A new link, for joining or for a new password. It ends the one before. */
-export function newLinkFor(id: string, by: Person): { link: string } {
+export async function newLinkFor(id: string, by: Person): Promise<{ link: string }> {
   const { me, them } = mayChange(id, by)
   if (them.id === me.id) throw new AppError('You change your own password under My profile')
   onlyThemselves(them, me)
   if (them.status === 'paused') throw new AppError(`${them.name} is paused. Let them back in first.`)
-  const link = linkTo(them, me)
+  const to = them.status === 'invited' ? [] : await assertEverywhere(them, me), link = linkTo(them, me)
   note('link_made', { about: id })
   changed('team')
+  await tell({ id, relinked: true }, to)
   return { link }
 }
 /** Tables that only say how somebody works, and go with them. */
@@ -171,8 +190,16 @@ export function endLink(id: string, by: Person): { gone: boolean } {
   return { gone }
 }
 /** Checks in the same transaction who may do that: only an owner makes or changes owners and admins, nobody their own role, and nobody gives a right they do not have. */
-export function changePerson(id: string, patch: z.infer<typeof personInput>, by: Person): MemberView {
-  return db.transaction(() => {
+export const changePerson = (id: string, patch: z.infer<typeof personInput>, by: Person): Promise<MemberView> => claiming(newAddress(id, patch.email), () => changeThem(id, patch, by))
+async function changeThem(id: string, patch: z.infer<typeof personInput>, by: Person): Promise<MemberView> {
+  let to: string[] | undefined
+  if (patch.email !== undefined && patch.email !== memberOf(id)?.email) {
+    const { me, them } = mayChange(id, by)
+    onlyThemselves(them, me)
+    if (id !== me.id) to = await assertEverywhere(them, me)
+    await assertNobodys(id, patch.email)
+  }
+  const before = memberOf(id)?.email, view = db.transaction(() => {
     const { me, them } = mayChange(id, by), standing = ['role', 'sees', 'rights'] as const
     if (standing.some(k => patch[k] !== undefined)) {
       if (id === FIRST_ID) throw new AppError(`${them.name || 'The first person'} started this CRM and stays its owner`, { status: 403, code: 'no_right' })
@@ -194,6 +221,8 @@ export function changePerson(id: string, patch: z.infer<typeof personInput>, by:
     tellOldAddress(them, now, me)
     return viewOf(now)
   })
+  if (view.email !== before) await tellEmail(id, to)
+  return view
 }
 /** Signed out at once and passed over by everything that is shared out. All they have stays theirs. */
 export function pause(id: string, on: boolean, by: Person): MemberView {
@@ -208,8 +237,9 @@ export function pause(id: string, on: boolean, by: Person): MemberView {
   })
 }
 /** Somebody else used their link. Whoever that was is out, and they get a new one. */
-export function notThem(id: string, by: Person): { link: string } {
-  return db.transaction(() => {
+export async function notThem(id: string, by: Person): Promise<{ link: string }> {
+  const { them, me } = mayChange(id, by), to = id !== me.id && id !== FIRST_ID ? await assertEverywhere(them, me) : []
+  const made = db.transaction(() => {
     const { me, them } = mayChange(id, by)
     if (id === me.id || id === FIRST_ID) throw noRight('owner')
     throwOut(id, true)
@@ -217,6 +247,21 @@ export function notThem(id: string, by: Person): { link: string } {
     note('not_me', { about: id })
     return { link }
   })
+  await tell({ id, anew: true }, to)
+  return made
+}
+
+export async function workspacesOfPerson(id: string, { person, as }: Visitor): Promise<PersonWorkspace[]> {
+  const all = [standingOf({ id, by: person.id }), ...(as ? [] : await standings(id, person.id, true))].filter(s => s.asker).sort((a, b) => a.at.localeCompare(b.at))
+  return all.map(({ at, name, role, status, asker }) => ({ id: at, name, here: at === WORKSPACE, role, status, mayAdd: !status && asker === 'admin' }))
+}
+export async function addToWorkspace(id: string, { workspace, ...standing }: z.infer<typeof intoWorkspaceInput>, v: Visitor): Promise<{ workspaces: PersonWorkspace[]; link: string | null }> {
+  const them = personOr404(id)
+  if (!isIn(them)) throw new AppError(`${them.name} is not in your team any more`)
+  if (!(await others()).includes(workspace)) throw notFound('Workspace')
+  const { link } = await ask<{ link: string | null }>(workspace, 'people/add', { ...standing, id, by: v.person.id })
+  changed('workspaces', 'team', 'me')
+  return { workspaces: await workspacesOfPerson(id, v), link }
 }
 const safe = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 /** From the main mailbox to somebody of the team. It belongs to no contact, so it goes the way a test email does (workflows/email.ts). */
@@ -242,13 +287,21 @@ function tellOldAddress(was: Person, now: Person, by: Person) {
   ])).catch(err => console.error('[old address]', (err as Error).message))
 }
 /** Sends a link that was just made. */
-export async function mailLink(id: string, address: string, by: Person): Promise<void> {
+export function mailOfLink({ id, address, by: byId }: { id: string; address: string; by: string }): { to: string; subject: string; lines: string[] } {
+  const by = memberOf(byId)
+  if (by?.status !== 'active' || !isAdmin(by)) throw notFound('Workspace')
   const { them } = mayChange(id, by), row = db.select().from(links).where(eq(links.tokenHash, fingerprint(address.split('#')[1] ?? ''))).get()
   if (row?.memberId !== id || !linkWorks(row, them, memberOf(row.byId) ?? undefined)) throw new AppError('That link does not work any more. Make a new one.', { status: 410, code: 'used' })
   if (!them.email) throw new AppError(`Add an email for ${them.name} first`)
   const business = getAccount().businessName, first = row.kind === 'invite', days = first ? '7 days' : '24 hours'
-  const lines = [`Hi ${them.name.split(' ')[0]},`, first ? `${by.name || 'Somebody'} added you to the CRM${business && ` of ${business}`}. Open this link and choose a password:` : 'Open this link and choose a new password:', pageFor(`/join#${address.split('#')[1]}`), `It works once, for ${days}. Do not pass it on: whoever has it gets in as you.`]
-  const sent = await mailTo(them.email, first ? `${by.name || 'Your team'} invited you${business && ` to ${business}`}` : 'Your new password', lines).catch(err => { throw new AppError((err as Error).message, { status: 502, code: 'not_sent' }) })
+  const lines = [`Hi ${them.name.split(' ')[0]},`, first ? `${by.name || 'Somebody'} added you to the CRM${business && ` of ${business}`}. Open this link to join:` : 'Open this link and choose a new password:', pageFor(`/join#${address.split('#')[1]}`), `It works once, for ${days}. Do not pass it on. It is only for you.`]
+  return { to: them.email, subject: first ? `${by.name || 'Your team'} invited you${business && ` to ${business}`}` : 'Your new password', lines }
+}
+export async function mailLink(id: string, address: string, by: Person): Promise<void> {
+  const asked = { id, address, by: by.id }, at = addressedTo(URL.parse(address)?.pathname ?? '/').id
+  if (at !== WORKSPACE && !(await others()).includes(at)) throw notFound('Workspace')
+  const { to, subject, lines } = at === WORKSPACE ? mailOfLink(asked) : await ask<ReturnType<typeof mailOfLink>>(at, 'people/mail-of-link', asked)
+  const sent = await mailTo(to, subject, lines).catch(err => { throw new AppError((err as Error).message, { status: 502, code: 'not_sent' }) })
   if (sent.simulated) throw new AppError('Practice mode is on, so nothing was sent. Copy the link and send it yourself.', { code: 'not_sent' })
 }
 

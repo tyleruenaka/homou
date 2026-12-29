@@ -9,11 +9,11 @@ import type { AppNews, Rect, SiteState } from '../shared/leads.ts'
  * The lead platforms. Each is an ordinary page of its own in a browser view that lies in the window, with storage of its
  * own, so a sign-in lasts and one platform never sees another, or the CRM.
  */
-export type Host = { window: () => BrowserWindow | null; /** Asks the CRM that is in the window. */ ask: (path: string, init: RequestInit) => Promise<Response>; isCrm: (url: string) => boolean; tell: (news: AppNews) => void; outside: (url: string) => void; menu: (contents: WebContents) => void }
+export type Host = { window: () => BrowserWindow | null; place: () => string; ask: (place: string, path: string, init: RequestInit) => Promise<Response>; isCrm: (url: string) => boolean; tell: (news: AppNews) => void; outside: (url: string) => void; menu: (contents: WebContents) => void }
 type Site = { view: WebContentsView; state: SiteState; looking: string }
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
-const sites = new Map<string, Site>(), dressedSessions = new Set<Session>(), saved = new Map<string, string>()
+const sites = new Map<string, Site>(), dressedSessions = new Set<Session>(), saved = new Map<string, string>(), places = new Map<string, string>()
 let host: Host, shown: string | null = null
 export const startSites = (h: Host) => { host = h }
 
@@ -130,8 +130,8 @@ export function catchDownload(item: Electron.DownloadItem, siteId: string | null
     if (state === 'cancelled' && !broke) return
     if (state !== 'completed') return host.tell({ on: 'failed', text: `${name} did not finish downloading. Try the export again.` })
     if (!isSheet) return filed(to)
-    const kept = await bringIn(to, name, siteId!)
-    if (kept) { fs.rmSync(to, { force: true }); return host.tell({ on: 'export', fileId: kept, name }) }
+    const place = places.get(siteId!) ?? host.place(), kept = await bringIn(to, name, siteId!, place)
+    if (kept) { fs.rmSync(to, { force: true }); return host.tell({ on: 'export', fileId: kept, name, place }) }
     const at = free(name)
     fs.copyFileSync(to, at)
     fs.rmSync(to, { force: true })
@@ -139,9 +139,9 @@ export function catchDownload(item: Electron.DownloadItem, siteId: string | null
   })().catch(() => host.tell({ on: 'failed', text: `${name} could not be saved. This computer may not let the CRM use the Downloads folder.` })))
 }
 /** Null when there are no people in it, or the CRM does not take it. */
-async function bringIn(file: string, name: string, site: string): Promise<string | null> {
+async function bringIn(file: string, name: string, site: string, place: string): Promise<string | null> {
   try {
-    const res = await host.ask(`/leads/files?${new URLSearchParams({ name, site })}`, { method: 'POST', headers: { 'x-crm': '1', 'content-type': 'text/csv' }, body: new Uint8Array(fs.readFileSync(file)) })
+    const res = await host.ask(place, `/leads/files?${new URLSearchParams({ name, site })}`, { method: 'POST', headers: { 'x-crm': '1', 'content-type': 'text/csv' }, body: new Uint8Array(fs.readFileSync(file)) })
     return res.ok ? (await res.json() as { id: string }).id : null
   } catch { return null }
 }
@@ -150,6 +150,7 @@ async function bringIn(file: string, name: string, site: string): Promise<string
 
 export function openSite(id: string, url: string): SiteState {
   const window = host.window()!, known = sites.get(id)
+  places.set(id, host.place())
   if (shown && shown !== id) sites.get(shown)?.view.setVisible(false)
   shown = id
   if (known) { tell(known); return known.state }

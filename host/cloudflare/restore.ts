@@ -32,7 +32,7 @@ export function goBack() {
   const names = (type: string) => shelf.ask(`select name, sql from sqlite_master where type = ? and name not glob 'sqlite_*' and name not glob 'host_*' and name not glob '_cf_*'`, type) as { name: string; sql: string }[]
   try {
     place.storage.transactionSync(() => {
-      const { head, from } = headOf(wanted.name), today = TODAY.map(t => [t, shelf.ask(`select * from ${t}`)] as const), address = shelf.ask(`select * from settings where key = 'team_address'`)
+      const { head, from } = headOf(wanted.name), today = TODAY.map(t => [t, shelf.ask(`select * from ${t}`)] as const), still = shelf.ask(`select * from settings where key in ('team_address', 'held_logins', 'held_logins_taken')`)
       for (const type of ['trigger', 'view']) for (const { name } of names(type)) db.exec(`drop ${type} "${name}"`)
       // The word index first. It takes its own tables along.
       for (const { name } of names('table').sort((a, b) => Number(/virtual/i.test(b.sql)) - Number(/virtual/i.test(a.sql)))) db.exec(`drop table if exists "${name}"`)
@@ -41,7 +41,7 @@ export function goBack() {
       for (const size of head.parts) { writePart(db, shelf.read(wanted.name, at, size, DIR), {}, () => {}); at += size }
       setKeys(db, head.about.keys)
       for (const [key, value, now] of JSON.parse(wanted.hold) as [string, string, number][]) insert('settings', { key, value, secret: 0, updated_at: now })
-      for (const row of address) insert('settings', row)
+      for (const row of still) insert('settings', row)
       const has = (t: string) => (db.pragma(`table_info(${t})`) as { name: string }[]).map(c => c.name)
       if (has('members').length) db.exec(`update members set status = 'left'`)
       for (const [t, rows] of today) { const known = has(t); if (known.length && t !== 'members' && t !== 'audit') db.exec(`delete from ${t}`); for (const row of rows) insert(t, row, known.filter(c => c in row)) }

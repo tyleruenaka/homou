@@ -7,6 +7,7 @@ import { senderOf } from '../server/providers/google.ts'
 import { countConversations } from '../server/services/conversations.ts'
 import { finishLeaving, has, inPlaceOf } from '../server/services/leave.ts'
 import { memberOf } from '../server/services/members.ts'
+import { ringPlan } from '../server/services/phone-numbers.ts'
 import { newSession } from '../server/services/sign-in.ts'
 import { stopAll } from '../server/lib/ticker.ts'
 import { FIRST_ID, type Leaving } from '../shared/team.ts'
@@ -235,6 +236,19 @@ describe('choices', () => {
     expect([steps[2].config.who, steps[3].config.sendAs]).toEqual([{ kind: 'admins' }, { kind: 'usual' }])
     expect(pluck('select team from calendars where id = ?', SHARED.calendar)).toBeNull()
     expect(json('select ring from numbers where number = ?', LINE)).toEqual([[FIRST_ID], [`+14155550199@${FIRST_ID}`], 'everyone'])
+  })
+  it('leaves everything without anybody when nothing is chosen, and nothing stops because of it', async () => {
+    everywhere()
+    const s = SETS.kim, whose = () => [['contacts', s.contact], ['companies', s.company], ['opportunities', s.deal], ['tasks', s.task], ['tasks', s.loose], ['appointments', s.meeting]].map(([t, id]) => pluck(`select assigned_id from ${t} where id = ?`, id))
+    expect(await leave({})).toEqual({ status: 200, json: { clashes: 0 } }); await finishLeaving(); await eventsSettled()
+    expect(whose()).toEqual(Array(6).fill(null))
+    expect(names(KIM).filter(c => /assigned_id|with_ids|numbers|agents|calendars|approvals/.test(c))).toEqual(['agents.trigger', 'opportunities.assigned_id', 'tasks.assigned_id'])
+    expect(get('select status, start_at from appointments where id = ?', s.meeting)).toMatchObject({ status: 'confirmed', start_at: NOW + 2 * HOUR })
+    expect(ringPlan(KIMS).groups).toEqual([[FIRST_ID]])
+    expect([pluck("select status from workflows where id = 'kims'"), pluck("select enabled from agents where id = 'kims'"), pluck('select status from messages where id = ?', s.planned), pluck("select status from approvals where id = 'as-kim'")]).toEqual(['published', 1, 'scheduled', 'pending'])
+    expect(all("select member_id, title, body from notifications where title like 'A meeting of%'")).toEqual([{ member_id: FIRST_ID, title: 'A meeting of Kim Lee has nobody now', body: 'Kim Lee left the team. Give it to somebody. Until then you are the one who is reminded.' }])
+    expect((await back()).json).toMatchObject({ left: 0 })
+    expect(whose()).toEqual(Array(6).fill(KIM))
   })
   it('has the first person ring in their place, when only another phone would be left', async () => {
     put('numbers', { number: KIMS, member_id: KIM, ring: [[KIM], ['+14155550144']] })

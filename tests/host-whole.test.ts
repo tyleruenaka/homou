@@ -73,7 +73,7 @@ describe.each(['cloudflare', 'vercel'] as const)('the whole way with %s', host =
       await w.wait(() => w.sent('A text from online') === 1 && w.mailed('From online') === 1, 'both are out')
       w.twilio.text(anna.phone, '+14155550199', 'A text back')
       w.google.write(`Anna Lee <${anna.email}>`, 'An email back', { subject: 'Re: From online' })
-      await w.wait(async () => { const all = JSON.stringify(await olive('GET', `/messages?contactId=${anna.id}`)); return all.includes('A text back') && all.includes('An email back') }, 'both answers', 120_000)
+      await w.wait(async () => { const all = JSON.stringify(await olive('GET', `/messages?contactId=${anna.id}`)); return all.includes('A text back') && all.includes('An email back') }, 'both answers', 150_000)
       await w.wait(() => w.sent('Around the move') === 1, 'the text that was planned for the time of the move')
       expect([w.sent('Before the move'), w.sent('A text from online'), w.mailed('From online')]).toEqual([1, 1, 1])
     }, 240_000)

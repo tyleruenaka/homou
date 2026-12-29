@@ -9,6 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { initials } from '@/lib/format'
+import { at } from '@/lib/place'
 import { useMe, usePref, useTeam, useTeamOrMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +32,7 @@ export function Face({ person: p, className, ...said }: { person: MemberLite | u
   if (!p) return <span aria-hidden {...said} className={cn('grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground', className)}><UserRound className="size-[55%]" /></span>
   return (
     <span aria-hidden {...said} className={cn('@container grid size-5 shrink-0 place-items-center overflow-hidden rounded-full leading-none font-semibold tracking-tight text-white', gone(p) && 'grayscale', className)} style={{ background: gone(p) ? '#64748B' : p.color }}>
-      {p.photoId && p.photoId !== lost ? <img src={`/api/files/${p.photoId}/content`} alt="" onError={() => setLost(p.photoId)} className="size-full object-cover" /> : <span className="text-[45cqw]">{initials(p.name || 'You')}</span>}
+      {p.photoId && p.photoId !== lost ? <img src={at(`/api/files/${p.photoId}/content`)} alt="" onError={() => setLost(p.photoId)} className="size-full object-cover" /> : <span className="text-[45cqw]">{initials(p.name || 'You')}</span>}
     </span>
   )
 }

@@ -4,6 +4,7 @@ import { FIRST_ID, type Ring } from '../../shared/team.ts'
 import type { PhoneChoice, PhoneOwned, PhoneStatus, PhoneTexting } from '../../shared/views.ts'
 import { changed } from '../lib/bus.ts'
 import { AppError, notConnected } from '../lib/errors.ts'
+import { usedElsewhere } from '../lib/inside.ts'
 import { twilioPair } from '../lib/keys.ts'
 import { formatPhone } from '../lib/phone.ts'
 import { getSetting, removeSetting, setSetting } from '../lib/settings.ts'
@@ -89,11 +90,14 @@ export const connect = (sid: string, token: string) => alone(async () => {
 
 // ---- Step 2: a number that is on the account ----
 const isDemo = (url?: string) => !!url && url.includes('demo.twilio.com')
-const isOurs = (url?: string) => /^https:\/\/crm-voice-/.test(url ?? '')
+const hostOf = (url?: string) => URL.parse(url ?? '')?.hostname ?? ''
+const isOurs = (url?: string, theirs: string[] = []) => /^https:\/\/crm-voice-/.test(url ?? '') && !theirs.includes(hostOf(url))
+const othersIn = async (s: PhoneState, rows: Json[]) => (rows.some(n => isOurs(n.voice_url) && hostOf(n.voice_url) !== s.domain) ? (await usedElsewhere()).flatMap(u => u.voice ?? []) : [])
 /** Who a number already works for, so it is never taken over by accident. */
-function usedBy(n: Json): string | null {
+function usedBy(n: Json, theirs: string[] = []): string | null {
   for (const url of [n.voice_url, n.sms_url] as string[]) {
-    if (!url || isDemo(url) || isOurs(url)) continue
+    if (!url || isDemo(url) || isOurs(url, theirs)) continue
+    if (theirs.includes(hostOf(url))) return 'another workspace'
     if (/leadconnector|msgsndr|gohighlevel/i.test(url)) return 'GoHighLevel'
     return URL.canParse(url) ? new URL(url).hostname : 'another tool'
   }
@@ -102,16 +106,16 @@ function usedBy(n: Json): string | null {
 export const listOwned = async (s: PhoneState) => (await twilio(s, 'GET', `${account(s)}/IncomingPhoneNumbers.json?PageSize=1000`)).incoming_phone_numbers as Json[]
 /** Numbers on the account that are not used here. */
 export async function ownedNumbers(): Promise<PhoneOwned[]> {
-  const s = linked(), here = new Set(s.lines.map(l => l.number))
-  return (await listOwned(s)).filter(n => !here.has(n.phone_number)).map(n => ({ sid: n.sid, phoneNumber: n.phone_number, sms: can(n, 'sms'), voice: can(n, 'voice'), usedBy: usedBy(n) }))
+  const s = linked(), here = new Set(s.lines.map(l => l.number)), rows = (await listOwned(s)).filter(n => !here.has(n.phone_number)), theirs = await othersIn(s, rows)
+  return rows.map(n => ({ sid: n.sid, phoneNumber: n.phone_number, sms: can(n, 'sms'), voice: can(n, 'voice'), usedBy: usedBy(n, theirs) }))
 }
 
 export const pickNumber = (sid: string, takeOver: boolean) => alone(async () => {
   if (!/^PN[0-9a-z]{32}$/i.test(sid)) throw new AppError('Pick a number from the list')
   const s = linked()
   const number = await twilio(s, 'GET', `${account(s)}/IncomingPhoneNumbers/${sid}.json`)
-  const owner = usedBy(number)
-  if (owner && !takeOver) throw new AppError(`${formatPhone(number.phone_number)} is set up for ${owner}. If you use it here, its calls will ring in this CRM instead of there.`, { status: 409, code: 'number_in_use', data: { usedBy: owner } })
+  const owner = takeOver ? null : usedBy(number, await othersIn(s, [number]))
+  if (owner) throw new AppError(`${formatPhone(number.phone_number)} is set up for ${owner}. If you use it here, its calls will ring in this CRM instead of there.`, { status: 409, code: 'number_in_use', data: { usedBy: owner } })
   await setUp(number)
 })
 export const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -239,10 +243,11 @@ async function letGo(line: Line) {
   if (s.domain) {
     const now = await twilio(s, 'GET', numberUrl(s, line.sid)).catch(err => { if (err instanceof TwilioError && err.twilioStatus === 404) return null; throw err })
     // Pointed somewhere else since, or never pointed here: leave it alone.
+    const theirs = now && comesHere(s, now.voice_url) ? await othersIn(s, [o]) : []
     if (now && comesHere(s, now.voice_url)) await twilio(s, 'POST', numberUrl(s, line.sid), {
-      VoiceUrl: isOurs(o.voice_url) ? '' : o.voice_url ?? '', VoiceMethod: o.voice_method ?? 'POST',
+      VoiceUrl: isOurs(o.voice_url, theirs) ? '' : o.voice_url ?? '', VoiceMethod: o.voice_method ?? 'POST',
       // Twilio takes a second address only next to a first one.
-      ...(isOurs(now.voice_fallback_url) && { VoiceFallbackUrl: isOurs(o.voice_url) || !o.voice_url ? '' : o.voice_fallback_url ?? '', VoiceFallbackMethod: o.voice_fallback_method ?? 'POST' }),
+      ...(isOurs(now.voice_fallback_url) && { VoiceFallbackUrl: isOurs(o.voice_url, theirs) || !o.voice_url ? '' : o.voice_fallback_url ?? '', VoiceFallbackMethod: o.voice_fallback_method ?? 'POST' }),
       VoiceApplicationSid: o.voice_application_sid || undefined, TrunkSid: o.trunk_sid || undefined,
       SmsUrl: isDemo(o.sms_url) && !now.sms_url ? o.sms_url : undefined,
     })
@@ -381,13 +386,13 @@ export const saveOptions = (patch: Partial<Options>) => alone(async () => {
 // ---- Is every number still there? ----
 /** Notices what was changed at Twilio. Answers with the numbers that went missing since the last look. */
 export async function checkNumbers(s: PhoneState): Promise<string[]> {
-  const owned = await listOwned(s), lost: string[] = []
+  const owned = await listOwned(s), lost: string[] = [], theirs = await othersIn(s, owned).catch(() => [])
   for (const line of readyLines(s)) {
     // Bought back, it is the same number under another id.
     const row = owned.find(n => n.sid === line.sid) ?? owned.find(n => n.phone_number === line.number)
     if (!row && !line.goneAt) lost.push(line.number)
     const next: Partial<Line> = row
-      ? { sid: row.sid, goneAt: undefined, elsewhere: comesHere(s, row.voice_url) ? undefined : usedBy(row) ?? 'nothing', ring: comesHere(s, row.voice_url) ? ringIn(row.voice_url) : line.ring, original: { ...line.original, capabilities: row.capabilities ?? line.original.capabilities } }
+      ? { sid: row.sid, goneAt: undefined, elsewhere: comesHere(s, row.voice_url) ? undefined : usedBy(row, theirs) ?? 'nothing', ring: comesHere(s, row.voice_url) ? ringIn(row.voice_url) : line.ring, original: { ...line.original, capabilities: row.capabilities ?? line.original.capabilities } }
       : { goneAt: line.goneAt ?? Date.now() }
     if (JSON.stringify({ ...line, ...next }) === JSON.stringify(line)) continue
     changeLine(line.sid, next)

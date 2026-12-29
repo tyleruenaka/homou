@@ -12,6 +12,7 @@ import { AssignedCell, openAssign, useAssignKey, useMay } from '@/features/recor
 import { EditManyButton } from '@/features/records/edit-many'
 import { useSheet } from '@/features/records/sheets'
 import { dayLabel, plural } from '@/lib/format'
+import { at } from '@/lib/place'
 import { cn } from '@/lib/utils'
 import { daysInStage, isStale, moveDeal, patchDeal, pickStatus, STATUSES, statusOf, useMoney, type StageView } from './deals'
 import { toCents } from './inputs'
@@ -84,7 +85,7 @@ export function DealTable({ place, deals, stages, columns: shown, sort, onSort, 
     const byId = new Map(stages.map(s => [s.id, s]))
     const dot = (s: StageView) => <><span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="truncate">{s.name}</span></>
     const name: RecordColumn<OpportunityView> = { id: 'name', label: 'Name', width: compact ? 300 : 210, cell: o => (
-      <span className="block min-w-0"><a href={`/opportunities?deal=${o.id}`} data-open tabIndex={-1} title={o.name} className="block truncate font-medium">{o.name}</a>{compact && <span className="block truncate text-xs text-muted-foreground">{[o.status === 'open' ? o.stageName : statusOf(o.status).label, o.valueCents > 0 && money.full(o.valueCents), o.contactName].filter(Boolean).join(' · ')}</span>}</span>
+      <span className="block min-w-0"><a href={at(`/opportunities?deal=${o.id}`)} data-open tabIndex={-1} title={o.name} className="block truncate font-medium">{o.name}</a>{compact && <span className="block truncate text-xs text-muted-foreground">{[o.status === 'open' ? o.stageName : statusOf(o.status).label, o.valueCents > 0 && money.full(o.valueCents), o.contactName].filter(Boolean).join(' · ')}</span>}</span>
     ) }
     if (compact) { const plain = name.cell; return [{ ...name, cell: o => <span className="flex min-w-0 items-center gap-2 *:first:flex-1">{plain(o)}{o.assignedId && <PersonAvatar id={o.assignedId} alone />}</span> }] }
     const all: Record<string, Omit<RecordColumn<OpportunityView>, 'id' | 'label'>> = {

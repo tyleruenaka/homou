@@ -17,6 +17,7 @@ import { macApp } from '@/features/leads/app'
 import { signOut } from '@/features/team/frame'
 import { HoursField, OtherDay } from '@/features/team/hours'
 import { CodeSetup, PasswordForm } from '@/features/team/password'
+import { theirs, useMyWorkspaces, WorkspaceList } from '@/features/workspaces/list'
 import { api, type ApiError, showError, uploadFile } from '@/lib/api'
 import { ago, dayLabel, phoneText } from '@/lib/format'
 import { ME, putBack, queryClient, TEAM_DOOR, useMe } from '@/lib/queries'
@@ -50,6 +51,7 @@ export function ProfileSettings() {
       </>}
       <Hearing me={me} />
       {signsIn(me) && <SigningIn me={me} />}
+      <MyWorkspaces />
     </div>
   )
 }
@@ -149,6 +151,11 @@ function Hearing({ me }: { me: MeNow }) {
       </div>
     </Group>
   )
+}
+
+function MyWorkspaces() {
+  const list = theirs(useMyWorkspaces())
+  return list.length > 1 && <Group id="workspaces" title="Workspaces" description="The same login opens all of them."><div className="rounded-lg border"><WorkspaceList list={list} className="min-h-11 px-4" /></div></Group>
 }
 
 type Device = { id: string; device: string | null; seenAt: number; here: boolean }

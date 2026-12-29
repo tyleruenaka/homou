@@ -11,8 +11,10 @@ import { queryClient } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 export const HOST = ['host']
+const LOOK = { queryKey: HOST, queryFn: () => api.get<HostView>('/host') }
+export const askHost = () => queryClient.prefetchQuery(LOOK)
 /** Asked again and again while something is going on, because then this page may be the only one that is left. */
-export const useHost = () => useQuery({ queryKey: HOST, queryFn: () => api.get<HostView>('/host'), staleTime: 0, refetchInterval: q => { const v = q.state.data; return q.state.error ? 1_500 : v?.domain && !v.domain.works ? 3_000 : v?.busy || v?.phase === 'landing' ? 700 : v?.phase === 'here' ? false : 10_000 } })
+export const useHost = () => useQuery({ ...LOOK, staleTime: 0, refetchInterval: q => { const v = q.state.data; return q.state.error ? 1_500 : (v?.domain && !v.domain.works) || v?.memory?.next ? 3_000 : v?.busy || v?.phase === 'landing' ? 700 : v?.phase === 'here' ? false : 10_000 } })
 
 /** Once more, with a new token when the company does not take the old one any more. */
 export function Again({ view, quiet }: { view: HostView; /** Something else is the main thing on the page. */ quiet?: boolean }) {

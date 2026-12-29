@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { at } from '@/lib/place'
 import { cn } from '@/lib/utils'
 
 const SHOW = [['open', 'Chat'], ['closed', 'Button'], ['done', 'Sent'], ['join', 'Own page']] as const
-export const previewUrl = (show: string, phone = false) => `/api/widget/preview?show=${show}${phone ? '&phone=true' : ''}`
+export const previewUrl = (show: string, phone = false) => at(`/api/widget/preview?show=${show}${phone ? '&phone=true' : ''}`)
 
 /** What visitors get, made by the same code. `version` changes with every saved setting. The old picture stays until the new one is there. */
 export function WidgetPreview({ version, className }: { version: string; className?: string }) {

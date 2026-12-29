@@ -123,7 +123,7 @@ export type AppCommand =
 export type AppNews =
   | { on: 'site'; state: SiteState }
   /** An export was caught and is in the CRM. */
-  | { on: 'export'; fileId: string; name: string }
+  | { on: 'export'; fileId: string; name: string; place?: string }
   /** Any other download. `key` is for `reveal`. */
   | { on: 'saved'; name: string; key: string }
   | { on: 'failed'; text: string }

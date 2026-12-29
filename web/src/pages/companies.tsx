@@ -17,6 +17,7 @@ import { useNewKey, usePageRecords, useSheet } from '@/features/records/sheets'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { dayLabel, money, phoneText, plural } from '@/lib/format'
+import { at } from '@/lib/place'
 import { useAccount, useFields, usePref } from '@/lib/queries'
 
 const DEFAULT = ['assignedId', 'contactCount', 'openValueCents', 'industry', 'phone', 'website']
@@ -25,7 +26,7 @@ const nameColumn = (compact: boolean): RecordColumn<CompanyView> => ({
   cell: c => (
     <span className="flex min-w-0 items-center gap-2.5">
       <CompanyIcon />
-      <span className="min-w-0"><a href={`/companies/${c.id}`} data-open tabIndex={-1} className="block truncate font-medium">{c.name}</a>{compact && <span className="block truncate text-xs text-muted-foreground">{[plural(c.contactCount, 'person', 'people'), c.industry].filter(Boolean).join(' · ')}</span>}</span>
+      <span className="min-w-0"><a href={at(`/companies/${c.id}`)} data-open tabIndex={-1} className="block truncate font-medium">{c.name}</a>{compact && <span className="block truncate text-xs text-muted-foreground">{[plural(c.contactCount, 'person', 'people'), c.industry].filter(Boolean).join(' · ')}</span>}</span>
       {compact && c.assignedId && <span className="ml-auto"><PersonAvatar id={c.assignedId} alone /></span>}
     </span>
   ),

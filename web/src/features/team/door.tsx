@@ -6,6 +6,7 @@ import { EmptyState, Page } from '@/components/app/page'
 import { Button } from '@/components/ui/button'
 import { Away, AWAY } from '@/features/settings/online-away'
 import { api, showError, SIGNED_OUT } from '@/lib/api'
+import { at, here } from '@/lib/place'
 import { useMe } from '@/lib/queries'
 import { CodeNeeded } from './frame'
 
@@ -15,7 +16,7 @@ const listeners = new Set<() => void>()
 globalThis.window?.addEventListener(SIGNED_OUT, () => { out = true; for (const fn of listeners) fn() })
 const useSignedOut = () => useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn) } }, () => out)
 const SignIn = lazy(() => import('@/pages/sign-in')), Join = lazy(() => import('@/pages/join'))
-export const joining = () => location.pathname === '/join'
+export const joining = () => here() === '/join'
 
 /** In front of every screen: joining with a link, signing in, and the six digits where they are needed. Whoever sits at the computer itself sees none of it. */
 export function Gate({ children }: { children: ReactNode }) {
@@ -33,7 +34,7 @@ export function Gate({ children }: { children: ReactNode }) {
 // ---- See it as ----
 
 /** Shows the CRM the way they see it. The page is loaded anew, because lists stay in the memory of the browser. */
-export const seeAs = (id: string) => api.post(`/team/${id}/look`).then(() => location.assign('/'), showError)
+export const seeAs = (id: string) => api.post(`/team/${id}/look`).then(() => location.assign(at('/')), showError)
 export function LookingBar() {
   const as = useMe()?.lookingAs
   if (!as) return null
@@ -41,7 +42,7 @@ export function LookingBar() {
     <div role="status" className="top-row flex min-h-(--room-top) shrink-0 items-center gap-3 border-b bg-brand-soft py-2 pr-[calc(1rem+var(--room-right))] pl-(--top-start)">
       <Eye className="size-4 shrink-0 text-brand max-sm:hidden" />
       <p className="min-w-0 flex-1 text-[13px] text-pretty">You see what {as.name} sees. Nothing can be changed.</p>
-      <Button size="sm" variant="outline" onClick={() => void api.del('/team/look').then(() => location.assign('/settings/team'), showError)}>Back to yourself</Button>
+      <Button size="sm" variant="outline" onClick={() => void api.del('/team/look').then(() => location.assign(at('/settings/team')), showError)}>Back to yourself</Button>
     </div>
   )
 }

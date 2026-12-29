@@ -475,10 +475,40 @@ Types are in `shared/leads.ts`.
 | `GET /leads/files` | `LeadExport[]`, newest first: rows, columns, who is already here, who may not be emailed, and which `automations` they were added to |
 | `PATCH /leads/files/:id` `{ seen }`, `DELETE /leads/files/:id` | `{ ok: true }` |
 | `GET /leads/downloads`, `POST /leads/downloads` `{ on }` | `{ on, folder, problem }`. Watches the Downloads folder for new CSV files |
-| `GET /leads/app` | `{ mac, built, inApp, unread, awake }`. The Mac app asks this for its badge, and to know if this Mac may sleep |
+| `GET /leads/app` | `{ mac, built, inApp, unread, awake }`. The Mac app asks this for its badge, and to know if this Mac may sleep. The first workspace adds up all of them |
+| `GET /leads/app/sites` | `string[]`, the ids of the lead platforms of all workspaces. The app removes the sign-ins of any other. 503 when one workspace does not answer, and then nothing is removed |
 | `POST /leads/app/open` | `{ ok: true }`. Opens the `Homou.app` in this folder, or the `CRM.app` from before it had that name |
 
 A file is handed on by address: `/workflows/new?file=<id>` and `/contacts?import=<id>`. `emailStatusOf(row)` reads what its columns say about an address, whatever the platform calls them.
+
+## Workspaces (`server/services/workspaces.ts`, `server/host/front.ts`, `server/host/threads.ts`)
+Each one is the whole CRM once more, with a database, files, team and connections of its own. The first one has the addresses, files and cookies it always had. Any other has an id of 8 characters (`WORKSPACE`), lives under `/w/<id>/` and keeps its data in `workspaces/<id>` of the data folder. The folders are the list.
+
+- `front.ts` stands in front of the first one, takes `/w/<id>` off and passes the rest on. So inside a workspace `c.req.path` is the same as ever, and no route or right knows of it. What comes back from Google finds its workspace by `state` or `ticket`, which start with `<id>.` (`forHere`), so one address at Google serves all.
+- `threads.ts` runs each of the others as a thread with ports and an environment of its own, and starts it again when it falls. While the CRM is online none of them runs, and `/w/<id>/` leads to the same address there.
+- Online the same is done by whoever hosts them (`host/cloudflare/worker.ts`, `host/vercel/front.ts`). Services know neither threads, objects nor programs, only `keeper`, `ask` and `others` from `server/lib/inside.ts`.
+- In the browser every address goes through `at()` and is read with `here()`, and every key of the browser's storage, a lock or a channel through `own()`, all from `web/src/lib/place.ts`. `tests/workspace-screens.test.ts` finds one that does not. Links of the router need nothing.
+- A change carries `x-crm-in`. 409 `other_workspace` when it is for another one, such as from a page that was open for long.
+- 404 when there is no such workspace, 503 `workspace_away` while it starts, 503 `workspace_shut` when its data cannot be opened.
+
+| Route | Returns |
+|---|---|
+| `GET /workspaces` | `WorkspaceView[]`, the first one first, only those I am in. Topic `workspaces` |
+| `POST /workspaces` `{ name }` | `{ id }`. Only the first person. The new one gets the name, the first person with their login, time zone and currency, and no connection. It works online as well. 409 `no_room` on the free plan of Cloudflare, `moving` while the CRM is about to go online |
+
+**What they say to each other** goes over `ask(workspace, what, body)` (`server/lib/inside.ts`) to `POST /inside/*`, with the header `x-homou-inside`, a code made from the key of this computer. Without it: 404. It runs as the CRM itself, before the door, and is no route for a screen. `others()` is the list of the other ones. It is empty with one workspace, and then nothing is asked.
+
+**One login.** Whoever has the same email in two workspaces has the same id, password, six digits and session in both. Each keeps a copy, and a change is passed on (`tell`, `hear`). What could not be told waits in the setting `held_logins`. The password, the digits and the email each have a time of their own in `member_logins`, and nobody takes over what is older than what they have. Role, rights and status belong to each workspace alone.
+
+- Signing in works at the address of any workspace. The first one counts the tries and checks for all, also when a password is asked for once more (`POST /me/prove`).
+- The same email alone opens nothing. Somebody with a login elsewhere is in at once only under Workspaces in their details, where the person is picked and not the address, and only when whoever adds them is the first person, or may give them a link in a workspace where they are active (`vouches`). Added by email they are invited like anybody new, nothing says that they are known, and their link asks for the password they have instead of a new one. So whoever took an address first has no link, and whoever has the link needs the password.
+- The right person may not know that password, because somebody else took their address. Then the first person makes a link for a new password in the workspace where that login is active. It ends every session, and then the invitation works.
+- Somebody who is brought back gets the login they have elsewhere only when its password is from before they left. Otherwise they are invited, with a link as above.
+- One address, or one link, is used by one at a time: `claiming()` holds it in the first workspace meanwhile. 409 `busy` for the other.
+- A link, "that was not them" and another email for somebody are only for whoever may do that in every workspace that person is in. Otherwise an admin of one could get into another. 403 `no_right` then, which names no workspace the asker is not in.
+- Pausing or removing somebody ends it here and nowhere else. Signing out and a new password count everywhere.
+
+**Shared outside.** Cloudflare, Twilio and Google accounts can be the same in two workspaces. What the CRM makes there has a name for each, and `usedElsewhere()` says what another one uses, so none takes something away from another. A registration for US texts belongs to the workspace that made it or found it first, and no other one shows it or takes a number out of it: 409 `taken`. Supabase is one project for all, see below.
 
 ## The desktop app (`desktop/`)
 There are two. The one people download has everything inside: `npm run app:build` makes it, `docs/RELEASE.md` says how it gets out, and `inside.ts` holds what only it does: updates, the icon that stays, opening with the computer, taking data along. `serve.ts` runs the usual server in a process of the app with `CRM_APP=1`. `CRM_APP_DIR` says where it keeps everything.
@@ -516,12 +546,18 @@ Types in `shared/sync.ts`. The CRM keeps working on its own SQLite file. `server
 | `POST /supabase/work` `{ here? }` | `SupabaseStatus`. Moves the sending and the automations to this computer. `here: false` takes the wish back |
 | `POST /supabase/disconnect` | `SupabaseStatus`. The data stays on both sides |
 
+`projects`, `look`, `connect`, `token` and `disconnect` are for the first workspace. In another one they answer 409 `shared`. With several workspaces these and `choose` in the first one are only for the first person, because the data of all of them goes along. 403 `no_right` for any other owner.
+
 What to know when you change something:
 - **Tables.** `server/sync/tables.ts` works everything out from `server/db/schema.ts`. A migration needs nothing else: Supabase gets it by itself at the next start. Say there if a table or column has to stay on this computer. How to change the database is in `CONTRIBUTING.md`.
 - **Settings.** A setting that only means something on one computer (how far something was read) goes on the list `LOCAL_SETTINGS`. Anything saved with `setSecret` never leaves.
 - **Who does the work.** `duty.mine()` in `server/lib/duty.ts` says whether this computer does it, `duty.here()` whether anything automatic may go out from here: not while automations are on hold. `every()` asks the second and `emit()` the first. A job that sends nothing by itself takes `{ quiet: true }` and goes on during the hold, one about the computer itself `{ everywhere: true }`. What has to be picked up after a restart goes through `onDuty(fn)`, because it also runs when another computer hands over.
 - **Versions.** `DATA` in `server/db/update.ts` is the number of the newest migration. Supabase keeps the same number for what is in it (`crm._meta.data`), every call says which one the CRM has, and `crm._gate` lets nothing through when they differ. `ready()` in `engine.ts` brings both sides together: `convert.ts` reads Supabase into a database of the old version, runs the migrations on a copy and lays the difference aside in `crm._staged`, and `crm.sync_upgrade` puts it in. From its first call on there is only forward, and any computer with the new version can finish it.
 - **`server/sync/setup.sql`** is what runs in the project. Raise `VERSION` in `server/sync/supabase.ts` with every change in it. Connected projects get it by themselves through `crm.sync_renew`.
+- **Workspaces** share one project, the one the first workspace is connected to. Another one has the schema `crm_<id>` and the bucket `crm-files-<id>` (`SCHEMA`, `BUCKET`), made from the same `setup.sql` through `crm.sync_renew`, so nobody pastes a token for it. The Data API only answers for `crm`: what another workspace asks goes through `crm.sync_in`, and `rpc()` does that by itself.
+  - `share()` in `server/services/sync.ts` runs in the first one, every minute and after every change. It tells the others which project it is, the key and which data to keep (`follow`), or that there is none any more. An answer to "which data to keep" reaches each of them once. Where nobody can know, that one asks on its own card (`apart: 'unsure'`).
+  - Every five minutes, and with "Sync now", it asks `crm.sync_workspaces` which ones are in the project, and makes a place for those that are not here (`bringHere`). Only schemas of the CRM are on that list, and only once everything of the first upload is there (`crm.sync_complete`). One that finds no room online is named in `problem`, with what to do.
+  - Which computer does the work is written down for each workspace. "Run it on this computer" in the first one goes for all.
 - **A hosted copy** can use the same steps: `bringUpToDate` lets one process update while the others wait, and refuses while an older one has the database open, and in Supabase only the holder of the work does.
 
 ## Connections and their tests (`server/routes/connections.ts`)
@@ -556,13 +592,23 @@ Settings > Connections > Run it online. The CRM moves to the owner's own account
 
 | File | |
 |---|---|
-| `work.ts` | Who does the work, for the owner's computer: `online.json` next to the database, never in it, because the database moves, comes back as another one and is replaced by backups |
+| `work.ts` | Who does the work, for the owner's computer: `online.json` next to the database, never in it, because the database moves, comes back as another one and is replaced by backups. One file for all workspaces: `pack` is how far the first one got, `others` how far each of the others |
 | `move.ts` | This computer's side, one step after the other: `making`, `copying`, `opening`, `away`, and back `fetching`, `landing`, `here`. `updating` brings a new version up |
-| `online.ts` | The online copy's side. Nothing of the CRM is loaded before everything is there, counted and opened |
+| `online.ts` | The online copy's side, one for each workspace. Nothing of the CRM is loaded before everything is there, counted and opened |
+| `key.ts` | The key both sides know, and the header that says which workspace is meant |
 | `pack.ts` | The whole database and every file in parts of about a megabyte. `shelf.ts` reads and writes the files |
 | `update.ts` | An update of the data tried on a copy |
+| `memory.ts` | How much memory the online copy has, what is on its way, and why that did not come. For a host that offers `memory`, which is only Vercel |
 | `accounts.ts` | The connected accounts. Cloudflare's is the one of the booking page. Vercel's token stays in `online.json` and never goes along |
 | `copy.ts` | Everything in one file, to download online and to go on with on a computer |
+
+**All workspaces together.** They go, come back and are updated in one move, run by the first one. In the others these routes answer 409 `first_workspace`, except `GET /host`, `GET /host/copy`, `POST /host/use-copy` and `POST /host/go-on`. Every step goes through all of them, the first one always first, because it alone decides:
+- Once it is open, the others are opened too. Once it has given up, the others follow. Called off counts only while it is not open yet.
+- One of the others goes on by itself only when the first one runs, and then it does: it asks the first one every half a minute while it stands still. So one that did not answer when the others were opened follows as soon as it is back. An owner who lets the first one go on lets all of them go on.
+- An update is tried on a copy of each. When it would do harm in one, none gets it. All of them are asked before the first one is stopped, for an update and for coming home. When one does not answer, nothing is stopped and the page says so.
+- Whoever hosts them gives `online()` a way to the others (`reach`), says why no more fit (`noRoom`) and makes what a new one needs first (`prepare`), starts one for each with its own `CRM_WORKSPACE`, and lets nobody through to one that is not in `workspaces()` of the first, except with the key.
+- What it sets there: `CRM_HOST`, `CRM_HOST_KEY` (`Plan.hostKey`, without it or with a short one everything is locked), `CRM_MASTER_KEY` (`Plan.masterKey`, opens the saved sign-ins instead of the .key file), `CRM_DOORS` (`team`), `CRM_CLIENT_IP` (the header with where a visitor is, one a visitor cannot write), `CRM_MAX_FILE_MB` (when it is less than 100), `CRM_DATA_DIR` (when there is a disk) and `CRM_WORKSPACE` (for every one but the first).
+- The first one online keeps the list of the others, in its own note. It is part of `OnlineState` (`workspaces`), and the computer learns from it which ones were added there. One that was not made to the end is not in it, and is taken away at the next start.
 
 **Never two, never none.** The old home writes down that it has given up before the new one hears that it may start. Every step can be done again. After a crash the next start goes on where it was.
 - There: the online copy is `ready`, this computer writes `opening`, then says `open`. Called off in between, only the online copy knows whether it had heard, so it is asked.
@@ -576,21 +622,22 @@ Settings > Connections > Run it online. The CRM moves to the owner's own account
 | Route, on the owner's computer | |
 |---|---|
 | `GET /host` | `HostView`. Also online, for owners, with `online: true`. On the free plan of Cloudflare `usage` says how much of today is used up, `{ share, until }`. Once all of it is, every route answers 503 `used_up` with `data.until` |
-| `GET /host/before?host=` | `HostBefore`: what is still to do or to know, and whether email, password and code are set |
+| `GET /host/before?host=` | `HostBefore`: what is still to do or to know, how many workspaces there are, and whether email, password and code are set |
 | `POST /host/vercel` `{ token, account? }`, `DELETE /host/vercel` | Connects Vercel, `HostView` with `accounts` when the token is good for several. 409 without Supabase, because Vercel has no database. Cloudflare is connected with `/cloud/connect` |
-| `POST /host/begin` `{ host }` | `HostView`. 409 `not_connected`, `sign_in`, `apart`, `elsewhere`, `large` or `leftover` with what to do first. Ends the first setup, or the online copy would open on it |
+| `POST /host/begin` `{ host, memory? }` | `HostView`. `memory` in GB is one of `SIZES` in `shared/host.ts`, and the smallest one when it is left out. Only for Vercel. 409 `lacks-<id>` when a workspace is not in Supabase yet and it goes to Vercel, `shut-<id>` when one does not open, `busy` while one is being added. 409 `not_connected`, `sign_in`, `apart`, `elsewhere`, `large` or `leftover` with what to do first. Ends the first setup, or the online copy would open on it |
 | `POST /host/domain` `{ name }`, `GET /host/domains` | An address of the owner's own, null takes it away. While it does not work yet, `GET /host` looks again each time. Once it does, `team_address` changes online, open pages hear `moved`, and the old address leads to the new one. This computer always asks the address the company gave, so a domain that breaks cuts nothing off |
-| `GET /host/copy` | Everything as one file, for an owner online, who types their password first |
-| `POST /host/use-copy` | The body is that file. Counted first, the old data is saved as a backup, automations wait like after going back to a backup. While the CRM is online also `?confirm=start here`, and `&gone=yes` as below |
-| `POST /host/again` `{ token? }`, `POST /host/cancel`, `POST /host/back`, `POST /host/stay` | Try again, stay here, bring it back, leave it online. A `token` takes the place of one that ran out, also while everything runs |
-| `POST /host/remove` | Takes away what was made at the company. Only while the CRM is here |
+| `GET /host/copy` | Everything as one file, for an owner online, who types their password first. With several workspaces only for the first person, because the logins in it open the others too |
+| `POST /host/use-copy` | The body is that file. It is of one workspace and takes the place of that one, which comes back when it is not there any more. The others go on as they are, or, when the CRM was online, with the day of the move. `copyOf(file)` in `shared/host.ts` says which one it is of. Counted first, the old data is saved as a backup, automations wait like after going back to a backup. While the CRM is online also `?confirm=start here`, and `&gone=yes` as below |
+| `POST /host/again` `{ token?, plan? }`, `POST /host/cancel`, `POST /host/back`, `POST /host/stay` | Try again, stay here, bring it back, leave it online. A `token` takes the place of one that ran out, also while everything runs. `plan`: the owner changed the plan at Cloudflare, which the online copy only hears of when it is put up again |
+| `POST /host/memory` `{ gb }` | More or less memory at Vercel. `HostView`, where `memory` is `{ gb, region, next, problem }`: what it has, what is on its way, and why that did not come. Also online, in the first workspace. Only for the first person, with their password. From the computer it goes to the door at Vercel and not through the CRM, so it works when the CRM is too full to open. 409 `busy` while the CRM works and a machine of another size is starting. 502 with what Vercel says no to, or `supabase` when it is Supabase that does not answer, and then nothing has changed. `problem` goes away after an hour. Online `workspaces` is only there for the first person |
+| `POST /host/remove` | Takes away what was made at the company, and what the online copy kept in Supabase. 502 when Supabase does not let it, and then it can be asked once more. Only while the CRM is here |
 | `POST /host/way-in` | `{ link }` for a new password online |
 | `POST /host/give-up` `{ confirm: 'start here', gone? }` | The online copy is gone for good. 409 `still_there` while it runs and cannot be stopped, 409 `unclear` when nobody answers there. `gone`: the owner looked, and it is deleted |
-| `POST /host/go-on` | Online only, for an owner, when it is stopped and the computer that stopped it was silent for ten minutes |
+| `POST /host/go-on` | Online only, for an owner, when it is stopped and the computer that stopped it was silent for ten minutes. In another workspace only for the first person |
 
-All of it is for owners. Moving, coming back, downloading a copy and connecting Vercel ask for the password again, like connecting any account, and write one line into the log that only owners see (`moved` or `exported`, `detail.owners`). The line of coming back is written into the database that comes back (`noteReturn`), because the one here is replaced.
+All of it is for owners. Moving, coming back, downloading a copy, changing the memory and connecting Vercel ask for the password again, like connecting any account. All but the memory write one line into the log that only owners see (`moved` or `exported`, `detail.owners`). The line of coming back is written into the database that comes back (`noteReturn`), because the one here is replaced.
 
-What the two sides say to each other goes to the same addresses online, with `Authorization: Bearer <key>`: `GET state` `OnlineState`, `POST take` (`x-part`: `begin`, 1 to n, `end` or `cancel`), `POST open`, `POST pause`, `POST update`, `GET pack?at=`, `POST address`, `POST way-in`. Without the right key they answer 401, and a copy without a key of its own is locked altogether.
+What the two sides say to each other goes to the same addresses online, with `Authorization: Bearer <key>`: `GET state` `OnlineState`, `POST take` (`x-part`: `begin`, 1 to n, `end` or `cancel`), `POST open`, `POST pause`, `POST update`, `GET pack?at=`, `POST address`, `POST way-in`. The header `x-homou-workspace` says which workspace is meant, and without it the first one is. Whoever gets a question for another one answers 503, so it is asked again. The first one says `POST new`, `POST drop` and `POST open` to the others the same way, and another one says `POST go-on` to the first, with `x-homou-beside`, so nobody takes it for the computer. Without the right key they answer 401, and a copy without a key of its own is locked altogether.
 
 ## Teams (`server/routes/team.ts`, `server/routes/in.ts`, parts in `server/routes/crm.ts`)
 Types in `shared/team.ts`, what may be sent in `shared/inputs.ts`.
@@ -616,7 +663,7 @@ Your picture is there alone too: under My profile, and at the bottom of the menu
 ### The door (`server/lib/door.ts`)
 In front of every route, so no service has to think of it. Two ports: `home` (4747) is for whoever sits at this computer and never asks. `team` (`CRM_TEAM_PORT`, else two more, 4749) always asks, and is only open while somebody besides the first person is `active` or `invited`. Which one it is comes from the port and never from anything that was sent. With an address on the internet (`teamAddress()`) both ask. In this order:
 1. `403` for a request that somebody passed on to `home`, and for a name that is not this door's.
-2. `401 signed_out` without a session. Sessions, role, rights and status are read anew every time.
+2. `401 signed_out` without a session, with `data.at` when the session is good in another workspace. Sessions, role, rights and status are read anew every time.
 3. `409 looking` for a change while looking at it as somebody else.
 4. `403 no_right` when the line of the route in `server/lib/rights.ts` or `lacks()` says so. A route without a line is refused, and `tests/rights.test.ts` fails.
 5. `404` when any id in the address, the query or the body is one they do not see, however deep.
@@ -666,23 +713,26 @@ In front of every route, so no service has to think of it. Two ports: `home` (47
 | `DELETE /me/own-phone` | `{ ok }`. Calls do not ring my own phone any more. Only an owner switches that on (`ringPhone` under `PATCH /team/:id`) |
 | `POST /me/code` `{ code? }` | without: `{ secret, link }` for the app on the phone. With: `{ codes }`, eight for a lost phone, shown once |
 | `DELETE /me/code` | `{ ok }`. 400 once the CRM can be opened from other computers: then everybody needs it |
-| `GET /me/devices`, `DELETE /me/devices/:id` | `{ id, device, seenAt, here }[]`. `:id` may be `others` |
+| `GET /me/devices`, `DELETE /me/devices/:id` | `{ id, device, seenAt, here }[]`, in all workspaces. `:id` may be `others` |
+| `GET /me/workspaces` | `PersonWorkspace[]`: the workspaces I am in |
 
 ### The team, for admins
 | Route | Returns |
 |---|---|
 | `GET /team` | `MemberView[]`, for members `MemberLite[]`. Topic `team` |
-| `POST /team` `addPeopleInput` | `{ added: { id, link }[], known: string[] }`. The person exists at once. `link` is null while nobody else can open the CRM. `mainMailbox` is asked once, when the team begins |
+| `POST /team` `addPeopleInput` | `{ added: { id, link }[], known: string[] }`. The person exists at once. `link` is null while nobody else can open the CRM. With a login from another workspace they join with it, see "One login". 409 `busy` while somebody else adds the same address. `mainMailbox` is asked once, when the team begins |
 | `PATCH /team/:id` `personInput` | `MemberView`. Only an owner makes or changes owners and admins, nobody their own role, nobody gives a right they do not have, only an owner switches `ringPhone` on. The first person's email and password link are nobody else's, not even another owner's |
-| `POST /team/:id/link`, `DELETE /team/:id/link` | `{ link }`, once. It ends the one before. `DELETE` answers `{ ok, removed }`: `removed` when they never joined and had nothing, 409 `has_things` otherwise |
-| `POST /team/:id/link/email` `{ link }` | `{ ok }`. Emails a link that was just made, from the main mailbox. Only ever on a click |
+| `POST /team/:id/link`, `DELETE /team/:id/link` | `{ link }`, once. It ends the one before, and one for a new password ends those from other workspaces too. `DELETE` answers `{ ok, removed }`: `removed` when they never joined and had nothing, 409 `has_things` otherwise |
+| `POST /team/:id/link/email` `{ link }` | `{ ok }`. Emails a link that was just made, from the main mailbox. It may be one to another workspace, which checks it. Only ever on a click |
+| `GET /team/:id/workspaces` | `PersonWorkspace[]`: of the workspaces I am in, which ones they are in, and `mayAdd` where I may add them |
+| `POST /team/:id/workspaces` `intoWorkspaceInput` | `{ workspaces, link }`. The same person there too, who can open it at once. The other workspace checks what I may do. `link` when they still need one, also to join with the login they have |
 | `POST /team/:id/not-them` | `{ link }`. Somebody else used the link: that person is out, and there is a new one |
 | `POST /team/:id/pause`, `POST /team/:id/resume` | `MemberView` |
 | `GET`, `POST` `{ to }`, `DELETE /team/:id/cover` | What waits for somebody who is away, giving it to others, and giving back what is not finished |
 | `POST /team/take-unassigned` | All contacts of nobody are yours |
 | `GET /team/:id/has` | `Has`, counted before somebody is removed |
-| `POST /team/:id/leave` `leavingInput` | `{ clashes }`: how many meetings are at a time when whoever has them now has another one. Password typed lately. Never the first person and never oneself |
-| `POST /team/:id/back` | `{ back, left, link }`. `left`: what somebody changed since and stays. `link`: they need a new one to sign in. After 30 days they come back without their things |
+| `POST /team/:id/leave` `leavingInput` | `{ clashes }`: how many meetings are at a time when whoever has them now has another one. Without `to` their contacts, companies, open opportunities, tasks and coming meetings belong to nobody afterwards. What they won and finished keeps their name. Settings that name them then name nobody, or keep the name where an empty list would mean anybody. The window sends whoever removes them for those (`split.named`). Only this workspace. Password typed lately. Never the first person and never oneself |
+| `POST /team/:id/back` | `{ back, left, link }`. `left`: what somebody changed since and stays. `link`: they need a new one to sign in, also when the password they have in another workspace is newer than the day they left. After 30 days they come back without their things |
 | `POST /team/:id/look`, `DELETE /team/look` | See it as. A cookie, only towards a smaller role, only reading, and nothing personal of theirs. `by`, `me` and `mine` are theirs meanwhile |
 | `GET /team/settings`, `PATCH /team/settings` `{ newContacts?, asked? }` | `TeamSettings`. `ask` holds what is asked once: who rings on numbers that have nobody, and how many contacts belong to nobody |
 | `GET /team/log?who=&what=&before=` | `TeamLogLine[]`. `what`: one or more of `AuditWhat`, with commas. The screen puts `GET /activities?hand=true&by=&before=&skip=` in between: what somebody did by hand, up to that moment, without the first `skip` of it |
@@ -690,12 +740,12 @@ In front of every route, so no service has to think of it. Two ports: `home` (47
 ### Getting in (no sign-in needed)
 | Route | Returns |
 |---|---|
-| `POST /in/password` `{ email, password }` | `{ ok }` with a session, or `{ code: true }` with a cookie for half a sign-in. 403 `no_code` online when the six digits are not set up yet: only a new link leads there |
-| `POST /in/code` `{ code }` | `{ ok }` |
-| `POST /in/link` `{ token }` | `{ kind, name, business, email }`, without using it up. 410 `used` when it does not work any more, with `data.by`, whom to ask |
-| `POST /in/accept` `{ token, password, email? }` | `{ ok }` with a session. `email` when `/in/link` had none. Online every route but `GET /me`, `POST /me/code` and `POST /me/prove` answers 403 `no_code` until the six digits are set up |
+| `POST /in/password` `{ email, password }` | `{ ok }` with a session, or `{ code: true }` with a cookie for half a sign-in. 403 `no_code` online when the six digits are not set up yet: only a new link leads there. `at` when they belong to another workspace: the address to go to |
+| `POST /in/code` `{ code }` | `{ ok, at? }` |
+| `POST /in/link` `{ token }` | `{ kind, name, business, email }`, without using it up. When they have a login in another workspace also `has: true`, `signedIn` (this browser is signed in as them) and `by`, whom to ask when they do not know the password. 410 `used` when it does not work any more, with `data.by`, whom to ask |
+| `POST /in/accept` `{ token, password?, email? }` | `{ ok }` with a session. `email` when `/in/link` had none. After `has` without `password`, once they signed in with `/in/password` and `/in/code`: they are in here with the login they have. 401 `sign_in` before that, 403 `other` when somebody else is signed in, 409 `has_login` for a new password. Online every route but `GET /me`, `POST /me/code` and `POST /me/prove` answers 403 `no_code` until the six digits are set up |
 | `POST /in/lost` | Only at the computer itself: `{ file }`, a page in the data folder that leads to a new password for the first person |
-| `POST /in/out` | `{ ok }`, and the browser forgets what it kept |
+| `POST /in/out` | `{ ok }`, signed out of every workspace, and the browser forgets what it kept |
 
 Wrong tries answer 429 `wait` with `data.until`. `services/sign-in.ts` says in which order.
 

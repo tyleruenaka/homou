@@ -10,11 +10,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { theirs } from '@/features/workspaces/list'
+import { workspaceName } from '@/features/workspaces/name'
 import { api, type ApiError, showError } from '@/lib/api'
 import { dayLabel, phoneText, plural } from '@/lib/format'
 import { useMailboxes, useMe } from '@/lib/queries'
 import { usePeopleInTeam } from './menu'
-import { newLink, type Makes } from './person'
+import { newLink, useWorkspacesOf, type Makes } from './person'
 
 const UNDO_MS = 15_000, WAITS = 5 * 60_000
 /** In the team again, with everything nobody changed since. Without their old password they need a link. */
@@ -39,12 +41,12 @@ function Pick<V extends string>({ label, value, ways, onChange }: { label: strin
 /** Takes somebody out of the team. Who gets their things is chosen already, so it is one click, and one line each for whoever wants it another way. */
 export function LeaveWindow({ id, onClose, ...makes }: Pick<Makes, 'onLink'> & { id: string; onClose: () => void }) {
   const me = useMe()!, { callIt } = usePeople(), p = usePeopleInTeam()?.find(x => x.id === id), boxes = useMailboxes().data, { data: has } = useQuery({ queryKey: ['team', 'has', id], queryFn: () => api.get<Has>(`/team/${id}/has`), refetchOnMount: 'always' })
-  const [to, setTo] = useState<Give>({ kind: 'member', id: me.id }), [split, setSplit] = useState<Leaving['split']>({}), [mailbox, setMailbox] = useState<Leaving['mailbox']>('keep'), [messages, setMessages] = useState<Leaving['messages']>('send'), [busy, setBusy] = useState(false)
+  const [to, setTo] = useState<Give>({ kind: 'nobody' }), [split, setSplit] = useState<Leaving['split']>({}), [mailbox, setMailbox] = useState<Leaving['mailbox']>('keep'), [messages, setMessages] = useState<Leaving['messages']>('send'), [busy, setBusy] = useState(false)
+  const also = theirs(useWorkspacesOf(id)).filter(w => !w.here).map(w => workspaceName(w.name))
   if (!p) return null
   const first = firstName(p.name)
-  // Somebody has to be at a meeting, and somebody has to look after what goes on by itself.
-  const goes = (k: LeaveKind): Give => split?.[k] ?? (to.kind === 'nobody' && (k === 'appointments' || k === 'named') ? { kind: 'member', id: me.id } : to)
-  const called = (g: Give, nobody = 'Nobody', several = 'Shared out') => (g.kind === 'member' ? callIt(g.id) : g.kind === 'shared' ? several : nobody), whom = (g: Give, nobody: string) => (g.kind === 'member' ? (g.id === me.id ? 'you' : callIt(g.id)) : nobody)
+  const goes = (k: LeaveKind): Give => split?.[k] ?? (to.kind === 'nobody' && k === 'named' ? { kind: 'member', id: me.id } : to)
+  const called = (g: Give, nobody = 'Unassigned', several = 'Shared out') => (g.kind === 'member' ? callIt(g.id) : g.kind === 'shared' ? several : nobody), whom = (g: Give, nobody: string) => (g.kind === 'member' ? (g.id === me.id ? 'you' : callIt(g.id)) : nobody)
   const shares = to.kind === 'shared' ? to.people : null, ready = !!has && (!shares || ((shares === 'everyone' || shares.length > 0) && sharesAddUp(shares)))
   const remove = async () => {
     setBusy(true)
@@ -57,11 +59,11 @@ export function LeaveWindow({ id, onClose, ...makes }: Pick<Makes, 'onLink'> & {
     } catch (err) { if ((err as ApiError).code !== 'cancelled') showError(err) }
     setBusy(false)
   }
-  const who = (label: string, kinds: LeaveKind[], nobody = 'Nobody', several?: string) => {
+  const who = (label: string, kinds: LeaveKind[], nobody = 'Unassigned', several?: string) => {
     const g = goes(kinds[0])
     return <PersonPicker align="end" without={id} value={g.kind === 'member' ? g.id : g.kind === 'nobody' ? null : undefined} nobody={nobody} onChange={x => setSplit(s => ({ ...s, ...Object.fromEntries(kinds.map(k => [k, x ? { kind: 'member', id: x } : { kind: 'nobody' }])) }))}><Button type="button" variant="ghost" size="sm" aria-label={`${label}: ${called(g, nobody, several)}`} className={QUIET}><span className="truncate">{called(g, nobody, several)}</span><ChevronDown className="size-3.5" /></Button></PersonPicker>
   }
-  const theirs = boxes?.filter(b => p.mailboxes.includes(b.id)) ?? [], uses = theirs.reduce((n, b) => n + b.automations, 0), mails = theirs.map(b => b.email).join(', ') || plural(p.mailboxes.length, 'mailbox', 'mailboxes'), rings = has ? has.numbers - p.numbers.length : 0
+  const own = boxes?.filter(b => p.mailboxes.includes(b.id)) ?? [], uses = own.reduce((n, b) => n + b.automations, 0), mails = own.map(b => b.email).join(', ') || plural(p.mailboxes.length, 'mailbox', 'mailboxes'), rings = has ? has.numbers - p.numbers.length : 0
   const lines = has && [
     has.contacts + has.companies > 0 && <Line key="contacts" side={who('Contacts', ['contacts', 'companies'])}>{itemsText({ contacts: has.contacts, companies: has.companies })}</Line>,
     has.opportunities + has.tasks > 0 && <Line key="work" side={who('Opportunities and tasks', ['opportunities', 'tasks'])}>{[has.opportunities && plural(has.opportunities, 'open opportunity', 'open opportunities'), has.tasks && plural(has.tasks, 'task')].filter(Boolean).join(', ')}</Line>,
@@ -71,7 +73,7 @@ export function LeaveWindow({ id, onClose, ...makes }: Pick<Makes, 'onLink'> & {
     p.mailboxes.length > 0 && <Line key="mailbox" side={<Pick label="Mailbox" value={mailbox} onChange={setMailbox} ways={{ keep: `Kept for ${whom(goes('contacts'), 'the team')}`, disconnect: 'Disconnected' }} />}>{mails}</Line>,
     !!namedText(has) && <Line key="named" side={who('Automations, agents and appointment types', ['named'])}>{namedText(has)}</Line>,
   ].filter(Boolean) as ReactNode[], any = !!lines?.length
-  const notes = has && [has.appointments > 0 && boxes?.length && 'Guests get a new invitation from Google.', p.mailboxes.length > 0 && mailbox === 'keep' && `${first} can still open ${p.mailboxes.length === 1 ? mails : 'these mailboxes'} until you change the password at Google.`, mailbox === 'disconnect' && uses > 0 && `${uses === 1 ? 'An automation sends' : `${uses} automations send`} from ${p.mailboxes.length === 1 ? 'it' : 'them'} and ${uses === 1 ? 'waits' : 'wait'} until you choose another mailbox.`, `You can bring ${first} back for 30 days.`].filter(Boolean).join(' ')
+  const notes = has && [has.appointments > 0 && boxes?.length && 'Guests get a new invitation from Google.', p.mailboxes.length > 0 && mailbox === 'keep' && `${first} can still open ${p.mailboxes.length === 1 ? mails : 'these mailboxes'} until you change the password at Google.`, mailbox === 'disconnect' && uses > 0 && `${uses === 1 ? 'An automation sends' : `${uses} automations send`} from ${p.mailboxes.length === 1 ? 'it' : 'them'} and ${uses === 1 ? 'waits' : 'wait'} until you choose another mailbox.`, also.length > 0 && `${first} stays in ${new Intl.ListFormat('en-GB').format(also)}.`, `You can bring ${first} back for 30 days.`].filter(Boolean).join(' ')
   return (
     <Dialog open onOpenChange={o => { if (!o && !busy) onClose() }}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && !busy) { e.preventDefault(); void remove() } }}>

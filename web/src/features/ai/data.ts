@@ -3,6 +3,7 @@ import type { AgentTemplate, AgentView, AiRunView, AiStatus, ApprovalView, ToolI
 import type { ModelChoice } from '@shared/models'
 import type { AiStep, ContactView } from '@shared/types'
 import { api, ApiError, offline, qs } from '@/lib/api'
+import { at, FROM_HERE } from '@/lib/place'
 import { queryClient, useAccount, useConnections, useMe, usePref } from '@/lib/queries'
 
 export const STATUS = ['ai', 'status']
@@ -45,7 +46,7 @@ export type ChatQuestion = { threadId: string | null; message: string; context?:
 type ChatEvents = { onStart: (ids: { runId: string; threadId: string }) => void; onText: (delta: string) => void; onStep: (step: AiStep) => void; /** AI takes the owner to a screen. */ onOpen?: (path: string) => void }
 /** Asks one question and reads the answer as it is written. */
 export async function streamChat(input: ChatQuestion, on: ChatEvents): Promise<AiRunView> {
-  const res = await fetch('/api/ai/chat', { method: 'POST', headers: { 'x-crm': '1', 'content-type': 'application/json' }, body: JSON.stringify(input) }).catch(() => { throw offline() })
+  const res = await fetch(at('/api/ai/chat'), { method: 'POST', headers: { ...FROM_HERE, 'content-type': 'application/json' }, body: JSON.stringify(input) }).catch(() => { throw offline() })
   if (!res.ok || !res.body) { const json = await res.json().catch(() => null); throw new ApiError(json?.error ?? 'Something went wrong', json?.code ?? 'internal', json?.data) }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''

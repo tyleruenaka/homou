@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { api, qs, showError } from '@/lib/api'
+import { at, BASE } from '@/lib/place'
 import { TEAM_DOOR, useMe, usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { consoleUrl, LINKS } from './google-steps'
@@ -37,7 +38,7 @@ export async function openGoogle(input: Asked = {}) {
   if (TEAM_DOOR) try { await api.post('/me/prove') } catch (err) { return showError(err) }
   const tag = crypto.randomUUID(), [w, h] = [520, 700]
   let to = `/google/open${qs({ tag, account: input.account, email: input.email, calendar: input.calendar || null, mine: input.mine || null })}`
-  if (FROM_APP) try { to = (await api.post<{ url: string }>(to)).url } catch (err) { return showError(err) } else to = `/api${to}`
+  if (FROM_APP) try { to = (await api.post<{ url: string }>(to)).url } catch (err) { return showError(err) } else to = at(`/api${to}`)
   const win = window.open(to, 'google-sign-in', `popup,width=${w},height=${h},left=${Math.round(screenX + (outerWidth - w) / 2)},top=${Math.round(screenY + (outerHeight - h) / 2)}`)
   // The desktop app hands it to the browser and has no window to give back.
   if (!win && !navigator.userAgent.includes('Electron')) return void toast.error('Your browser blocked the Google window. Allow pop-ups for this page, then try again.')
@@ -135,7 +136,7 @@ function WhatNext({ code, email, className }: { code: string; email?: string; cl
       case 'internal': return <><p>On the Audience page choose <b className={strong}>Make external</b>, then <b className={strong}>Publish app</b>, and try again.</p><Away href={at('auth/audience')}>Open Audience</Away></>
       case 'address': return <><p>Open your client, add this under <b className={strong}>Authorized redirect URIs</b> and save. Google can take a few minutes to notice.</p>{google && <CopyLine text={google.app.redirectUri} label="Copy the address" />}<Away href={at(`auth/clients/${id ?? ''}`)}>Open client</Away></>
       case 'personal': return <p>It was made in Personal mode, which cannot be changed later. Make another app that is open to everyone. Settings, Connections, Google shows how.</p>
-      case 'browser': return <><p>Open the CRM in Chrome, Safari or another browser, and sign in from there.</p><CopyLine text={location.origin} label="Copy the address of the CRM" /></>
+      case 'browser': return <><p>Open the CRM in Chrome, Safari or another browser, and sign in from there.</p><CopyLine text={location.origin + BASE} label="Copy the address of the CRM" /></>
       case 'full': return <p>An app that Google has not checked itself takes 100 accounts in total, and that number never goes back down. Make a second app in a new project and paste it under Settings, Connections, Google.</p>
       case 'gone': return <><p>Google does not know your app any more. Restore it within 30 days, or make a new one and paste it under Settings, Connections, Google.</p><Away href={at('auth/clients')}>Open clients</Away></>
       case 'gmail_off': case 'calendar_off': return <Away href={at(`apis/library/${code === 'gmail_off' ? 'gmail' : 'calendar-json'}.googleapis.com`)}>{code === 'gmail_off' ? 'Turn on Gmail' : 'Turn on Calendar'}</Away>

@@ -144,3 +144,12 @@ it('cleans the Sent copy too when the line went dead while sending', async () =>
   expect(inSent(inbox.email)).toHaveLength(1)
   expect(text(inSent(inbox.email)[0], 'text/html')).not.toMatch(/\.gif/)
 })
+it('goes on with the Sent copy when another workspace with the same Gmail sent it, and this one looked in between', async () => {
+  const { contact } = person(), copy = (body: string) => google.deliver(`From: ${google.email}\nTo: ${contact.email}\nSubject: Two copies\nMessage-ID: <two-copies@mail.test>\n\n${body}`, { labels: ['SENT'] })
+  const first = copy('Tracked')
+  expect(await checkGoogle()).toBeNull()
+  const second = copy('Clean')
+  google.relabel(first.id, ['TRASH'], [])
+  expect(await checkGoogle()).toBeNull()
+  expect(listMessages({ contactId: contact.id, limit: 50 })).toMatchObject([{ status: 'sent', error: null, providerId: second.id }])
+})

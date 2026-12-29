@@ -1,27 +1,6 @@
 import type { HostCard, HostKey } from '../../shared/host.ts'
 
-/**
- * THE CONTRACT between the core (move.ts, pack.ts, online.ts) and a host (cloudflare.ts, vercel.ts).
- *
- * 1. This file: what runs on the owner's computer and talks to the company. It makes, updates, looks at and removes the online copy. It never sees anybody's data.
- * 2. What runs there: `online()` from online.ts, the same server behind two locks. A host starts it and hands it requests, nothing else:
- *      const crm = await online({ restart })          // never throws: a copy that cannot start is locked and says why
- *      crm.fetch(request, env)                        // for every request, the screens too
- *      await crm.stop()                               // when the host says that this one is about to end
- *      crm.needed()                                   // false: nothing would be missed if it did not run
- *    It brings its own `/api/host/*` with the key. The host does not check anything itself, and starts nothing of the CRM by itself.
- * 3. The environment there:
- *      CRM_HOST         'cloudflare' | 'vercel'
- *      CRM_HOST_KEY     Plan.hostKey. Without it, or with a short one, everything is locked
- *      CRM_MASTER_KEY   Plan.masterKey, 32 bytes as base64. Opens the saved sign-ins, instead of the .key file
- *      CRM_DOORS        'team'
- *      CRM_CLIENT_IP    the header in which this host says where a visitor is, one that a visitor cannot write himself
- *      CRM_MAX_FILE_MB  how large a file may be that somebody adds, when that is less than 100
- *      CRM_DATA_DIR     where the database and the files are, if there is a disk
- *      package.json has to be readable at ROOT (server/lib/paths.ts), the version is read from it
- * 4. Files go through shelf.ts, which a host without a disk replaces (like server/lib/paths.ts and node:fs).
- */
-
+export const NOT_CLEARED = 'not_cleared'
 /** What a host made, by the ids it was given for them. Kept on the owner's computer, sealed. */
 export type Made = {
   token: string
@@ -47,7 +26,10 @@ export type Plan = {
   parts: Record<string, string>
   /** Its key was changed at the company. Everything goes there once more, also when nothing looks new. */
   anew?: boolean
+  workspaces?: number
+  memory?: number
 }
+export type Size = { gb: number; region: string | null; machine?: number; next?: { gb: number; machine: number; trouble: string | null } | null }
 /** `records`: what the owner enters where the domain is looked after, until it works. `problem`: in plain words, when it cannot work like this. */
 export type Domain = { works: boolean; records: { type: string; name: string; value: string }[]; problem?: string }
 export type Host = {
@@ -78,4 +60,6 @@ export type Host = {
   domains?(made: Made): Promise<string[]>
   /** What this host cannot hold, in bytes. Looked at before the move, and named to the owner. Left out: no limit that matters. */
   limits?: { row?: number; file?: number; total?: number }
+  memory?: { own(): Size; look(made?: Made): Promise<Size>; change(gb: number, made?: Made): Promise<Size> }
+  lacks?(): string | null
 }

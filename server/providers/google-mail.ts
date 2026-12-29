@@ -223,7 +223,7 @@ async function bringIn(id: string, how: How = {}): Promise<number | undefined> {
       db.update(messages).set({ status: 'sent', error: null, provider: 'gmail', providerId: refOf(id), threadId: mail.threadId, rfcMessageId }).where(eq(messages.id, ours.id)).run()
       noteSent(ours.id, false, at)
       changed('messages', 'conversations')
-    }
+    } else if (ours.status === 'sent' && (ours.mailboxId ?? MAIN) === currentAccount()) db.update(messages).set({ providerId: refOf(id), threadId: mail.threadId }).where(eq(messages.id, ours.id)).run()
     return at
   }
   // The owner does not want this mailbox's email here, but answers to what the CRM sent from it still count.

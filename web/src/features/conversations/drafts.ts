@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { FileRow } from '@shared/types'
+import { own } from '@/lib/place'
 
 /** `loose` files were uploaded just for this message, so taking them off deletes them. */
 export type DraftFile = FileRow & { loose?: boolean }
@@ -33,7 +34,7 @@ export type Draft = {
 export const EMPTY: Draft = { text: '', html: '', files: [] }
 export const hasContent = (d: Draft | undefined) => !!d && !!(d.text.trim() || d.html || d.files.length)
 
-const KEY = 'crm-drafts'
+const KEY = own('crm-drafts')
 let drafts: Record<string, Draft> = {}
 const load = () => { try { drafts = JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { /* unreadable, start fresh */ } }
 load()

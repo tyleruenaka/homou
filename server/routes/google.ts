@@ -8,6 +8,7 @@ import { changed } from '../lib/bus.ts'
 import { visitorOf } from '../lib/door.ts'
 import { AppError, notConnected } from '../lib/errors.ts'
 import { body } from '../lib/http.ts'
+import { BASE, WORKSPACE } from '../lib/paths.ts'
 import { accountIds, addressAdded, describeProblem, finishSignIn, handedBy, handOver, inAccount, signInView, takeOver, type Began } from '../providers/google-auth.ts'
 import { checkGoogle, googleStatus, updateGoogleSettings } from '../providers/google-sync.ts'
 import { assertProved } from '../services/logins.ts'
@@ -30,7 +31,7 @@ googleRoutes.post('/app', async c => c.json(await saveGoogleApp(await body(c, z.
 /** The owner added the outside address at Google. */
 googleRoutes.post('/address', c => { addressAdded(); return c.json(googleStatus(visitorOf(c).door)) })
 /** What tells the browser a sign-in was begun in from any other. With https the browser itself holds a name like this to one address. */
-const browserCookie = (c: Context) => (isSecure(c) ? '__Host-crm-google' : 'crm-google')
+const browserCookie = (c: Context) => `${isSecure(c) ? '__Host-' : ''}crm-google${WORKSPACE && `-${WORKSPACE}`}`
 function mark(c: Context): string {
   const browser = newToken()
   setCookie(c, browserCookie(c), browser, { path: '/', httpOnly: true, secure: isSecure(c), sameSite: 'Lax', maxAge: 15 * 60 })
@@ -60,9 +61,9 @@ googleRoutes.get('/open', c => {
 googleRoutes.post('/open', c => c.json({ url: handOver(open(c)) }))
 /** Says whose sign-in it is first. Otherwise somebody could be sent a link that puts their mailbox into the name of another. */
 googleRoutes.get('/go', c => {
-  const ticket = c.req.query('ticket') ?? '', who = handedBy(ticket), late = () => done(c, 'This link is not good any more', 'Go back to Homou and start again there.', { href: '/', label: 'Open Homou' })
+  const ticket = c.req.query('ticket') ?? '', who = handedBy(ticket), late = () => done(c, 'This link is not good any more', 'Go back to Homou and start again there.', { href: `${BASE}/`, label: 'Open Homou' })
   if (!who) return late()
-  if (c.req.query('yes') !== '1') return done(c, 'Connect a Google account to Homou', `It is connected for ${who.name}. Go on only if you just started this in Homou yourself.`, { href: `/api/google/go?ticket=${encodeURIComponent(ticket)}&yes=1`, label: 'Go on to Google' })
+  if (c.req.query('yes') !== '1') return done(c, 'Connect a Google account to Homou', `It is connected for ${who.name}. Go on only if you just started this in Homou yourself.`, { href: `${BASE}/api/google/go?ticket=${encodeURIComponent(ticket)}&yes=1`, label: 'Go on to Google' })
   const url = takeOver(ticket, mark(c))
   return url ? c.redirect(url) : late()
 })

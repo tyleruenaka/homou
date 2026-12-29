@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { PhoneStatus } from '@shared/views'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { fileUrl } from '@/features/files/files'
 import { Timer } from '@/features/phone/timer'
 import { checkMicrophone } from '@/features/phone/use-line'
 import { api, showError, uploadFile } from '@/lib/api'
@@ -49,7 +50,7 @@ export function VoiceGreeting({ who, spoken }: { who: string; spoken: PhoneStatu
   )
   return (
     <div className="space-y-2">
-      {spoken && player(`/api/files/${spoken.fileId}/content`, 'The greeting callers hear')}
+      {spoken && player(fileUrl({ id: spoken.fileId }), 'The greeting callers hear')}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={busy || back.isPending} onClick={() => void record()}><Mic />{spoken ? 'Record again' : 'Record your own'}</Button>
         <Button size="sm" variant={spoken ? 'outline' : 'ghost'} disabled={busy || back.isPending} onClick={() => input.current?.click()}>{busy ? <Spinner /> : <Upload />}Add a file</Button>

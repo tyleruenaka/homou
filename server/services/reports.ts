@@ -10,6 +10,7 @@ import { contacts, conversations, db } from '../db/index.ts'
 import { asCrm, currentActor } from '../lib/bus.ts'
 import { startOf } from '../lib/day.ts'
 import { AppError } from '../lib/errors.ts'
+import { WORKSPACE } from '../lib/paths.ts'
 import { getAccount, getPref } from '../lib/settings.ts'
 import { listAppointments } from './calendars.ts'
 import { contactsById } from './contacts.ts'
@@ -83,7 +84,7 @@ function setupSteps(): TodayView['setup'] {
     { key: 'about', label: 'Tell AI what your business does', done: !!getAccount().aboutBusiness.trim(), link: '/settings/business#about' },
     { key: 'contacts', label: 'Add your first contacts', done: !!db.select({ id: contacts.id }).from(contacts).where(eq(contacts.sample, false)).limit(1).get(), link: '/contacts' },
     // One of a topic is enough. Code is for the few who sell software, so nobody is asked about it here.
-    ...TOPICS.filter(t => t.key !== 'knowledge' && !(t.key === 'data' && online === 'cloudflare')).map(t => (t.key === 'website'
+    ...TOPICS.filter(t => t.key !== 'knowledge' && !(t.key === 'data' && (online === 'cloudflare' || (WORKSPACE && me && me.id !== FIRST_ID)))).map(t => (t.key === 'website'
       ? { key: t.key, label: 'Booking links and website chat', done: has.cloud, link: cardLink('cloud') }
       : { key: t.key, label: t.name, done: t.cards.some(c => has[c.key]), link: t.cards.length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
     { key: 'online', label: 'Run it online', done: !!online, link: '/settings/connections#online' },

@@ -45,6 +45,7 @@ export function team(): Person[] {
 }
 /** Who can be given something: whoever is here, and whoever was added and has not joined yet. */
 export const isHere = (p: Pick<Person, 'status'>) => p.status === 'active' || p.status === 'invited'
+export const isIn = (p: Pick<Person, 'status'>) => p.status !== 'left' && p.status !== 'leaving'
 /** The person behind what is going on right now. Null: the CRM itself, or there is no team. */
 export const acting = () => memberOf(currentActor().by)
 /** What to call whoever this row says did it. Rows without a person are the first one's. */

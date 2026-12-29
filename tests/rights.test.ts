@@ -9,7 +9,7 @@ type Person = Parameters<typeof may>[0]
 const person = (role: Person['role'], rights: Person['rights'] = {}, more: Partial<Person> = {}): Person => ({ id: role === 'owner' ? 'owner' : `some-${role}`, role, status: 'active', rights, ...more })
 const owner = person('owner'), admin = person('admin'), member = person('member'), all = Object.keys(RIGHTS) as Right[]
 
-const routes = [...new Set(app.routes.filter(r => r.method !== 'ALL' && r.path.startsWith('/api/')).map(r => `${r.method} ${r.path.slice(4)}`))]
+const routes = [...new Set(app.routes.filter(r => r.method !== 'ALL' && r.path.startsWith('/api/') && !r.path.startsWith('/api/inside/')).map(r => `${r.method} ${r.path.slice(4)}`))]
 
 // ---- The same once more: slow, one piece of the address after the other ----
 
@@ -39,6 +39,14 @@ const seeded = (seed: number) => { const next = () => { seed = (seed + 0x6d2b79f
 describe('the list', () => {
   it('has a line for every route', () => {
     expect(routes.filter(r => !ruleOf(...(r.split(' ') as [string, string]))), 'Write down who may do this, in server/lib/rights.ts').toEqual([])
+  })
+  it('has none for the line between workspaces, which only the program itself can use', async () => {
+    const inside = app.routes.filter(r => r.method === 'POST' && r.path.startsWith('/api/inside/'))
+    expect(inside.length).toBeGreaterThan(8)
+    for (const door of ['home', 'team']) for (const r of inside) for (const pass of [undefined, 'x'.repeat(43)]) {
+      const res = await app.request(`http://localhost:${door === 'home' ? 4747 : 4749}${r.path}`, { method: 'POST', headers: { host: `localhost:${door === 'home' ? 4747 : 4749}`, 'x-crm': '1', ...(pass && { 'x-homou-inside': pass }) } }, { door })
+      expect([res.status, await res.json()], r.path).toEqual([404, { error: 'Not found', code: 'not_found' }])
+    }
   })
   it('has no line that fits nothing', () => {
     const used = new Set(routes.map(slowRule))
@@ -105,7 +113,7 @@ describe('requests', () => {
   }, 60_000)
 
   it.each([
-    ['POST /supabase/connect', 'owner'], ['POST /backups', 'owner'], ['POST /backups/x/restore', 'owner'], ['POST /phone/buy', 'owner'], ['POST /phone/lines/x/give-back', 'owner'], ['POST /phone/registration/send', 'owner'], ['POST /ai/connect', 'owner'], ['POST /account/practice', 'owner'], ['POST /google/app', 'owner'], ['POST /cloud/connect', 'owner'], ['POST /knowledge/github/connect', 'owner'], ['GET /supabase/sql', 'owner'],
+    ['POST /workspaces', 'owner'], ['GET /workspaces', 'member'], ['POST /supabase/connect', 'owner'], ['POST /backups', 'owner'], ['POST /backups/x/restore', 'owner'], ['POST /phone/buy', 'owner'], ['POST /phone/lines/x/give-back', 'owner'], ['POST /phone/registration/send', 'owner'], ['POST /ai/connect', 'owner'], ['POST /account/practice', 'owner'], ['POST /google/app', 'owner'], ['POST /cloud/connect', 'owner'], ['POST /knowledge/github/connect', 'owner'], ['GET /supabase/sql', 'owner'],
     ['PATCH /account', 'admin'], ['PATCH /phone/lines/x', 'admin'], ['PATCH /mailboxes', 'admin'], ['DELETE /mailboxes/x', 'admin'],
     ['POST /contacts/delete', 'admin'], ['DELETE /companies/x', 'admin'], ['POST /conversations/x/not-a-contact', 'admin'], ['POST /contacts/import', 'admin'], ['POST /contacts/message', 'admin'], ['POST /workflows', 'admin'], ['POST /ai/agents/x/run', 'admin'], ['PATCH /pipelines/x', 'admin'], ['PATCH /calendars/rules', 'admin'], ['GET /leads/files', 'admin'],
     ['GET /contacts', 'member'], ['PATCH /contacts/x', 'member'], ['POST /messages', 'member'], ['PATCH /conversations/x', 'member'], ['DELETE /conversations/x/not-a-contact', 'member'], ['POST /phone/dial', 'member'], ['POST /ai/chat', 'member'], ['GET /reports/overview', 'member'], ['GET /pipelines', 'member'], ['POST /tags', 'member'],
@@ -115,7 +123,7 @@ describe('requests', () => {
     expect(await said(method, address)).toEqual([true, from !== 'owner', from === 'member'])
   })
   it('keeps what is on the computer at the computer', async () => {
-    for (const [method, address] of [['GET', '/leads/app'], ['POST', '/leads/app/open'], ['GET', '/leads/downloads']]) {
+    for (const [method, address] of [['GET', '/leads/app'], ['GET', '/leads/app/sites'], ['POST', '/leads/app/open'], ['GET', '/leads/downloads']]) {
       ask = c => (['home', 'team'] as const).map(way => may(owner, ruleFor(c)!, way, c))
       expect(await said(method, address), address).toEqual([true, false])
     }

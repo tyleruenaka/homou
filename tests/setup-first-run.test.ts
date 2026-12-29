@@ -136,7 +136,7 @@ describe('where the CRM runs', () => {
     startFirstRun()
     expect((await api('POST', '/host/begin', { host: 'cloudflare' })).status).toBe(409)
     expect(getSetting('first_run')).not.toBeNull()
-    vi.spyOn(move, 'begin').mockReturnValue(move.view())
+    vi.spyOn(move, 'begin').mockResolvedValue(move.view())
     expect((await api('POST', '/host/begin', { host: 'cloudflare' })).status).toBe(200)
     expect(getSetting('first_run')).toBeNull()
   })

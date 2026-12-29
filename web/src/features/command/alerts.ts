@@ -5,6 +5,7 @@ import type { NoticeKind, Notices } from '@shared/team'
 import type { Notification } from '@shared/types'
 import { tellApp } from '@/features/leads/app'
 import { api, showError } from '@/lib/api'
+import { own } from '@/lib/place'
 import { useMe } from '@/lib/queries'
 
 const KEY = ['notifications']
@@ -41,7 +42,7 @@ export function showAlert(title: string, { onOpen, ...options }: NotificationOpt
   } catch { return null }
 }
 
-const LOOKING = 'crm-looking'
+const LOOKING = own('crm-looking')
 export const somebodyLooks = async () => document.hasFocus() || new Promise<boolean>(done => {
   const tabs = new BroadcastChannel(LOOKING), say = (looks: boolean) => { tabs.close(); done(looks) }
   tabs.onmessage = e => { if (e.data === 'me') say(true) }

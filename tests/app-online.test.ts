@@ -67,11 +67,16 @@ it('brings an export into the CRM online, as whoever is signed in there', async 
   hoisted.url = `${ONLINE}/leads`
   hoisted.downloads[0](null, item, null)
   done[0](null, 'completed')
-  await vi.waitFor(() => expect(hoisted.told.at(-1)).toEqual({ on: 'export', fileId: 'file-1', name: 'people.csv' }))
+  await vi.waitFor(() => expect(hoisted.told.at(-1)).toEqual({ on: 'export', fileId: 'file-1', name: 'people.csv', place: '' }))
   expect(hoisted.sent).toEqual([{ url: `${ONLINE}/api/leads/files?name=people.csv&site=apollo`, method: 'POST', body: 'Name,Email\nAna,ana@example.com', credentials: 'include' }])
+  asks({ do: 'open', id: 'apollo', url: 'https://app.example.org/' }, `${ONLINE}/w/ab12cd34/leads`)
+  hoisted.url = `${ONLINE}/leads`
+  hoisted.downloads[0](null, item, null)
+  done[1](null, 'completed')
+  await vi.waitFor(() => expect(hoisted.sent.at(-1)!.url).toBe(`${ONLINE}/w/ab12cd34/api/leads/files?name=people.csv&site=apollo`))
 })
 
-const SMALL = ['/api/files/1/content', '/api/calendars/1/preview?show=pick', '/api/widget/preview?show=privacy', '/api/supabase/sql']
+const SMALL = ['/api/files/1/content', '/w/ab12cd34/api/files/1/content', '/api/calendars/1/preview?show=pick', '/api/widget/preview?show=privacy', '/api/supabase/sql']
 it('opens what the CRM answers with itself in a window of the app, which is signed in', () => {
   hoisted.browser.length = 0
   for (const at of SMALL) {
@@ -82,7 +87,7 @@ it('opens what the CRM answers with itself in a window of the app, which is sign
 })
 it('leaves Google, whole screens and everybody else to the normal browser', () => {
   hoisted.browser.length = 0
-  const links = [`${ONLINE}/api/google/go?ticket=x`, `http://localhost:${process.env.CRM_PORT}/api/google/open`, `${ONLINE}/contacts/1`, 'https://example.com/', ...SMALL.map(at => `https://somebody.example.org${at}`)]
+  const links = [`${ONLINE}/api/google/go?ticket=x`, `${ONLINE}/w/ab12cd34/api/google/open`, `${ONLINE}/w/ab12cd34/contacts/1`, `http://localhost:${process.env.CRM_PORT}/api/google/open`, `${ONLINE}/contacts/1`, 'https://example.com/', ...SMALL.map(at => `https://somebody.example.org${at}`)]
   for (const url of links) expect([url, hoisted.opens({ url }).action]).toEqual([url, 'deny'])
   expect(hoisted.browser).toEqual(links)
 })

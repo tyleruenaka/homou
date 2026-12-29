@@ -10,12 +10,12 @@ export type ProjectLook = {
   /** The CRM that is in it already. */
   found: FoundCrm | null
 }
-export type FoundCrm = { people: number; rows: number; lastUsedAt: number | null; computers: { name: string; seenAt: number }[] }
+export type FoundCrm = { people: number; rows: number; lastUsedAt: number | null; computers: { name: string; seenAt: number }[]; workspaces?: number }
 /** Which data stays when both sides have some. */
 export type Keep = 'theirs' | 'mine'
 
 export type SupabaseStatus = {
-  project: { ref: string; name: string; organization: string; tablesUrl: string } | null
+  project: { ref: string; name: string; organization: string; schema: string; tablesUrl: string } | null
   /** down: bringing everything here for the first time. up: sending everything there. live: in step. */
   phase: 'down' | 'up' | 'live' | null
   progress: { done: number; total: number } | null
@@ -26,7 +26,7 @@ export type SupabaseStatus = {
   waiting: number
   offline: boolean
   /** fix: open `url`, paste a new token, choose which data stays, update the CRM on this computer (`command` is for the terminal) or on the other one, or nothing to do but wait. */
-  problem: { message: string; fix: 'open' | 'token' | 'choose' | 'update' | 'other' | null; url?: string; command?: string; quiet?: true } | null
+  problem: { message: string; fix: 'open' | 'token' | 'choose' | 'update' | 'other' | 'first' | null; url?: string; command?: string; quiet?: true } | null
   /** Records Supabase would not take. */
   refused: { table: string; name: string; error: string }[]
   files: { waiting: number; tooBig: { name: string; size: number }[] }

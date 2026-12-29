@@ -33,12 +33,13 @@ const saveSettings = (patch: { newContacts: NewContacts }) => {
 
 export function TeamSettings() {
   const me = useMe(), people = usePeopleInTeam(), { data: settings } = useQuery({ queryKey: SETTINGS, queryFn: () => api.get<Settings>('/team/settings') }), { phone, google: mail } = useConnections().data ?? {}, google = mail?.connected ?? false
-  const [params, setParams] = useSearchParams(), [adding, setAdding] = useState(false), [log, setLog] = useState(false), [find, setFind] = useState(''), [link, setLink] = useState<{ p: MemberView; link: string }>(), [shown, setShown] = useState(false), [leaving, setLeaving] = useState<string>(), [old, setOld] = useState(false)
+  const [params, setParams] = useSearchParams(), [log, setLog] = useState(false), [find, setFind] = useState(''), [link, setLink] = useState<{ p: MemberView; link: string }>(), [shown, setShown] = useState(false), [leaving, setLeaving] = useState<string>(), [old, setOld] = useState(false)
   if (!me) return null
-  const show = (id: string | null) => setParams(now => { const next = new URLSearchParams(now); if (id) next.set('person', id); else next.delete('person'); return next })
+  const put = (key: 'person' | 'add', value: string | null) => setParams(now => { const next = new URLSearchParams(now); if (value) next.set(key, value); else next.delete(key); return next })
+  const show = (id: string | null) => put('person', id), setAdding = (on: boolean) => put('add', on ? '1' : null)
   const makes: Makes = { onLink: (p, url) => { setLink({ p, link: url }); setShown(true) }, onLeave: p => setLeaving(p.id) }
   // Around both, so the window stays open while the page behind it becomes the one of a team.
-  const withAdd = (page: ReactNode) => <><AddTeammates me={me} open={adding} onClose={() => setAdding(false)} settings={settings} onBack={p => { setAdding(false); void bringBack(p, makes) }} />{page}</>
+  const withAdd = (page: ReactNode) => <><AddTeammates me={me} open={params.has('add')} onClose={() => setAdding(false)} settings={settings} onBack={p => { setAdding(false); void bringBack(p, makes) }} />{page}</>
   const add = <Button size="sm" onClick={() => setAdding(true)}><Plus />Add teammate</Button>, called = 'truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset'
   /** `more`: at the right end. */
   const line = (p: MemberView, more?: { standing: ReactNode; menu: ReactNode }) => (

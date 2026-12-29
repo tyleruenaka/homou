@@ -19,16 +19,16 @@ const STUCK = page('This CRM cannot start right now', 'Nothing is lost. Its owne
 const GONE = page('This CRM is not here any more', 'It runs on the computer of its owner again.')
 
 export default async function door(request) {
-  const at = new URL(request.url), { url, home, stuck } = await where(at.origin)
-  if (!url) return at.pathname.startsWith('/api/') ? Response.json({ error: home ? 'This CRM is not here any more. It runs on the computer of its owner again.' : 'The CRM is starting. One moment.', code: 'away' }, { status: 503, headers }) : new Response(home ? GONE : stuck ? STUCK : STARTING, { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } })
+  const at = new URL(request.url), { url, home, stuck } = await where(at.origin), path = at.pathname.replace(/^\/w\/[^/]+(?=\/)/, ''), isData = path.startsWith('/api/')
+  if (!url) return isData ? Response.json({ error: home ? 'This CRM is not here any more. It runs on the computer of its owner again.' : 'The CRM is starting. One moment.', code: 'away' }, { status: 503, headers }) : new Response(home ? GONE : stuck ? STUCK : STARTING, { status: 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } })
   const inner = new Headers(request.headers)
   // Written here and nowhere else, so nobody can say that he is somebody else.
-  for (const name of [...inner.keys()]) if (name.startsWith('x-homou-') || name === 'host' || name === 'connection') inner.delete(name)
+  for (const name of [...inner.keys()]) if ((name.startsWith('x-homou-') && !(name === 'x-homou-workspace' && at.pathname.startsWith('/api/host/'))) || name === 'host' || name === 'connection') inner.delete(name)
   inner.set('x-homou-door', SECRET)
   inner.set('x-homou-host', at.host)
   inner.set('x-homou-ip', request.headers.get('x-real-ip') ?? '')
   // What AI writes can take longer than the two minutes a request may be passed on for, so it goes through the function.
-  const long = request.method === 'POST' && at.pathname.startsWith('/api/ai/')
+  const long = request.method === 'POST' && path.startsWith('/api/ai/')
   if (long) inner.set('x-homou-to', url + at.pathname + at.search)
   const out = new Headers({ 'x-middleware-rewrite': long ? new URL('/api/homou-door?do=pass', at.origin).href : url + at.pathname + at.search })
   for (const [name, value] of inner) out.set(`x-middleware-request-${name}`, value)

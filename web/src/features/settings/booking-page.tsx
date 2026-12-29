@@ -25,6 +25,7 @@ import { SortableList, SortableRow } from '@/features/contacts/sortable'
 import { NeedNote, NeedsLine } from '@/features/needs/line'
 import { useNeed } from '@/features/needs/use-need'
 import { api } from '@/lib/api'
+import { at } from '@/lib/place'
 import { useAccount, useFieldSources, useMe, usePipelines, useTags } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Reminders } from './booking-reminders'
@@ -61,7 +62,7 @@ export function BookingPage({ type }: { type: Calendar }) {
           {type.locationType === 'google_meet' && <NeedNote name="meet_links" />}
           <div className="flex flex-wrap gap-2 empty:hidden">
             {!type.active ? <Button variant="outline" size="sm" onClick={() => void save.type(type.id, { active: true })}>Turn this type on</Button> : url ? <><Button variant="outline" size="sm" onClick={() => setSending(true)}><Send />Send to someone</Button><OnWebsite url={url} outdated={outdated} /></> : waits(type) && <><NoLinkYet label="Copy link" variant="outline" size="sm">Copy link</NoLinkYet><NoLinkYet label="Send to someone" variant="outline" size="sm" icon={Send}>Send to someone</NoLinkYet></>}
-            <Button variant="ghost" size="sm" className="lg:hidden" asChild><a href={`/api/calendars/${type.id}/preview`} target="_blank" rel="noreferrer"><Monitor />See how it looks</a></Button>
+            <Button variant="ghost" size="sm" className="lg:hidden" asChild><a href={at(`/api/calendars/${type.id}/preview`)} target="_blank" rel="noreferrer"><Monitor />See how it looks</a></Button>
           </div>
         </div>
         <Questions type={type} b={b} set={set} />
@@ -262,7 +263,7 @@ function Preview({ type }: { type: Calendar }) {
   const { data: rules } = useBookingRules()
   const { data: account } = useAccount(), { data: widget } = useWidget()
   const version = useMemo(() => JSON.stringify([type, rules, account?.businessName, account?.ownerName, account?.timezone, widget?.onBooking, widget?.texts]), [type, rules, account, widget])
-  const src = `/api/calendars/${type.id}/preview?show=${show}`
+  const src = at(`/api/calendars/${type.id}/preview?show=${show}`)
   const [frames, setFrames] = useState<{ key: number; src: string; loaded: boolean }[]>([])
   const last = useRef(0)
   useEffect(() => { setFrames(old => [...old.filter(f => f.loaded).slice(-1), { key: ++last.current, src: `${src}&v=${last.current}`, loaded: false }]) }, [src, version])

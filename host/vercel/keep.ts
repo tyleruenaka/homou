@@ -27,6 +27,7 @@ export type Note = {
   free: boolean
   /** The CRM is on its owner's computer again, so nobody is started any more (door/api/homou-door.js). */
   home?: boolean
+  memory?: number
   gens: Gen[]
   /** The end of the log, in here because one note is quicker than a piece and a note. */
   tail: string; tailBytes: number
@@ -308,25 +309,26 @@ async function bringFiles(db: string, from: ((name: string) => Promise<Buffer | 
     fs.renameSync(`${to}.part`, to)
   })
 }
-export type Me = { box: string; url: string; version: string }
+export type Me = { box: string; url: string; version: string; memory: number; fromHome: string }
 /** What a new copy needs from the one that works right now. `leave`: resolves once it has stopped, or once it is sure that it does not answer any more. */
 export type Before = { leave: (url: string) => Promise<void>; file: (url: string) => Promise<(name: string) => Promise<Buffer | null>> }
 /** Becomes the CRM: brings everything here while the one before still works, asks it to stop, and takes over. From then on that one can save nothing. */
 export async function begin(me: Me, before: Before) {
-  const mine = randomUUID(), started = Date.now(), WARM = path.join(DATA_DIR, 'warm.db')
+  const mine = randomUUID(), nth = (box: string) => Number(box.split('-')[1]), WARM = path.join(DATA_DIR, 'warm.db')
   for (;;) {
     const there = await store.read()
     n = there?.n ?? 0
     now = there ? JSON.parse(there.value!) as Note : NONE
+    if (!there) await store.makePlace()
     // Two were started at once, and the other one was quicker.
-    if (now.since > started && !now.free) throw new Gone()
+    if ((!now.free && nth(now.box) > nth(me.box)) || (now.home && String(now.epoch) !== me.fromHome)) throw new Gone()
     if (!now.free && now.url !== me.url) {
       if (now.gens.length) { await rebuild(now, WARM); await bringFiles(WARM, await before.file(now.url)) }
       await before.leave(now.url)
       const last = await store.read()
       if (last && last.n !== n) { n = last.n; now = JSON.parse(last.value!) as Note }
     }
-    try { await write({ epoch: now.epoch + 1, by: mine, box: me.box, url: me.url, version: me.version, since: Date.now(), free: false, home: false }); break } catch (err) { if (!(err instanceof Gone)) throw err }
+    try { await write({ epoch: now.epoch + 1, by: mine, box: me.box, url: me.url, version: me.version, memory: me.memory, since: Date.now(), free: false, home: false }); break } catch (err) { if (!(err instanceof Gone)) throw err }
   }
   // Nobody else writes from here on.
   if (now.gens.length) {

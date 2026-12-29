@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useGo, useNeed, useWhomToAsk } from '@/features/needs/use-need'
 import { Away, CopyLine } from '@/features/settings/google-sign-in'
 import { api } from '@/lib/api'
+import { BASE } from '@/lib/place'
 import { useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +20,7 @@ export function WayIn() {
   if (!team) return null
   if (team.address) {
     // This page came from that address, so it works. Otherwise only the host knows, and nothing is claimed while it has not said.
-    const works = team.address === location.origin || (host?.phase === 'away' ? host.up : null)
+    const works = team.address === location.origin + BASE || (host?.phase === 'away' ? host.up : null)
     return (
       <div className={cn(BOX, 'border px-4 py-3')}>
         <div className="min-w-52 flex-1"><p className="font-medium">Your team signs in here</p><CopyLine text={team.address} label="Copy the address" /></div>

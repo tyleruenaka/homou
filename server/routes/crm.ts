@@ -15,7 +15,7 @@ import { holdView, turnOn } from '../lib/hold.ts'
 import { body, num } from '../lib/http.ts'
 import { inParts } from '../lib/parts.ts'
 import { DATA_DIR } from '../lib/paths.ts'
-import { normalizePhone, tidyPhone } from '../lib/phone.ts'
+import { normalizeEmail, normalizePhone, tidyPhone } from '../lib/phone.ts'
 import { allPrefs, FOLDER_PREFS, getAccount, getSetting, setAccount, setPref, setSetting } from '../lib/settings.ts'
 import { connectionStatus } from '../providers/index.ts'
 import { bringBack } from '../providers/google-sync.ts'
@@ -35,6 +35,7 @@ import * as fields from '../services/fields.ts'
 import * as shelf from '../host/shelf.ts'
 import * as files from '../services/files.ts'
 import * as lists from '../services/lists.ts'
+import { assertNobodys, tellEmail } from '../services/logins.ts'
 import { changeMany, listMany } from '../services/many.ts'
 import * as msg from '../services/messages.ts'
 import * as opps from '../services/opportunities.ts'
@@ -305,8 +306,11 @@ crm.patch('/account', async c => {
   if (patch.ownerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.ownerEmail.trim())) throw new AppError(`"${patch.ownerEmail}" is not an email address`)
   if (patch.ownerPhone && !normalizePhone(patch.ownerPhone)) throw new AppError(`"${patch.ownerPhone}" is not a valid phone number`)
   if (patch.ownerPhone) patch.ownerPhone = tidyPhone(patch.ownerPhone)
+  const mine = visitorOf(c).person.id === FIRST_ID && patch.ownerEmail !== undefined && patch.ownerEmail !== was.ownerEmail
+  if (mine) await assertNobodys(FIRST_ID, normalizeEmail(patch.ownerEmail))
   if (logo !== undefined) setSetting('logo', logo)
   setAccount(patch)
+  if (mine) await tellEmail(FIRST_ID)
   return c.json(ok)
 })
 crm.post('/account/practice', async c => { setSetting('practice_mode', (await body(c, z.object({ on: z.boolean() }))).on); return c.json(ok) })

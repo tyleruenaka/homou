@@ -7,6 +7,7 @@ import { TagBadge } from '@/components/app/tags'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { AssignedCell } from '@/features/records/assign'
 import { dateTime, dayLabel, phoneText, shortWhen } from '@/lib/format'
+import { at } from '@/lib/place'
 import { RowMenu } from './contact-menu'
 import { valueText, webLink, webText } from './data'
 import type { RecordColumn } from './record-table'
@@ -29,7 +30,7 @@ export const nameColumn = (compact: boolean, mark: boolean): RecordColumn<Contac
     <span className="relative flex min-w-0 items-center gap-2.5">
       <ContactAvatar name={c.name} className={compact ? 'size-9' : 'size-7'} />
       <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1.5"><a href={`/contacts/${c.id}`} data-open tabIndex={-1} className="block truncate font-medium">{c.name}</a>{mark && !compact && c.type === 'cold' && <span className="shrink-0 rounded border px-1 text-[11px] leading-4 text-muted-foreground">Cold lead</span>}</span>
+        <span className="flex min-w-0 items-center gap-1.5"><a href={at(`/contacts/${c.id}`)} data-open tabIndex={-1} className="block truncate font-medium">{c.name}</a>{mark && !compact && c.type === 'cold' && <span className="shrink-0 rounded border px-1 text-[11px] leading-4 text-muted-foreground">Cold lead</span>}</span>
         {compact && <span className="block truncate text-xs text-muted-foreground">{[mark && c.type === 'cold' && 'Cold lead', c.companyName, phoneText(c.phone) || c.email].filter(Boolean).join(' · ')}</span>}
       </span>
       {compact && c.assignedId && <PersonAvatar id={c.assignedId} alone />}

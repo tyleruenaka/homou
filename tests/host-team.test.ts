@@ -35,7 +35,7 @@ beforeAll(async () => {
 })
 
 describe('moving the CRM', () => {
-  const MOVES = [['POST', '/host/begin', { host: 'cloudflare' }], ['POST', '/host/back', {}], ['POST', '/host/give-up', { confirm: 'start here' }], ['POST', '/host/use-copy', {}], ['POST', '/host/vercel', { token: 'x' }], ['DELETE', '/host/vercel', undefined], ['GET', '/host/copy', undefined]] as const
+  const MOVES = [['POST', '/host/begin', { host: 'cloudflare' }], ['POST', '/host/back', {}], ['POST', '/host/memory', { gb: 4 }], ['POST', '/host/give-up', { confirm: 'start here' }], ['POST', '/host/use-copy', {}], ['POST', '/host/vercel', { token: 'x' }], ['DELETE', '/host/vercel', undefined], ['GET', '/host/copy', undefined]] as const
   beforeEach(() => setSetting('team_address', 'https://crm.example.com'))
   afterEach(() => { removeSetting('team_address'); duty.asleep = () => false })
   it.each(MOVES)('%s %s asks an owner for the password again, and lets nobody else', async (method, to, body) => {

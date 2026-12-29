@@ -96,7 +96,7 @@ Nothing has to be connected to start. Each one adds something, and the CRM shows
 | **Google** | Email and calendar, any number of inboxes | A Google account and 15 minutes for the setup, or an AI agent that does the clicking | Free |
 | **Twilio** | Texts, calls, voicemail | A Twilio account that is not on trial | About $1.15 a month for a number, 1 cent a text, 1 to 2 cents a minute. US texting needs a registration: $19.50 once and $1.50 a month for most businesses, $2 a month without a tax ID |
 | **Cloudflare** | Puts your booking links, website chat and email open tracking online, with one-click unsubscribe. Can run your whole CRM | A Cloudflare account | Free to start |
-| **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From $32 a month |
+| **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From about $34 a month. An estimate, Vercel sets the prices |
 | **Supabase** | Your data in your own database, on every computer you use | A Supabase account | The free plan is enough to start |
 | **GitHub** | AI can look things up in your code | A GitHub account | Free |
 

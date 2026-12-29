@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
 import { api, showError } from '@/lib/api'
+import { at } from '@/lib/place'
 import { TEAM_DOOR, useMe } from '@/lib/queries'
 import { hostOf, useAppInfo, useSiteCheck } from './data'
 import { PickFile, WatchSwitch } from './exports'
@@ -31,7 +32,7 @@ function openBeside(site: LeadSite) {
 export function BrowserView({ site, quiet }: { site: LeadSite; /** Something else on the page asks for attention. */ quiet: boolean }) {
   const { data } = useSiteCheck(site.url), app = useApp()
   if (!data) return <div role="status" className="grid min-h-0 flex-1 place-items-center text-[13px] text-muted-foreground"><span className="flex items-center gap-2"><Spinner />Opening {hostOf(site.url)}</span></div>
-  if (data.embeddable) return <iframe key={`${site.id} ${site.url}`} src={`/api/leads/frame/${site.id}`} title={site.name} className="min-h-0 w-full flex-1 border-0 bg-white" />
+  if (data.embeddable) return <iframe key={`${site.id} ${site.url}`} src={at(`/api/leads/frame/${site.id}`)} title={site.name} className="min-h-0 w-full flex-1 border-0 bg-white" />
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="cols-96 max-w-5xl items-start gap-8 p-4 md:p-6">

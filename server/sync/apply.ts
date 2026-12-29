@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setImmediate as breathe } from 'node:timers/promises'
 import Database from 'better-sqlite3'
 import { sqlite, withDeleted } from '../db/index.ts'
+import { withoutChecks } from '../db/update.ts'
 import { DATA_DIR } from '../lib/paths.ts'
 import { byKey, fromWire, isLocalSetting, keyOf, mergeSetting, partsOf, PAUSE, RENAMED, stopWatching, TABLES, tableOf, toWire, watchChanges, type Table, type Wire } from './tables.ts'
 
@@ -175,25 +176,23 @@ export const takeOne = (t: Table, row: Wire) => sqlite.transaction(() => apply([
  * Everything here makes way for what is in the inbox. One transaction, so there is never half of each. It goes without triggers and
  * checks, which makes it three times as fast, and checks once at the end.
  */
-export function replaceAll(inbox: Inbox, done: () => void) {
-  sqlite.pragma('foreign_keys = OFF')
-  try {
-    sqlite.transaction(() => {
-      stopWatching()
-      // What only this computer knows inside a shared setting is put back, so that is read while the old one is still there.
-      const settings = tableOf.get('settings')!, own = new Map<string, Wire>()
-      for (const news of inbox.batches()) if (news[0].t === settings) for (const n of news) { const row = n.row && mergeSetting(n.row); if (row) own.set(n.key, row) }
-      for (const t of TABLES.toReversed()) {
-        if (t !== settings) { sqlite.exec(`delete from "${t.name}"`); continue }
-        for (const key of prepare('select key from settings where secret = 0').pluck().all() as string[]) drop(t, key)
-      }
-      for (const news of inbox.batches()) for (const n of news) if (n.row) put(n.t, n.t === settings ? own.get(n.key) ?? n.row : n.row, { inbox, skip: true })
-      for (const wrong of sqlite.pragma('foreign_key_check') as { table: string; rowid: number; fkid: number }[]) {
-        const { from, on_delete } = (sqlite.pragma(`foreign_key_list("${wrong.table}")`) as { id: number; from: string; on_delete: string }[]).find(f => f.id === wrong.fkid)!
-        sqlite.prepare(on_delete === 'SET NULL' ? `update "${wrong.table}" set "${from}" = null where rowid = ?` : `delete from "${wrong.table}" where rowid = ?`).run(wrong.rowid)
-      }
-      watchChanges()
-      done()
-    })()
-  } finally { sqlite.pragma('foreign_keys = ON') }
+export const replaceAll = (inbox: Inbox, done: () => void) => withoutChecks(sqlite, () => sqlite.transaction(() => {
+  stopWatching()
+  // What only this computer knows inside a shared setting is put back, so that is read while the old one is still there.
+  const settings = tableOf.get('settings')!, own = new Map<string, Wire>()
+  for (const news of inbox.batches()) if (news[0].t === settings) for (const n of news) { const row = n.row && mergeSetting(n.row); if (row) own.set(n.key, row) }
+  for (const t of TABLES.toReversed()) {
+    if (t !== settings) { sqlite.exec(`delete from "${t.name}"`); continue }
+    for (const key of prepare('select key from settings where secret = 0').pluck().all() as string[]) drop(t, key)
+  }
+  for (const news of inbox.batches()) for (const n of news) if (n.row) put(n.t, n.t === settings ? own.get(n.key) ?? n.row : n.row, { inbox, skip: true })
+  mend()
+  watchChanges()
+  done()
+})(), mend)
+function mend() {
+  for (const wrong of sqlite.pragma('foreign_key_check') as { table: string; rowid: number; fkid: number }[]) {
+    const { from, on_delete } = (sqlite.pragma(`foreign_key_list("${wrong.table}")`) as { id: number; from: string; on_delete: string }[]).find(f => f.id === wrong.fkid)!
+    sqlite.prepare(on_delete === 'SET NULL' ? `update "${wrong.table}" set "${from}" = null where rowid = ?` : `delete from "${wrong.table}" where rowid = ?`).run(wrong.rowid)
+  }
 }

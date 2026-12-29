@@ -871,7 +871,7 @@ export const numbers = sqliteTable('numbers', { number: text().primaryKey(), mem
 export const turns = sqliteTable('turns', { listId: text().notNull(), memberId: text().notNull(), given: integer().notNull().default(0), lastAt: integer().notNull().default(0) }, t => [primaryKey({ columns: [t.listId, t.memberId] })])
 
 // From here on it stays on this computer, see LOCAL_TABLES in server/sync/tables.ts.
-export const memberLogins = sqliteTable('member_logins', { memberId: text().primaryKey(), password: text(), passwordAt: integer(), totp: text(), totpLast: integer(), recovery: json<string[]>().notNull().default([]) })
+export const memberLogins = sqliteTable('member_logins', { memberId: text().primaryKey(), password: text(), passwordAt: integer(), totp: text(), totpAt: integer(), totpLast: integer(), recovery: json<string[]>().notNull().default([]), emailAt: integer() })
 /** `id` is only the fingerprint of what the browser holds. */
 export const sessions = sqliteTable('sessions', { id: text().primaryKey(), memberId: text().notNull(), createdAt: createdAt(), seenAt: integer().notNull(), endsAt: integer().notNull(), provedAt: integer(), device: text(), ip: text() }, t => [index('sessions_member').on(t.memberId)])
 /** Invitations and new passwords. Only the fingerprint of the link. */

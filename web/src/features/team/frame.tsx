@@ -2,16 +2,18 @@ import { useState, type ReactNode } from 'react'
 import { Wordmark } from '@/components/app/logo'
 import { Button } from '@/components/ui/button'
 import { api, showError } from '@/lib/api'
+import { at } from '@/lib/place'
+import { cn } from '@/lib/utils'
 import { CodeSetup } from './password'
 import { ProveWindow } from './prove'
 
 /** The page in front of the CRM: signing in, joining, the six digits. */
-export function Frame({ title, text, children, foot }: { title: string; text?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
+export function Frame({ title, text, children, foot, grows }: { title: string; text?: ReactNode; children?: ReactNode; foot?: ReactNode; grows?: boolean }) {
   return (
     <div className="glass-pane relative grid h-svh overflow-y-auto">
       {/* Where the window is taken hold of in the desktop app. */}
       <div className="top-row absolute inset-x-0 top-0 h-(--top-h)" />
-      <main className="mx-auto grid w-full max-w-sm content-center gap-6 px-4 py-10">
+      <main className={cn('mx-auto grid w-full max-w-sm gap-6 px-4 py-10', grows ? 'content-start sm:pt-[14svh]' : 'content-center')}>
         <Wordmark />
         <div><h1 className="text-xl font-semibold tracking-tight text-pretty">{title}</h1>{text && <p className="mt-1.5 text-pretty text-muted-foreground">{text}</p>}</div>
         {children}
@@ -21,7 +23,7 @@ export function Frame({ title, text, children, foot }: { title: string; text?: R
   )
 }
 /** Gone from this computer. The page starts anew, so nothing of theirs stays in its memory. */
-export const signOut = () => api.post('/in/out').then(() => location.assign('/'), showError)
+export const signOut = () => api.post('/in/out').then(() => location.assign(at('/')), showError)
 /** A password alone is not enough once the CRM can be opened from anywhere. The server lets nothing else through before that. */
 export function CodeNeeded() {
   const [on, setOn] = useState(0)

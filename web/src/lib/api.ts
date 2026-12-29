@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { whenFree } from '@shared/host'
 import { askForError } from '@/features/needs/ask'
 import { START_IT, TEAM_DOOR } from './keys'
+import { at, FROM_HERE, goElsewhere } from './place'
 
 export class ApiError extends Error {
   code: string
@@ -26,7 +27,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   let res: Response
   const raw = body instanceof Blob
   try {
-    res = await fetch(`/api${path}`, { method, headers: { 'x-crm': '1', ...(raw ? { 'content-type': body.type || 'application/octet-stream' } : body === undefined ? {} : { 'content-type': 'application/json' }) }, body: raw ? body : body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(at(`/api${path}`), { method, headers: { ...FROM_HERE, ...(raw ? { 'content-type': body.type || 'application/octet-stream' } : body === undefined ? {} : { 'content-type': 'application/json' }) }, body: raw ? body : body === undefined ? undefined : JSON.stringify(body) })
   } catch {
     throw offline()
   }
@@ -35,7 +36,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (json?.code === 'away' && document.documentElement.dataset.away === undefined) location.reload()
   if (json?.code === 'used_up') { sayStopped(json.data?.until); json.error = json.error.replace('at midnight UTC', whenFree(json.data?.until)) }
   else if (res.ok && stopped.forToday) over ??= setTimeout(() => { stopped.forToday = false; over = undefined; toast.dismiss('used_up') }, 2000)
-  if (json?.code === 'signed_out') window.dispatchEvent(new Event(SIGNED_OUT))
+  if (json?.code === 'signed_out') { if (goElsewhere(json.data?.at)) return new Promise<never>(() => {}); window.dispatchEvent(new Event(SIGNED_OUT)) }
   if (json?.code === 'prove' && prove.ask) { if (await prove.ask()) return request(method, path, body); throw new ApiError('Nothing was changed', 'cancelled') }
   if (!res.ok) throw new ApiError(json?.error ?? 'Something went wrong', json?.code ?? 'internal', json?.data)
   // It is done, but it belongs to somebody else now, so there is nothing to show of it. Whoever asked must not take this for the record.

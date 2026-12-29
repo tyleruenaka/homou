@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from
 import { useLocation } from 'react-router'
 import { CONNECTIONS, type ConnectionKey } from '@shared/connections'
 import { Button } from '@/components/ui/button'
+import { at, here } from '@/lib/place'
 import { useConnectionCards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { AI_INSIDE } from './ai-models'
@@ -29,10 +30,11 @@ export function ConnectionSettings() {
   // A link to a card opens it, also when it is clicked a second time, and it lights up for a moment.
   useEffect(() => {
     const key = keyIn(location.hash)
-    if (!key || !known) return
+    if (!known) return
+    requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' }))
+    if (!key) return
     setOpen(key)
     setLinked(key)
-    requestAnimationFrame(() => document.getElementById(key)?.scrollIntoView({ block: 'start' }))
     const timer = setTimeout(() => setLinked(undefined), 1_500)
     return () => clearTimeout(timer)
   }, [location, known])
@@ -41,7 +43,7 @@ export function ConnectionSettings() {
     const next = open === key ? undefined : key
     clicked.current = { key, top: document.getElementById(key)!.getBoundingClientRect().top }
     setOpen(next)
-    history.replaceState(history.state, '', `${window.location.pathname}${next ? `#${next}` : ''}`)
+    history.replaceState(history.state, '', `${at(here())}${next ? `#${next}` : ''}`)
   }
   // The one above may have closed, so what you clicked is put back under your hand. What came out of it is brought into view.
   useLayoutEffect(() => {

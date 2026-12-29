@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { lookUp, needText, type NeedKey, type UseKey } from '@shared/needs'
+import { here, own } from '@/lib/place'
 
 /** One value that every part of the page can see and change. */
 export function shared<T>(value: T) {
@@ -24,7 +25,7 @@ export function askForError({ code, message, data }: { code: string; message: st
   const more = data as { need?: Asked['name']; link?: string } | null | undefined, linked = code === 'not_registered' || !!more?.need, to = linked ? String(more?.link ?? '') : undefined
   if (!['not_registered', 'not_connected', 'not_set_up'].includes(code) || (to !== undefined && !to.startsWith('/'))) return false
   const name = !linked ? data as Asked['name'] : more?.need ?? 'texts_to_us', need = lookUp(name), there = to ?? need?.to
-  if (!need || there?.split(/[?#]/)[0] === globalThis.location?.pathname) return false
+  if (!need || there?.split(/[?#]/)[0] === here()) return false
   askFor(name, { ...(to && { to }), ...((to || message !== needText(name)) && { why: message }) })
   return true
 }
@@ -33,7 +34,7 @@ export function askForError({ code, message, data }: { code: string; message: st
 
 /** On the way to set something up. `from`: the address you left, `at`: how many pages into the history that was. `had`: it was there already, so nothing says when you are done. */
 export type Trip = { name: Asked['name']; from: string; to: string; at: number; had: boolean }
-const KEY = 'crm-trip'
+const KEY = own('crm-trip')
 const saved = (): Trip | null => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { return null } }
 /** Kept in this tab, so it is still there after a reload or a sign-in elsewhere. */
 export const trip = shared(saved())

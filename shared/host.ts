@@ -20,6 +20,7 @@ export type HostCard = {
   more?: { key: string; label: string; secret?: boolean; url?: string; steps?: string[]; hint?: string }[]
   /** Shown as a small mark: "Recommended". */
   mark?: string
+  memory?: { region: string | null }
 }
 
 /**
@@ -50,11 +51,32 @@ export type OnlineState = {
   /** In plain words, when something is wrong. */
   note: string | null
   since: number
+  workspaces?: string[]
 }
 
 /** One thing to know or to do before the move. `stop`: it cannot start before that is done. */
 export type HostNote = { key: string; text: string; stop?: boolean; link?: string; copy?: string }
 export const FREE = { read: 5_000_000, written: 100_000, requests: 100_000 }
+export const SIZES = [{ gb: 2, from: 1, to: 4 }, { gb: 4, from: 5, to: 10 }]
+const LARGEST = SIZES.at(-1)!
+export const sizeFor = (workspaces: number) => (SIZES.find(s => workspaces <= s.to) ?? LARGEST).gb
+export const goodFor = ({ from, to }: (typeof SIZES)[number]) => `${from} to ${to} workspaces`
+export function outgrown(gb: number, workspaces: number, adding = false): string | null {
+  const { to } = SIZES.find(s => s.gb === gb)!
+  if (workspaces <= to) return null
+  const says = `${adding ? 'With this one you have' : 'You have'} ${workspaces} workspaces, and ${adding ? `the ${gb} GB of memory your CRM has at Vercel` : `${gb} GB of memory`} is recommended for up to ${to}. With more, Homou gets slow, and with many more it can stop for everybody. ${LARGEST.gb} GB is the largest size here`
+  return gb === LARGEST.gb ? `${says}.` : `${says} and is recommended for up to ${LARGEST.to}.${adding ? ' You can change it at any time under Connections, Vercel.' : ''}`
+}
+const PRICES: Record<string, [memory: number, processor: number]> = {
+  iad1: [0.0212, 0.128], cle1: [0.0212, 0.128], pdx1: [0.0212, 0.128], sfo1: [0.0294, 0.177], yul1: [0.0243, 0.147], gru1: [0.0366, 0.221], dub1: [0.0278, 0.168], lhr1: [0.0292, 0.177], cdg1: [0.0292, 0.177],
+  fra1: [0.0304, 0.184], arn1: [0.0266, 0.16], sin1: [0.0266, 0.16], bom1: [0.0232, 0.14], syd1: [0.0298, 0.18], hnd1: [0.0334, 0.202], icn1: [0.028, 0.169],
+}
+export const PRICE_PAGE = 'https://vercel.com/docs/sandbox/pricing', PRICES_READ = 'December 28, 2026'
+export function aMonth(gb: number, region: string | null = null) {
+  const own = PRICES[region ?? ''], all = (own ? [own] : Object.values(PRICES)).map(([memory, processor]) => Math.max(20, Math.round(730 * (gb * memory + 0.03 * processor)))), least = Math.min(...all), most = Math.max(...all)
+  return least === most ? `$${least}` : `$${least} to $${most}`
+}
+export type HostMemory = { gb: number; region: string | null; next: number | null; problem: string | null }
 export const nextFreeDay = (now = Date.now()) => (Math.floor(now / 86_400_000) + 1) * 86_400_000
 export const whenFree = (until = nextFreeDay()) => `${new Date(until).toDateString() === new Date().toDateString() ? '' : 'tomorrow '}at ${new Date(until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
 export type HostUsage = { share: number; until: number }
@@ -90,6 +112,16 @@ export type HostView = {
   /** Only online: how much is stored there, and when a copy was downloaded last. */
   stored: { bytes: number; copiedAt: number | null } | null
   usage: HostUsage | null
+  plan?: 'free'
+  workspaces?: number
+  memory?: HostMemory
 }
 /** `GET /api/host/before`: what is still to do or to know before the move. */
-export type HostBefore = { notes: HostNote[]; signIn: { email: string | null; password: boolean; code: boolean } }
+export type HostBefore = { notes: HostNote[]; workspaces: number; signIn: { email: string | null; password: boolean; code: boolean } }
+export const COPY = 'Homou copy 1\n'
+export type CopyOf = { workspace?: string; name?: string }
+export async function copyOf(file: Blob): Promise<CopyOf | null> {
+  const head = new DataView(await file.slice(0, COPY.length + 4).arrayBuffer()), from = COPY.length + 4
+  if (head.byteLength < from || new TextDecoder().decode(new Uint8Array(head.buffer, 0, COPY.length)) !== COPY) return null
+  try { return JSON.parse(await file.slice(from, from + head.getUint32(COPY.length)).text()) as CopyOf } catch { return null }
+}

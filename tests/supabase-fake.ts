@@ -161,6 +161,7 @@ export class FakeSupabase {
   }
   private async storage(p: Project, role: string, method: string, rest: string, headers: http.IncomingHttpHeaders, raw: Buffer): Promise<{ status: number; value?: unknown }> {
     if (role !== 'service_role') return { status: 400, value: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } }
+    if (rest === 'bucket' && method === 'GET') return { status: 200, value: (await p.db.query('select id, name, public from storage.buckets order by id')).rows }
     if (rest === 'bucket') {
       const { id } = JSON.parse(raw.toString())
       if ((await p.db.query('select 1 from storage.buckets where id = $1', [id])).rows.length) return { status: 400, value: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } }

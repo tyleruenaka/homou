@@ -4,14 +4,12 @@ import path from 'node:path'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppInfo } from '../../shared/leads.ts'
-import { duty } from '../lib/duty.ts'
 import { AppError } from '../lib/errors.ts'
 import { body } from '../lib/http.ts'
 import { ROOT } from '../lib/paths.ts'
-import { unreadCount } from '../services/conversations.ts'
 import { MAX_FILE_BYTES, tooLarge } from '../services/files.ts'
 import * as leads from '../services/leads.ts'
-import { somethingBefore } from '../services/upcoming.ts'
+import { appNeeds, sitesOfAll } from '../services/workspaces.ts'
 
 export const leadsRoutes = new Hono()
 const r = leadsRoutes
@@ -36,12 +34,12 @@ r.delete('/files/:id', c => { leads.deleteExport(c.req.param('id')); return c.js
 r.get('/downloads', c => c.json(leads.downloadsWatch()))
 r.post('/downloads', async c => c.json(await leads.watchDownloads((await body(c, z.object({ on: z.boolean() }))).on)))
 
-const DAY = 24 * 3_600_000
 /** The downloaded app is the CRM itself, so there is no other one to offer. */
 const mac = process.platform === 'darwin' && !process.env.CRM_APP
 /** One that was made before the program was called Homou still works. */
 const built = () => (mac ? ['Homou.app', 'CRM.app'].map(name => path.join(ROOT, name)).find(app => fs.existsSync(app)) : undefined)
-r.get('/app', c => c.json({ mac, built: !!built(), inApp: !!process.env.CRM_APP, unread: duty.asleep() ? 0 : unreadCount(), awake: !duty.asleep() && somethingBefore(Date.now() + DAY) } satisfies AppInfo))
+r.get('/app', async c => c.json({ mac, built: !!built(), inApp: !!process.env.CRM_APP, ...await appNeeds() } satisfies AppInfo))
+r.get('/app/sites', async c => c.json(await sitesOfAll()))
 r.post('/app/open', async c => {
   const app = built()
   if (!app) throw new AppError('The Mac app is not there yet')

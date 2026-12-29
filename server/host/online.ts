@@ -1,11 +1,13 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import type { HostKey, OnlinePhase, OnlineState } from '../../shared/host.ts'
 import { bringUpToDate, DATA, versionOf } from '../db/update.ts'
 import { duty } from '../lib/duty.ts'
-import { DB_FILE, ROOT } from '../lib/paths.ts'
+import { AppError } from '../lib/errors.ts'
+import type { Keeper, Reach } from '../lib/inside.ts'
+import { BASE, DB_FILE, ROOT, WORKSPACE } from '../lib/paths.ts'
+import { BESIDE, hasKey, LEAST, WHICH } from './key.ts'
 import { aboutOf, differs, emptyOut, markOf, readPart, setKeys, sumOf, writePart, type About, type Cursor } from './pack.ts'
 import { page } from './page.ts'
 import { wake } from './work.ts'
@@ -20,7 +22,9 @@ export type Online = {
   stop(): Promise<void>
   /** False: it is empty, or everything went home. Then nothing has to run here. */
   needed(): boolean
+  workspaces(): string[]
 }
+export type Given = { restart: () => void; reach?: Reach; noRoom?: () => string | null; prepare?: (id: string) => Promise<void> }
 
 /** What this copy knows about itself. One row in a table that belongs to the place and never goes along (pack.ts). */
 type Note = {
@@ -39,16 +43,15 @@ type Note = {
   update?: boolean
   /** When the computer that stopped it was heard from last. In here, because a host takes a program out of memory whenever it likes. */
   heard?: number
+  workspaces?: { id: string; made: boolean }[]
 }
 const EMPTY: Note = { phase: 'empty', since: 0, pack: null, mark: null, address: null }
 /** What `POST take` is told first, and what it is told last. */
-export type Begin = { id: string; data: number; mark: string; address: string; from: string }
+export type Begin = { id: string; data: number; mark: string; address: string; from: string; workspaces?: string[] }
+type Fresh = { address: string; before?: string[]; zone?: string }
 export type End = { id: string; parts: number; about: About }
 
 export const VERSION = (JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string }).version
-/** Long enough that nobody guesses it. */
-const LEAST = 40
-const same = (a: string, b: string) => { const [x, y] = [a, b].map(s => createHash('sha256').update(s).digest()); return timingSafeEqual(x, y) }
 /** While it is stopped, and the computer that stopped it was not heard from for this long, an owner may sign in here and let it go on. */
 export const quiet = { ms: 10 * 60_000 }
 
@@ -69,10 +72,10 @@ function closed(request: Request, why: keyof typeof CLOSED): Response {
 type Crm = { fetch: (request: Request, env: object) => Response | Promise<Response>; standStill: () => Promise<void>; wayIn: (address: string) => string; /** Tells everything that shows an address. */ moveTo: (address: string) => void; page: () => string | null; /** Open pages load anew. */ tell: () => void; end: () => void }
 
 /** `restart`: ends this program so that the host starts it anew. Needed after a new copy came in over an old one. */
-export async function online({ restart }: { restart: () => void }): Promise<Online> {
+export async function online({ restart, reach, noRoom = () => null, prepare }: Given): Promise<Online> {
   const hostKey = process.env.CRM_HOST_KEY ?? '', master = Buffer.from(process.env.CRM_MASTER_KEY ?? '', 'base64'), host = process.env.CRM_HOST as HostKey
   // No key: nobody could tell the owner's computer from a stranger, so nobody gets in.
-  if (hostKey.length < LEAST) return { fetch: request => closed(request, 'locked'), stop: async () => {}, needed: () => true }
+  if (hostKey.length < LEAST) return { fetch: request => closed(request, 'locked'), stop: async () => {}, needed: () => true, workspaces: () => [] }
 
   let /** It cannot be opened at all. */ trouble: string | null = null, /** It is open, and did not start. */ failed: string | null = null, db: Database.Database | null = null, crm: Crm | null = null, note = EMPTY, loading: Promise<Crm> | null = null
   const keep = (patch: Partial<Note>) => { const next = { ...note, ...patch }; db!.prepare(`insert into host_state (key, value) values ('note', ?) on conflict (key) do update set value = excluded.value`).run(JSON.stringify(next)); return next }
@@ -95,13 +98,44 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
   if (master.length !== 32) trouble = 'The master key is missing.'
   else if (note.mark && note.mark !== markOf(master)) trouble = 'The master key is another one than the saved sign-ins were locked with.'
 
+  async function tell<T = OnlineState>(id: string, what: string, body?: unknown): Promise<T> {
+    if (!reach) throw new Error('Nobody else is here')
+    const [method, to] = what.split(' ')
+    const res = await reach(id, new Request(`http://localhost/api/host/${to}`, { method, headers: { authorization: `Bearer ${hostKey}`, 'content-type': 'application/json', [WHICH]: id, [BESIDE]: '1' }, body: body === undefined ? body : JSON.stringify(body) })), said = await res.json().catch(() => null) as T & { error?: string } | null
+    if (!res.ok) throw new Error(said?.error ?? `${what} in "${id}": ${res.status}`)
+    return said as T
+  }
+  const listed = () => note.workspaces ?? [], made = () => listed().filter(w => w.made).map(w => w.id), list = (workspaces: Note['workspaces']) => { note = keep({ workspaces }) }
+  const drop = (id: string) => tell(id, 'POST drop', {}).then(() => list(listed().filter(w => w.id !== id)))
+  let making: Promise<unknown> = Promise.resolve()
+  const make: Keeper['make'] = (id, fill) => {
+    const why = noRoom()
+    if (why) throw new AppError(why, { status: 409, code: 'no_room' })
+    const mine = (async () => {
+      try {
+        await prepare?.(id)
+        list([...listed(), { id, made: false }])
+        await tell(id, 'POST new', { address: note.address!, before: note.before, zone: process.env.TZ } satisfies Fresh)
+        await fill()
+        list(listed().map(w => (w.id === id ? { id, made: true } : w)))
+      } catch (err) { say(err); if (listed().some(w => w.id === id)) await drop(id).catch(say); throw err instanceof AppError ? err : new AppError('The new workspace did not start, so it was taken away again. Try once more.', { status: 500, code: 'not_made' }) }
+    })()
+    making = mine.catch(() => {})
+    return mine
+  }
+
   async function load(): Promise<Crm> {
     // Everything that says a time in words says it in the time zone of the business. Hosts run on UTC.
     const zone = (db!.prepare(`select json_extract(value, '$.timezone') zone from settings where key = 'account'`).get() as { zone: string | null } | undefined)?.zone
     if (zone) process.env.TZ = zone
-    const [{ app }, { startWork, standStill }, { stopAll }, { linkForFirst }, { sqlite }, { changed }, { setSetting }, { ownUrl }, { finishPutBack }] = await Promise.all([import('../app.ts'), import('../start.ts'), import('../lib/ticker.ts'), import('../services/logins.ts'), import('../db/index.ts'), import('../lib/bus.ts'), import('../lib/settings.ts'), import('../providers/cloud.ts'), import('../lib/backup.ts')])
+    const [{ app }, { startWork, standStill }, { stopAll }, { linkForFirst }, { sqlite }, { changed }, { setSetting }, { ownUrl }, { finishPutBack }, { inside, keeper }, { seed }, { tellAddress }] = await Promise.all([import('../app.ts'), import('../start.ts'), import('../lib/ticker.ts'), import('../services/logins.ts'), import('../db/index.ts'), import('../lib/bus.ts'), import('../lib/settings.ts'), import('../providers/cloud.ts'), import('../lib/backup.ts'), import('../lib/inside.ts'), import('../db/seed.ts'), import('../services/workspaces.ts')])
+    seed()
+    if (reach) inside.reach = reach
+    if (reach && !WORKSPACE) Object.assign(keeper, { ids: made, make } satisfies Partial<Keeper>)
     startWork()
-    return { fetch: (request, env) => app.fetch(request, env), standStill, wayIn: linkForFirst, page: ownUrl, moveTo: address => { setSetting('team_address', address); changed('host', 'team', 'me', 'needs', 'calendars', 'cloud', 'google'); changed('moved') }, tell: () => changed('moved'), end: () => { stopAll(); sqlite.close(); finishPutBack() } }
+    if (made().length) void tellAddress()
+    for (const { id } of listed().filter(w => !w.made)) void drop(id).catch(say)
+    return { fetch: (request, env) => app.fetch(request, env), standStill, wayIn: linkForFirst, page: ownUrl, moveTo: address => { setSetting('team_address', address + BASE); changed('host', 'team', 'me', 'needs', 'calendars', 'cloud', 'google'); changed('moved') }, tell: () => changed('moved'), end: () => { stopAll(); sqlite.close(); finishPutBack() } }
   }
   /** Once, however many ask for it. One that fails is tried again by whoever asks next. */
   const start = () => (loading ??= load().then(done => (crm = done), err => { failed = say(err); loading = null; throw err }))
@@ -109,7 +143,7 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
 
   const state = (): OnlineState => ({
     phase: trouble || failed ? 'stuck' : note.phase, host, version: VERSION, data: db && !trouble ? DATA : db ? versionOf(db) : null,
-    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, since: note.since,
+    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, since: note.since, ...(note.workspaces && { workspaces: made() }),
   })
   const wrong = (error: string) => no(409, error, note.phase)
 
@@ -119,10 +153,12 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
     go('working', { update: false })
     await start()
     if (running) wake()
+    for (const id of made()) void tell(id, 'POST open', {}).catch(say)
   }
   /** The computer that wanted to bring a new version up is gone. Looked at by itself, and by everybody who asks, because a host may have put this program away meanwhile. */
-  const goOnAlone = async () => { if (!trouble && note.update && silent()) { console.log('[online] nobody came back with the update, so it goes on'); await goOn().catch(say) } }
-  function goOnLater() { if (note.phase === 'paused' && note.update) setTimeout(() => void goOnAlone().then(goOnLater), Math.max(1_000, heard + quiet.ms - Date.now())).unref?.() }
+  const goOnAlone = async () => { if (!trouble && note.phase === 'paused' && ((note.update && silent()) || await firstWorks()) && note.phase === 'paused') { console.log('[online] it goes on by itself'); await goOn().catch(say) } }
+  const firstWorks = async () => !!WORKSPACE && await tell('', 'GET state').then(s => s.phase === 'working', () => false)
+  function goOnLater() { if (note.phase === 'paused' && (note.update || WORKSPACE)) setTimeout(() => void goOnAlone().then(goOnLater), Math.min(WORKSPACE ? quiet.ms / 20 : Infinity, Math.max(1_000, heard + quiet.ms - Date.now()))).unref?.() }
   goOnLater()
 
   /** A copy comes in: first what it is, then part by part in a row, then what has to be there. */
@@ -135,7 +171,7 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
       if (b.mark !== markOf(master)) return wrong('The master key here is another one')
       const over = !!crm
       emptyOut(db!)
-      go('taking', { pack: { id: b.id, parts: 0, last: '', sums: {}, from: b.from }, mark: b.mark, address: b.address })
+      go('taking', { pack: { id: b.id, parts: 0, last: '', sums: {}, from: b.from }, mark: b.mark, address: b.address, workspaces: b.workspaces?.map(id => ({ id, made: true })) })
       // What was here before is still in the memory of this program.
       if (over) setTimeout(restart, 200)
       return json(state())
@@ -175,7 +211,7 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
     if (note.phase === 'ready' && id && note.pack?.id === id) {
       // In one step with the note that says who does the work.
       note = db!.transaction(() => {
-        db!.prepare(`insert into settings (key, value, secret, updated_at) values ('team_address', ?, 0, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(note.address), Date.now())
+        db!.prepare(`insert into settings (key, value, secret, updated_at) values ('team_address', ?, 0, ?) on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(note.address + BASE), Date.now())
         // Those were for another address.
         for (const t of ['sessions', 'sign_in_steps']) db!.exec(`delete from ${t}`)
         return keep({ phase: 'working', since: Date.now() })
@@ -186,6 +222,21 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
     failed = null
     try { await start() } catch { return no(500, failed!, 'stuck') }
     if (running) wake()
+    return json(state())
+  }
+  async function fresh(request: Request): Promise<Response> {
+    const { address, before, zone } = await request.json() as Fresh
+    if (note.phase !== 'empty') return wrong('There is a CRM in here already')
+    if (zone) process.env.TZ = zone
+    go('working', { mark: markOf(master), address, before })
+    try { await start() } catch { return no(500, failed!, 'stuck') }
+    return json(state())
+  }
+  function empty(): Response {
+    crm?.end()
+    emptyOut(db!)
+    go('empty', { pack: null, mark: null })
+    setTimeout(restart, 200)
     return json(state())
   }
   async function pause(request: Request, update: boolean): Promise<Response> {
@@ -199,7 +250,7 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
       note = keep({ page: crm?.page() ?? note.page, update })
       const stopped = () => { go('paused'); goOnLater() }
       if (!crm) stopped()
-      else { go('pausing'); crm.tell(); void crm.standStill().catch(say).then(() => { if (note.phase === 'pausing') stopped() }) }
+      else { go('pausing'); crm.tell(); void Promise.all([crm.standStill().catch(say), making]).then(() => { if (note.phase === 'pausing') stopped() }) }
     } else if (!['pausing', 'paused', 'given'].includes(note.phase)) return wrong('There is nothing in here')
     // It had stopped for an update, and now it is taken home.
     else if (note.update && !update) note = keep({ update })
@@ -218,7 +269,7 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
   function elsewhere(request: Request, url: URL): Response | null {
     const reading = request.method === 'GET' || request.method === 'HEAD', page = crm?.page() ?? note.page, to = (at: string) => new Response(null, { status: 307, headers: { location: `${at}${url.pathname}${url.search}`, 'cache-control': 'no-store' } })
     if (page && /^\/(b|m)\/./.test(url.pathname)) return to(page)
-    return reading && note.address && note.before?.includes(request.headers.get('host') ?? url.host) ? to(note.address) : null
+    return reading && note.address && note.before?.includes(request.headers.get('host') ?? url.host) ? to(note.address + BASE) : null
   }
   function pack(url: URL): Response {
     if (!['paused', 'given'].includes(note.phase)) return wrong('It has to stop first')
@@ -228,10 +279,13 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
     return new Response(new Uint8Array(body), { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-sum': sumOf(body), 'x-next': next ? JSON.stringify(next) : 'end' } })
   }
   async function hosted(request: Request, url: URL): Promise<Response> {
-    if (!same(request.headers.get('authorization') ?? '', `Bearer ${hostKey}`)) return no(401, 'That is not the key of this CRM', 'locked')
+    if (!hasKey(request.headers.get('authorization'), hostKey)) return no(401, 'That is not the key of this CRM', 'locked')
+    if ((request.headers.get(WHICH) ?? '') !== WORKSPACE) return no(503, 'That is another workspace', 'other_workspace')
     const what = `${request.method} ${url.pathname.slice('/api/host/'.length)}`
-    heard = Date.now()
-    if (note.phase === 'paused' && heard - (note.heard ?? 0) > quiet.ms / 10) note = keep({ heard })
+    if (!request.headers.has(BESIDE)) {
+      heard = Date.now()
+      if (note.phase === 'paused' && heard - (note.heard ?? 0) > quiet.ms / 10) note = keep({ heard })
+    }
     if (what === 'GET state') return json(state())
     // The database cannot even be opened.
     if (!db) return no(409, trouble!, 'stuck')
@@ -240,7 +294,10 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
     if (what === 'POST pause' || what === 'POST update') return pause(request, what === 'POST update')
     if (what === 'GET pack') return pack(url)
     if (what === 'POST address') return moveTo(request)
-    if (what === 'POST way-in') return note.phase === 'working' && crm ? json({ link: crm.wayIn(note.address!) }) : wrong('It is not open')
+    if (what === 'POST new') return trouble ? no(409, trouble, 'stuck') : fresh(request)
+    if (what === 'POST drop') return empty()
+    if (what === 'POST go-on') return note.phase === 'working' ? json(state()) : silent() ? goOn().then(() => json(state())) : wrong('This is being moved or updated right now')
+    if (what === 'POST way-in') return note.phase === 'working' && crm ? json({ link: crm.wayIn(note.address! + BASE) }) : wrong('It is not open')
     return no(404, 'Not found', 'not_found')
   }
 
@@ -270,11 +327,14 @@ export async function online({ restart }: { restart: () => void }): Promise<Onli
       crm?.end()
     },
     needed: () => !['empty', 'given'].includes(note.phase),
+    workspaces: made,
   }
   /** The door says whether it is an owner, and only then answers. */
   async function goOnHere(request: Request, env: object): Promise<Response> {
     const res = await (crm ?? await start()).fetch(request, { ...env, door: 'team' })
-    if (res.ok && note.phase === 'paused') await goOn()
+    if (!res.ok || note.phase !== 'paused') return res
+    if (WORKSPACE) try { await tell('', 'POST go-on', {}) } catch (err) { return no(409, (err as Error).message, 'paused') }
+    if (note.phase === 'paused') await goOn()
     return res
   }
 }

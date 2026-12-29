@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const freePort = () => new Promise<number>(done => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as AddressInfo; s.close(() => done(port)) }) })
 type Project = { id: string; name: string; teamId: string; paused: boolean; ssoProtection: unknown; env: Record<string, string>; plain: Record<string, string>; domains: { name: string; redirect: string | null }[] }
-type Box = { name: string; session: string; commands: number; env: Record<string, string>; createdAt: number; status: string; url: string; port: number; child: ChildProcess | null; log: string; dir: string }
+type Box = { name: string; session: string; commands: number; env: Record<string, string>; createdAt: number; status: string; url: string; port: number; child: ChildProcess | null; log: string; dir: string; resources: { vcpus: number; memory: number } }
 type Fetch = (request: Request) => Promise<Response>
 
 /**
@@ -26,12 +26,15 @@ export class FakeVercel {
   boxes = new Map<string, Box>()
   /** Every machine there ever was. */
   history: string[] = []
+  sizes: Record<string, number> = {}
+  most = 4
   calls: string[] = []
   /** Goes wrong as often as this. `forget`: does it and loses the answer. */
   wrong: Record<string, number> = {}
   /** What Vercel says no to, with its number and words, such as when a plan is used up. */
   refuse: Record<string, [status: number, code: string, message: string]> = {}
   buildMs = 100
+  bootMs = 0
   /** Domains whose DNS leads here, that somebody at Vercel has already, and that another project of this account has. */
   dns = new Set<string>(); claimed = new Set<string>(); taken = new Set<string>()
   /** Where the machines find the program. */
@@ -130,29 +133,33 @@ export class FakeVercel {
   private passFor = (p: Project) => `x.${Buffer.from(JSON.stringify({ owner_id: p.teamId, project_id: p.id })).toString('base64url')}.y`
 
   private async machines(method: string, route: string, url: URL, body: any, p: Project | undefined, done: (v: unknown, s?: number) => void, no: (s: number, c: string, m: string) => void) {
-    const shown = (b: Box) => ({ name: b.name, status: b.status, createdAt: b.createdAt, currentSessionId: b.session })
+    const shown = (b: Box) => ({ name: b.name, status: b.status, createdAt: b.createdAt, currentSessionId: b.session, ...b.resources }), running = (b: Box) => ({ id: b.session, status: b.status, ...b.resources })
     if (route === '/v2/sandboxes' && method === 'GET') { const all = [...this.boxes.values()].filter(b => b.name.startsWith(url.searchParams.get('namePrefix') ?? '')); return done({ sandboxes: all.map(shown), pagination: {} }) }
     if (route === '/v4/sandboxes' && method === 'POST') {
       if (p?.paused) return no(402, 'project_paused', 'The project is paused, so new sandbox sessions cannot start in it')
       if (this.boxes.has(body.name)) return no(409, 'conflict', 'A sandbox with this name already exists')
-      if (body.timeout > 86_400_000 || body.resources.memory !== body.resources.vcpus * 2048 || !/^vcr\.vercel\.com\/vercel\/sandbox\/node:\d+$/.test(body.image)) return no(400, 'bad_request', 'Bad request')
-      const port = await freePort(), b: Box = { name: body.name, session: `sbs_${body.name.replace('-', '')}x${this.history.length}`, commands: 0, env: body.env, createdAt: Date.now(), status: 'running', url: `http://127.0.0.1:${port}`, port, child: null, log: path.join(this.dir, `${body.name}.log`), dir: path.join(this.dir, body.name) }
+      const { vcpus, memory } = body.resources
+      if (body.timeout > 86_400_000 || memory !== vcpus * 2048 || ![1, 2].includes(vcpus) || !/^vcr\.vercel\.com\/vercel\/sandbox\/node:\d+$/.test(body.image)) return no(400, 'bad_request', 'Bad request')
+      if (memory > this.most * 1024) return no(403, 'forbidden', 'Your plan does not allow this many vCPUs')
+      const port = await freePort(), b: Box = { name: body.name, session: `sbs_${body.name.replace('-', '')}x${this.history.length}`, commands: 0, env: body.env, createdAt: Date.now(), status: 'running', url: `http://127.0.0.1:${port}`, port, child: null, log: path.join(this.dir, `${body.name}.log`), dir: path.join(this.dir, body.name), resources: { vcpus, memory } }
       this.boxes.set(b.name, b)
       this.history.push(b.name)
-      return done({ sandbox: shown(b), session: { id: b.session, status: 'running' }, routes: [{ port: 3000, subdomain: 'x', url: b.url }] })
+      this.sizes[b.name] = memory / 1024
+      return done({ sandbox: shown(b), session: running(b), routes: [{ port: 3000, subdomain: 'x', url: b.url }] })
     }
     const [, session] = /^\/v2\/sandboxes\/sessions\/(\w+)\/cmd$/.exec(route) ?? []
     if (session) { const b = [...this.boxes.values()].find(x => x.session === session); if (!b) return no(404, 'not_found', 'Not found'); if (method === 'GET') return done({ commands: Array.from({ length: b.commands }, (_, i) => ({ id: `cmd_${i}` })) }); if (b.commands++) return done({ command: { id: 'cmd_2', exitCode: null } }); await this.boot(b, body); return done({ command: { id: 'cmd_1', exitCode: null } }) }
     const [, name] = /^\/v2\/sandboxes\/([\w-]+)$/.exec(route) ?? [], b = this.boxes.get(name)
     if (!b) return no(404, 'not_found', 'Sandbox not found')
     if (method === 'DELETE') { await this.end(b); this.boxes.delete(name); return done({ sandbox: shown(b) }) }
-    return done({ sandbox: shown(b), session: { id: b.session, status: b.status }, routes: [{ port: 3000, subdomain: 'x', url: b.url }] })
+    return done({ sandbox: shown(b), session: running(b), routes: [{ port: 3000, subdomain: 'x', url: b.url }] })
   }
   private async boot(b: Box, cmd: { command: string; args: string[]; env: Record<string, string> }) {
     const [url, sum] = b.env.HOMOU_APP.split('#'), file = Buffer.from(await (await fetch(url)).arrayBuffer())
     if (cmd.command !== 'node' || createHash('sha256').update(file).digest('hex') !== sum) throw new Error('The program is not the right one')
     const { PATH, HOME, TMPDIR } = process.env, out = fs.openSync(b.log, 'a'), cwd = this.unpack ? this.unpacked(file, sum) : this.program
-    b.child = spawn(process.execPath, ['host/vercel/main.ts'], { cwd, detached: true, stdio: ['ignore', out, out], env: { PATH, HOME, TMPDIR, TZ: 'UTC', ...b.env, ...cmd.env, ...this.more, CRM_DATA_DIR: b.dir, HOMOU_PORT: String(b.port), HOMOU_LISTEN: '127.0.0.1' } as unknown as NodeJS.ProcessEnv })
+    const go = () => { b.child = spawn(process.execPath, ['host/vercel/main.ts'], { cwd, detached: true, stdio: ['ignore', out, out], env: { PATH, HOME, TMPDIR, TZ: 'UTC', ...b.env, ...cmd.env, ...this.more, CRM_DATA_DIR: b.dir, HOMOU_PORT: String(b.port), HOMOU_LISTEN: '127.0.0.1' } as unknown as NodeJS.ProcessEnv }) }
+    if (this.bootMs) setTimeout(() => { if (this.boxes.get(b.name) === b) go() }, this.bootMs); else go()
   }
 
   /** The database in there is for Linux. This computer needs its own. */

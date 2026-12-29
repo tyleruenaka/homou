@@ -32,9 +32,9 @@ async function show() { await queryClient.fetchQuery(ME); root = createRoot(box)
 
 it('has everything chosen already, so it is one click', async () => {
   await show()
-  for (const line of [/214 contactsYou/, /12 open opportunities, 9 tasksYou/, /4 upcoming meetingsYou/, /3 planned messagesGo out from you/, /\(415\) 555-0134You/, /kim@example\.comKept for you/, /2 automationsYou/]) expect(said()).toMatch(line)
+  for (const line of [/Give Kim's things toNobody/, /214 contactsUnassigned/, /12 open opportunities, 9 tasksUnassigned/, /4 upcoming meetingsUnassigned/, /3 planned messagesGo out\(/, /\(415\) 555-0134Everybody's/, /kim@example\.comKept for the team/, /2 automationsYou/]) expect(said()).toMatch(line)
   await click(/^Remove Kim$/)
-  expect(sent).toEqual([['/api/team/kim/leave', { to: { kind: 'member', id: FIRST_ID }, split: {}, mailbox: 'keep', messages: 'send' }]])
+  expect(sent).toEqual([['/api/team/kim/leave', { to: { kind: 'nobody' }, split: { named: { kind: 'member', id: FIRST_ID } }, mailbox: 'keep', messages: 'send' }]])
   expect(closed).toHaveBeenCalledTimes(1)
 })
 it('goes along with another person, and one line can go to somebody else', async () => {
@@ -47,12 +47,12 @@ it('goes along with another person, and one line can go to somebody else', async
   await click(/^Remove Kim$/)
   expect(sent[0][1]).toMatchObject({ to: { kind: 'member', id: 'lee' }, split: { appointments: { kind: 'member', id: FIRST_ID } } })
 })
-it('never leaves a meeting or an automation without anybody by accident', async () => {
+it('gives everything to one person, and back to nobody, except for what goes on by itself', async () => {
   await show()
+  await click(/^Give Kim's things to/); await click(/^SRYou$/)
+  expect(said()).toMatch(/214 contactsYou.*4 upcoming meetingsYou.*Go out from you.*555-0134You.*Kept for you.*2 automationsYou/)
   await click(/^Give Kim's things to/); await click(/^Nobody$/)
-  expect(said()).toMatch(/214 contactsNobody.*4 upcoming meetingsYou.*555-0134Everybody's.*Kept for the team.*2 automationsYou/)
-  await click(/^Remove Kim$/)
-  expect(sent[0][1]).toEqual({ to: { kind: 'nobody' }, split: { appointments: { kind: 'member', id: FIRST_ID }, named: { kind: 'member', id: FIRST_ID } }, mailbox: 'keep', messages: 'send' })
+  expect(said()).toMatch(/214 contactsUnassigned.*4 upcoming meetingsUnassigned.*2 automationsYou/)
 })
 it('asks nothing when there is nothing to hand over', async () => {
   has = NOTHING; team[1] = { ...team[1], numbers: [], mailboxes: [] }

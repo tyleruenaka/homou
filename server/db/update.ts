@@ -69,26 +69,27 @@ function look(file: string, readonly = true): number | null {
 export function refuseNewer(file: string) { if ((look(file) ?? 0) > DATA) throw new UpdateError(NEWER) }
 
 export const UPDATE_DIR = path.join(BACKUP_DIR, 'updates')
+const updatesOf = (file: string) => path.join(path.dirname(file), 'backups/updates')
 const KEEP = 3, MB = 1_000_000
 const size = (bytes: number) => (bytes < 1000 * MB ? `${Math.ceil(bytes / MB)} MB` : `${(bytes / 1000 / MB).toFixed(1)} GB`)
 /** A place for a copy from before an update, next to the daily ones and never thrown out with them. The last three of each kind stay. */
-export function placeFor(kind: 'crm' | 'supabase') {
-  fs.mkdirSync(UPDATE_DIR, { recursive: true, mode: 0o700 })
-  return path.join(UPDATE_DIR, `${kind}-before-update-${format(new Date(), 'yyyy-MM-dd-HH-mm-ss-SSS')}.db`)
+export function placeFor(kind: 'crm' | 'supabase', dir = UPDATE_DIR) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  return path.join(dir, `${kind}-before-update-${format(new Date(), 'yyyy-MM-dd-HH-mm-ss-SSS')}.db`)
 }
-export function tidyCopies() {
-  const names = fs.existsSync(UPDATE_DIR) ? fs.readdirSync(UPDATE_DIR).sort().reverse() : []
-  for (const kind of ['crm', 'supabase']) for (const old of names.filter(n => n.startsWith(`${kind}-`) && n.endsWith('.db')).slice(KEEP)) fs.rmSync(path.join(UPDATE_DIR, old))
+export function tidyCopies(dir = UPDATE_DIR) {
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).sort().reverse() : []
+  for (const kind of ['crm', 'supabase']) for (const old of names.filter(n => n.startsWith(`${kind}-`) && n.endsWith('.db')).slice(KEEP)) fs.rmSync(path.join(dir, old))
   // Half a copy, from an update that was interrupted.
-  for (const half of names.filter(n => n.endsWith('.part'))) fs.rmSync(path.join(UPDATE_DIR, half))
+  for (const half of names.filter(n => n.endsWith('.part'))) fs.rmSync(path.join(dir, half))
 }
 function saveCopy(db: Database.Database, file: string) {
   const used = [file, `${file}-wal`].reduce((sum, f) => sum + (fs.existsSync(f) ? fs.statSync(f).size : 0), 0), needed = used * 2 + 50 * MB
   // Some network drives do not say.
   const free = (() => { try { const disk = fs.statfsSync(path.dirname(file)); return disk.bavail * disk.bsize } catch { return Infinity } })()
   if (free < needed) throw new UpdateError(`There is not enough room on this disk to update the CRM. It needs ${size(needed)}, and ${size(free)} is free. Make some room, then start the CRM again. Your data is exactly as it was.`)
-  tidyCopies()
-  const to = placeFor('crm')
+  tidyCopies(updatesOf(file))
+  const to = placeFor('crm', updatesOf(file))
   db.prepare('vacuum into ?').run(`${to}.part`)
   const copy = new Database(`${to}.part`, { readonly: true })
   try { if (copy.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('The copy could not be read') } finally { copy.close() }
@@ -141,7 +142,7 @@ export function bringUpToDate(file: string) {
     take(db, between(from, DATA))
     if ((db.pragma('foreign_key_check') as unknown[]).length > wrong) throw new Error('Some records would have lost what they belong to')
     db.exec('commit')
-    if (copy) { tidyCopies(); console.log('Your data is up to date.') }
+    if (copy) { tidyCopies(updatesOf(file)); console.log('Your data is up to date.') }
   } catch (err) {
     if (db.inTransaction) db.exec('rollback')
     if (copy) fs.rmSync(copy, { force: true })
@@ -149,4 +150,8 @@ export function bringUpToDate(file: string) {
     if (noRoom(err)) throw new UpdateError('This disk is full, so the CRM could not update your data. Make some room, then start the CRM again. Your data is exactly as it was.')
     throw new UpdateError(`The CRM could not update your data, so it changed nothing. Everything is exactly as it was. Start the CRM again to try once more. If that does not help, the version you had before still works with it.\n\nWhat went wrong: ${(err as Error).message}`, { cause: err })
   } finally { db.close() }
+}
+export async function withoutChecks(db: Database.Database, job: () => void, _mend: () => void) {
+  db.pragma('foreign_keys = OFF')
+  try { job() } finally { db.pragma('foreign_keys = ON') }
 }
