@@ -212,7 +212,7 @@ crm.get('/files/:id/content', c => {
 })
 
 // Conversations and messages
-crm.get('/conversations', c => c.json(conv.listConversations({ ...q(c, 'view', 'channel', 'number', 'mailbox', 'search', 'who', 'tag', 'about'), limit: num(c, 'limit') })))
+crm.get('/conversations', c => c.json(conv.listConversations({ ...q(c, 'view', 'channel', 'number', 'mailbox', 'search', 'who', 'tag', 'follower', 'mention', 'direction', 'outbound', 'call'), limit: num(c, 'limit') })))
 crm.get('/conversations/left-out', c => c.json(strangers.leftOut()))
 crm.post('/conversations/left-out/person', async c => c.json(await bringBack((await body(c, z.object({ id: z.string() }))).id)))
 crm.get('/conversations/counts', c => c.json(conv.countConversations(c.req.query('who'))))

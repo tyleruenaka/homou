@@ -22,9 +22,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 describe('nothing blinks in the inbox', () => {
   it('keeps the list there while another tab loads', async () => {
-    vi.stubGlobal('fetch', async (url: string) => { await new Promise(r => setTimeout(r, 40)); return Response.json([{ id: url.includes('unread') ? 'unread' : 'open' }]) })
+    vi.stubGlobal('fetch', async (url: string) => { await new Promise(r => setTimeout(r, 40)); return Response.json([{ id: url.includes('unread') ? 'unread' : 'all' }]) })
     const page = show(({ view }: { view: View }) => { const { data } = useConversations({ view, limit: 60 }); return data ? data.map((c: ConversationView) => c.id).join() : 'grey blocks' })
-    await page.draw({ view: 'open' }); await until(() => page.box.textContent === 'open')
+    await page.draw({ view: 'all' }); await until(() => page.box.textContent === 'all')
     page.seen.length = 0
     await page.draw({ view: 'unread' }); await until(() => page.box.textContent === 'unread')
     expect(page.seen).toEqual(['unread'])

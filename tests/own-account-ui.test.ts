@@ -73,7 +73,7 @@ describe('My profile of somebody alone', () => {
   })
   it('changes several conversations at once, and gives them to you or to nobody', async () => {
     const pick = vi.fn(), row = (id: string, name: string) => ({ id, contactId: id, contact: { id, name, assignedId: null }, unread: 1, status: 'open', starred: false, lastChannel: 'sms', lastDirection: 'in', lastPreview: 'Hello', lastMessageAt: 1 })
-    await show(createElement('div', null, createElement(PickedBar, { ids: ['c1'], onAssigned() {}, onRead() {}, onClose() {}, onClear() {} }), createElement(ConversationList, { rows: [row('c1', 'Maya Chen'), row('c2', 'Daniel Okafor')], picked: ['c1'], onPick: pick, view: 'open', whose: 'all', error: null, more: false } as never)), { me: person({ rights: { give: true } as Me['rights'] }) })
+    await show(createElement('div', null, createElement(PickedBar, { ids: ['c1'], onAssigned() {}, onRead() {}, onClose() {}, onClear() {} }), createElement(ConversationList, { rows: [row('c1', 'Maya Chen'), row('c2', 'Daniel Okafor')], picked: ['c1'], onPick: pick, view: 'all', whose: 'all', error: null, more: false } as never)), { me: person({ rights: { give: true } as Me['rights'] }) })
     expect([...document.querySelectorAll('[role=checkbox]')].map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Select Maya Chen', 'true'], ['Select Daniel Okafor', 'false']])
     await act(async () => { document.querySelectorAll<HTMLElement>('[role=checkbox]')[1].click() }); expect(pick).toHaveBeenCalledWith('c2')
     expect(text()).toContain('1 selected'); expect(document.querySelector('[aria-label="Mark as read"]')).toBeTruthy(); expect(text()).toContain('Assign')
@@ -81,7 +81,7 @@ describe('My profile of somebody alone', () => {
   it('shows what you type in the row of that person, and draws no other row again for it', async () => {
     const { EMPTY, setDraft } = await import('../web/src/features/conversations/drafts'), drawn: string[] = []
     const row = (id: string, name: string) => ({ id, contactId: id, contact: { id, name, assignedId: null }, unread: 0, status: 'open', starred: false, lastChannel: 'sms', lastDirection: 'in', get lastPreview() { drawn.push(id); return 'Hello' }, lastMessageAt: 1 })
-    await show(createElement(ConversationList, { rows: [row('d1', 'Maya Chen'), row('d2', 'Daniel Okafor')], picked: [], view: 'open', whose: 'all', error: null, more: false } as never)); drawn.length = 0
+    await show(createElement(ConversationList, { rows: [row('d1', 'Maya Chen'), row('d2', 'Daniel Okafor')], picked: [], view: 'all', whose: 'all', error: null, more: false } as never)); drawn.length = 0
     await act(async () => setDraft('d2', { ...EMPTY, text: 'See you' })); expect([text().includes('Draft: See you'), drawn.includes('d1')]).toEqual([true, false])
     await act(async () => setDraft('d2', EMPTY)); expect([text().includes('Draft:'), drawn]).toEqual([false, ['d2']])
   })

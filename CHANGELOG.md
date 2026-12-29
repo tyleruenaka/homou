@@ -1,5 +1,13 @@
 # What changed
 
+## Next
+
+- **Conversations has three tabs:** Unread, which is where it opens, All and Starred. What you star stays in Starred, read or not.
+- **Emails of a campaign show in All as soon as they go out**, also the ones from before this update. Until now you only saw them once somebody replied.
+- **More filters in Conversations:** assigned to, follower, mention, direction of the last message, sent by hand or automated, channel, how the last call ended, tag, mailbox and number.
+- Searching from Unread looks through all conversations.
+- A star button at the top of every conversation.
+
 ## 1.2.0
 
 **Workspaces**

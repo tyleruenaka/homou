@@ -8,16 +8,13 @@ import { useMe } from '@/lib/queries'
 import { notice } from './data'
 
 export const VIEWS = [
-  { value: 'open', label: 'Open', empty: 'Nothing open', hint: 'New texts, emails and calls land here.' },
-  { value: 'unread', label: 'Unread', empty: 'All read', hint: 'Anything you have not opened yet shows here.' },
-  { value: 'needs_reply', label: 'To reply', empty: 'Nobody is waiting on you', hint: 'People whose last message you have not answered show here.' },
-  { value: 'starred', label: 'Starred', empty: 'Nothing starred', hint: 'Star a conversation to keep it at hand.' },
-  { value: 'snoozed', label: 'Snoozed', empty: 'Nothing snoozed', hint: 'Snooze a conversation and it comes back at the time you pick.' },
-  { value: 'closed', label: 'Closed', empty: 'Nothing closed', hint: 'Close a conversation when it is dealt with. A new message reopens it.' },
+  { value: 'unread', label: 'Unread', empty: 'All read', hint: 'New texts, emails and calls land here.' },
   { value: 'all', label: 'All', empty: 'No conversations yet', hint: 'Write to anyone to start the first one.' },
+  { value: 'starred', label: 'Starred', empty: 'Nothing starred', hint: 'Star a conversation to keep it at hand.' },
+  { value: 'needs_reply', label: 'To reply', empty: 'Nobody is waiting on you', hint: 'People whose last message you have not answered show here.' },
 ] as const
 export type View = (typeof VIEWS)[number]['value']
-export type ListQuery = { view: View; channel?: string; number?: string; mailbox?: string; search?: string; who?: string; tag?: string; about?: string; limit: number }
+export type ListQuery = { view: View; channel?: string; number?: string; mailbox?: string; search?: string; who?: string; tag?: string; follower?: string; mention?: string; direction?: string; outbound?: string; call?: string; limit: number }
 
 export const useConversations = (q: ListQuery) => useQuery({ queryKey: ['conversations', 'list', q], queryFn: () => api.get<ConversationView[]>(`/conversations${qs(q)}`), placeholderData: prev => prev })
 export const useCounts = (who?: string) => useQuery({ queryKey: ['conversations', 'counts', who], queryFn: () => api.get<Record<View, number> & { mail: boolean }>(`/conversations/counts${qs({ who })}`), placeholderData: prev => prev })

@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { app } from '../server/app.ts'
 import { conversations, db, files, messages, notifications, settings, sqlite } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
+import { FIRST_ID } from '../shared/team.ts'
 import { eventsSettled, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { DATA_DIR, FILES_DIR } from '../server/lib/paths.ts'
 import { forgetLostSecrets, getSetting, removeSetting, setSecret, setSetting } from '../server/lib/settings.ts'
@@ -320,6 +321,61 @@ describe('inbox views', () => {
     arrives(c.phone!, 'the purple umbrella')
     for (const search of ['purple umb', 'zelda', '(415) 555-7788']) expect(listConversations({ view: 'all', search }).map(x => x.contactId)).toContain(c.id)
     expect(listConversations({ view: 'all', search: 'zzz nobody' })).toEqual([])
+  })
+  const campaign = (contactId: string) => runAs({ actor: 'campaign', depth: 0 }, () => sendMessage({ contactId, channel: 'email', subject: 'News', body: 'Our news' }))
+  const where = (contactId: string) => (['open', 'unread', 'all', 'starred'] as const).filter(view => inView(view, contactId))
+  const counted = () => { const { mail: _, ...counts } = countConversations(); for (const [view, count] of Object.entries(counts)) expect(listConversations({ view: view as any, limit: 1000 })).toHaveLength(count) }
+  it('has a campaign email nobody answered under All, and under Starred once starred', async () => {
+    const c = person()
+    await campaign(c.id)
+    expect(where(c.id)).toEqual(['all'])
+    const row = () => listConversations({ view: 'all' }).find(x => x.contactId === c.id)!
+    expect([row().lastMessageAt, row().lastPreview]).toEqual([row().lastOutboundAt, expect.stringContaining('News')])
+    expect(row().lastMessageAt).toBeGreaterThan(0)
+    const { id } = conv(c.id)
+    updateConversation(id, { unread: 1 })
+    expect(where(c.id)).toEqual(['unread', 'all'])
+    expect(listConversations({ view: 'unread' }).find(x => x.contactId === c.id)!.lastMessageAt).toBe(row().lastOutboundAt)
+    updateConversation(id, { unread: 0, starred: true })
+    expect(where(c.id)).toEqual(['all', 'starred'])
+    expect(listConversations({ view: 'starred' }).find(x => x.contactId === c.id)!.lastMessageAt).toBe(row().lastOutboundAt)
+    counted()
+    updateConversation(id, { status: 'closed' })
+    expect(where(c.id)).toEqual(['all', 'starred'])
+    updateConversation(id, { snoozedUntil: Date.now() + HOUR })
+    expect(where(c.id)).toEqual(['all', 'starred'])
+    counted()
+  })
+  it('moves somebody up in All for an automated email, and not in Unread', async () => {
+    const [a, b] = [person(), person()], order = (view: 'all' | 'unread') => listConversations({ view }).map(x => x.contactId).filter(id => id === a.id || id === b.id)
+    arrives(a.phone!, 'first', { createdAt: Date.now() - 2 * HOUR })
+    arrives(b.phone!, 'second', { createdAt: Date.now() - HOUR })
+    await campaign(a.id)
+    expect([order('all'), order('unread')]).toEqual([[a.id, b.id], [b.id, a.id]])
+  })
+  it('filters by who wrote last, how the last one went out, the last call, who follows and who is named', async () => {
+    const [wrote, byHand, auto, missed, unanswered] = [person(), person(), person(), person(), person()], ids = [wrote, byHand, auto, missed, unanswered].map(c => c.id)
+    const found = (q: Parameters<typeof listConversations>[0]) => listConversations({ view: 'all', limit: 1000, ...q }).map(x => x.contactId).filter(id => ids.includes(id)).sort()
+    const these = (...people: { id: string }[]) => people.map(c => c.id).sort()
+    arrives(wrote.phone!)
+    await text(byHand.id)
+    await text(auto.id)
+    await campaign(auto.id)
+    saveCall({ contactId: missed.id, direction: 'in', providerSid: 'f-1', status: 'completed', startedAt: Date.now() - HOUR })
+    saveCall({ contactId: missed.id, direction: 'in', providerSid: 'f-2', status: 'missed' })
+    saveCall({ contactId: unanswered.id, direction: 'out', providerSid: 'f-3', status: 'no_answer' })
+    expect(found({ direction: 'in' })).toEqual(these(wrote, missed))
+    expect(found({ direction: 'out' })).toEqual(these(byHand, auto, unanswered))
+    expect(found({ outbound: 'hand' })).toEqual(these(byHand))
+    expect(found({ outbound: 'auto' })).toEqual(these(auto))
+    expect(found({ call: 'missed' })).toEqual(these(missed))
+    expect(found({ call: 'no_answer' })).toEqual(these(unanswered))
+    expect([found({ call: 'answered' }), found({ call: 'busy' })]).toEqual([[], []])
+    expect(found({ call: 'nonsense' as never, outbound: 'toString' as never, direction: 'x' as never })).toEqual(these(wrote, byHand, auto, missed, unanswered))
+    sqlite.prepare("insert into contact_followers (contact_id, member_id, why, created_at) values (?, ?, 'hand', ?)").run(byHand.id, FIRST_ID, Date.now())
+    const note = await sendMessage({ contactId: wrote.id, channel: 'comment', body: '@you look' })
+    db.update(messages).set({ mentionIds: [FIRST_ID] }).where(eq(messages.id, note.id)).run()
+    expect([found({ follower: 'me' }), found({ follower: FIRST_ID }), found({ mention: 'me' }), found({ follower: 'me', mention: 'me' })]).toEqual([these(byHand), these(byHand), these(wrote), []])
   })
 })
 

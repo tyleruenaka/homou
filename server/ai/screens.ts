@@ -11,12 +11,12 @@ import { myNumbers } from '../providers/index.ts'
 import { findAppointment, listAppointments, listCalendars, listGoogleEvents } from '../services/calendars.ts'
 import { getCompany, queryCompanies } from '../services/companies.ts'
 import { getContact, listContacts } from '../services/contacts.ts'
-import { getConversation, listConversations, listMessages, type ConversationViewName } from '../services/conversations.ts'
+import { getConversation, listConversations, listMessages } from '../services/conversations.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
 import { listSmartLists, listTemplates } from '../services/lists.ts'
 import { mailboxEmails } from '../services/mailboxes.ts'
-import { acting, alone, firstPerson } from '../services/members.ts'
+import { acting, alone, firstPerson, memberOf } from '../services/members.ts'
 import { needsForAi } from '../services/needs.ts'
 import { getOpportunity, listOpportunities, listPipelines } from '../services/opportunities.ts'
 import { todayView } from '../services/reports.ts'
@@ -81,11 +81,19 @@ function person(id: string, extra: { messages?: number; notes?: boolean; where: 
     ideas: [`Where do things stand with ${nameOf(c.firstName || c.name)}?`, `Write a follow-up to ${nameOf(c.firstName || c.name)}`, `Remind me to call ${nameOf(c.firstName || c.name)} tomorrow`],
   }
 }
-const VIEWS = ['open', 'unread', 'needs_reply', 'starred', 'snoozed', 'closed', 'all'] as const
+const VIEWS = ['unread', 'all', 'starred', 'needs_reply'] as const
+const LAST = new Map(Object.entries({
+  'direction=in': 'where they wrote last', 'direction=out': 'where the last message went out', 'outbound=hand': 'where the last text or email out was sent by hand', 'outbound=auto': 'where the last text or email out was automated',
+  'call=answered': 'where the last call was answered', 'call=missed': 'where the last call was missed', 'call=voicemail': 'where the last call went to voicemail', 'call=no_answer': 'where the last call got no answer', 'call=busy': 'where the last call was busy', 'call=failed': 'where the last call failed',
+}))
 function inbox(query: URLSearchParams, max: number) {
-  const view = VIEWS.find(v => v === query.get('view')) ?? 'open', channel = (['sms', 'email', 'call', 'campaign'] as const).find(c => c === query.get('channel')), search = query.get('q') ?? undefined, number = query.get('number') ?? undefined, mailbox = query.get('mailbox') ?? undefined
-  const rows = listConversations({ view: view as ConversationViewName, channel, number, mailbox, search, limit: 200 })
-  const narrowed = [`the "${view.replace('_', ' ')}" view`, channel && `only ${{ sms: 'texts', email: 'emails', call: 'calls', campaign: 'people who replied to an email campaign' }[channel]}`, number && `only your number ${inline(number, 20)}`, mailbox && `only your mailbox ${mailboxEmails().get(mailbox) ?? 'that is gone'}`, search && `searching for "${inline(search)}"`].filter(Boolean).join(', ')
+  const view = VIEWS.find(v => v === query.get('view')) ?? 'unread', channel = (['sms', 'email', 'call', 'campaign'] as const).find(c => c === query.get('channel')), get = (key: string) => query.get(key) ?? undefined
+  const search = get('q'), number = get('number'), mailbox = get('mailbox'), tag = get('tag'), follower = get('follower'), mention = get('mention')
+  const rows = listConversations({ view, channel, number, mailbox, search, tag, follower, mention, direction: get('direction') as 'in', outbound: get('outbound') as 'hand', call: get('call') as 'missed', limit: 200 })
+  const member = (id: string) => (id === 'me' ? 'you' : inline(memberOf(id)?.name ?? 'somebody gone', 60))
+  const narrowed = [`the "${view.replace('_', ' ')}" view`, channel && `only ${{ sms: 'texts', email: 'emails', call: 'calls', campaign: 'people who replied to an email campaign' }[channel]}`, ...['direction', 'outbound', 'call'].map(key => LAST.get(`${key}=${query.get(key)}`)),
+    follower && `followed by ${member(follower)}`, mention && `naming ${member(mention)}`, tag && `tagged ${inline(listTags().find(t => t.id === tag)?.name ?? 'with a tag that is gone', 30)}`,
+    number && `only your number ${inline(number, 20)}`, mailbox && `only your mailbox ${mailboxEmails().get(mailbox) ?? 'that is gone'}`, search && `searching for "${inline(search)}"`].filter(Boolean).join(', ')
   return `Conversations, ${narrowed}: ${rows.length === 200 ? '200 or more' : rows.length}.\n${list(rows.map(c => `${contactLink(c.contact)} ${when(c.lastMessageAt)}${c.unread ? ', unread' : ''}${channel === 'campaign' && c.campaign ? `, replied to "${inline(c.campaign.name, 60)}"` : ''}, last from ${c.lastDirection === 'in' ? 'them' : 'you'}: "${inline(c.lastPreview, 110)}"`), 'None.', max)}`
 }
 describe('/conversations', (_, query) => ({ label: 'Conversations', text: inbox(query, 20), ideas: ['Who is waiting for a reply?', 'Which of these are most urgent?', 'Write a reply to whoever has waited longest'] }))

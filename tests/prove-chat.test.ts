@@ -119,9 +119,9 @@ describe('looking things up', () => {
 
 describe('what is on screen', () => {
   it('goes by the same filters as the screen itself', () => {
-    const answered = listConversations({ view: 'open', channel: 'campaign' })
+    const answered = listConversations({ view: 'all', channel: 'campaign' })
     expect(answered.length).toBeGreaterThan(0)
-    expect(lookAt('/conversations?channel=campaign').text).toContain(`only people who replied to an email campaign: ${answered.length}.`)
+    expect(lookAt('/conversations?view=all&channel=campaign').text).toContain(`only people who replied to an email campaign: ${answered.length}.`)
     const all = queryCompanies(), cold = queryCompanies({ cold: true })
     expect(cold.total).toBeGreaterThan(0)
     expect(lookAt('/companies').text).toContain(`Companies: ${all.total}`); expect(lookAt('/companies?list=cold').text).toContain(`: ${cold.total}`)

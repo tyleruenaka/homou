@@ -52,7 +52,7 @@ export function PersonName({ id, full, empty = null, className }: { id: string |
 /** What stands behind a name, only when it matters for choosing somebody. */
 const aside = (p: MemberLite) => (p.status === 'invited' ? 'Not joined yet' : p.status === 'paused' ? 'Paused' : gone(p) ? 'Left' : p.away ? (p.awayUntil ? `Away until ${format(p.awayUntil, 'MMM d')}` : 'Away') : null)
 /** Whoever can be given something. Paused and gone are not in it, except for looking back (`past`). You first, then by name. */
-const choices = (team: MemberLite[], without?: string, past = false) => team.filter((p, i) => p.id !== without && (!i || past || p.status === 'active' || p.status === 'invited')).map((p, i) => ({ ...p, label: i ? p.name : 'You' })).sort((a, b) => Number(b.label === 'You') - Number(a.label === 'You') || byName(a.name, b.name))
+export const choices = (team: MemberLite[], without?: string, past = false) => team.filter((p, i) => p.id !== without && (!i || past || p.status === 'active' || p.status === 'invited')).map((p, i) => ({ ...p, label: i ? p.name : 'You' })).sort((a, b) => Number(b.label === 'You') - Number(a.label === 'You') || byName(a.name, b.name))
 type Choice = ReturnType<typeof choices>[number]
 
 const pressed = (e: KeyboardEvent) => { if (e.key === 'Enter') e.stopPropagation() }
@@ -199,7 +199,7 @@ export function PeopleShare({ value, onChange, total, shares = true, without, ex
   )
 }
 
-const WHOSE = { both: 'Mine and unassigned', me: 'Mine', none: 'Unassigned', all: "Everyone's" } as const
+export const WHOSE = { both: 'Mine and unassigned', me: 'Mine', none: 'Unassigned', all: "Everyone's" } as const
 /** One menu for whose things a screen shows, next to its title. Goes with `useWhose` in lib/queries.ts. Whoever only sees their own has none of it. */
 export function PersonFilter({ value, onChange, title, className }: { value: Whose; onChange: (value: Whose) => void; /** It is the title of the screen itself, as in Conversations. */ title?: boolean; className?: string }) {
   const me = useMe(), { team, by, callIt } = useAssignees(), [finding, setFinding] = useState(false), find = useRef(false), [last] = usePref<string[]>('last_people', []), remember = useLast()

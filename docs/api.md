@@ -349,6 +349,8 @@ Someone who is not here yet becomes a contact of the type `other` with the sourc
 | Route | Returns |
 |---|---|
 | `GET /conversations?mailbox=&number=` | Only conversations with email of that mailbox, or texts and calls on that number |
+| `GET /conversations?direction=&outbound=&channel=&call=` | By the last thing said: `in` or `out`; the last text or email we sent, by `hand` or `auto`; `sms`, `email` or `call`; how the last call ended (`answered`, `missed`, `voicemail`, `no_answer`, `busy`, `failed`) |
+| `GET /conversations?view=all` | Everybody something was said to or by, also who only got a campaign's email. They are in no other view until they answer, except `starred` and what was marked as unread by hand |
 | `GET /conversations/counts?who=` | How many each view holds, and `mail`: some of it is email that came in from a connected mailbox. While it is false the inbox says whose would (`ComesIn`) |
 | `GET /conversations/:id` | also `stranger`: got in touch by themselves, and nobody has said yet who it is |
 | `POST /conversations/:id/keep` `{ as: 'lead' \| 'other' }` | `{ ok }`. The bar for new people goes |
@@ -784,7 +786,7 @@ Wrong tries answer 429 `wait` with `data.until`. `services/sign-in.ts` says in w
 
 **Somebody is away.** While whoever would hear of a message is away, `standIns` adds whoever looks after their things, or else the admins. Somebody new who writes to or calls their own number goes where new contacts go, and not to them. What is shared out goes to whoever is there, then to whoever is only outside their hours, and to somebody who is away only when nobody else is left. When the time away is over, whoever gave things to others is told once that they can go back.
 
-**In the inbox.** `GET /conversations` takes `tag=<id>`, and `about=mentions|following`: where I am named with @, or whom I follow, whosever contacts they are. With `view=needs_reply` whoever has waited longest comes first, and `waitingSince` says since when. In filters of contacts there is `contact.follower_ids`.
+**In the inbox.** `GET /conversations` takes `tag=<id>`, and `follower=me|<id>` and `mention=me|<id>`: whom somebody follows, or where they are named with @, whosever contacts they are. With `view=needs_reply` whoever has waited longest comes first, and `waitingSince` says since when. In filters of contacts there is `contact.follower_ids`.
 
 **Whose a list shows.** `who=me|none|both|<id>` on `POST /contacts/query`, `POST /companies/query`, `/opportunities` with its query and counts, `/tasks`, `/conversations` with its counts, `/appointments` and `GET /reports/today`. Left out is everybody's. In a filter, `contact.assigned_id`, `company.assigned_id`, `opportunity.assigned_id` and `appointment.assigned_id` take ids and `me`.
 

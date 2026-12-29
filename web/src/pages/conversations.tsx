@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowLeft, Clock, Ellipsis, Keyboard, ListFilter, Mail, MailX, MessagesSquare, PanelRight, Phone, SquarePen, Star, UserRound } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeft, Clock, Ellipsis, Keyboard, Mail, MailX, MessagesSquare, PanelRight, Phone, SquarePen, Star, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { ConversationView } from '@shared/types'
@@ -8,7 +8,7 @@ import { PersonAvatar, PersonFilter, PersonPicker, useAssignees, usePeople } fro
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -21,6 +21,7 @@ import { useConversations, useCounts, useGive, useInboxOf, usePatchConversation,
 import { focusComposer } from '@/features/conversations/composer'
 import { ConversationList, PickedBar, ViewSwitch } from '@/features/conversations/conversation-list'
 import { notice, useConversation } from '@/features/conversations/data'
+import { FILTER_KEYS, FilterMenu } from '@/features/conversations/filter-menu'
 import { LaterItems, PickTimeDialog } from '@/features/conversations/later'
 import { LeftOutDialog, useLeftOut } from '@/features/conversations/left-out'
 import { NewMessage } from '@/features/conversations/new-message'
@@ -28,7 +29,6 @@ import { ScheduledDialog } from '@/features/conversations/scheduled'
 import { Thread } from '@/features/conversations/thread'
 import { useShown } from '@/features/conversations/use-shown'
 import { ComesIn } from '@/features/mailboxes/whose-mail'
-import { fullName, shortName } from '@/features/phone/numbers'
 import { usePhone } from '@/features/phone/phone-provider'
 import { useMay } from '@/features/records/assign'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -37,16 +37,13 @@ import { useSearchParams } from '@/hooks/use-search-params'
 import { useWide } from '@/hooks/use-wide'
 import { dateTime, plural } from '@/lib/format'
 import { keys } from '@/lib/keys'
-import { useConnections, useMailboxes, useMe, usePref, useTags } from '@/lib/queries'
+import { useConnections, useMailboxes, useMe, usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { windowRoom } from '@/lib/window-room'
 
 const PAGE = 50
 /** Where you were in the list, for when you come back from another page. */
 let place = { key: '', limit: PAGE, top: 0 }
-const CHANNELS = [{ value: '', label: 'Every channel' }, { value: 'sms', label: 'Texts' }, { value: 'email', label: 'Emails' }, { value: 'call', label: 'Calls' }, { value: 'campaign', label: 'Email campaigns' }]
-/** Whosever contacts they are, so somebody who helps out finds theirs. */
-const ABOUT = [{ value: 'mentions', label: 'Names me' }, { value: 'following', label: 'I follow' }]
 const SHORTCUTS = [['J', 'Next conversation'], ['K', 'Previous conversation'], ['R', 'Reply'], ['E', 'Close, or reopen'], ['S', 'Star'], ['U', 'Mark as unread'], ['C', 'New message'], ['/', 'Search'], ['Esc', 'Leave the message box'], [keys('⌘ Enter'), 'Send'], ['?', 'Show this list']]
 
 export default function ConversationsPage() {
@@ -55,10 +52,9 @@ export default function ConversationsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const view = VIEWS.find(v => v.value === params.get('view'))?.value ?? 'open'
-  const { data: connections } = useConnections(), numbers = connections?.phone.numbers ?? [], { data: mailboxes = [] } = useMailboxes(!!connections?.google.connected)
-  const channel = params.get('channel') ?? '', number = params.get('number') ?? '', mailbox = params.get('mailbox') ?? '', tag = params.get('tag') ?? '', about = params.get('about') ?? '', search = params.get('q') ?? ''
-  const filtered = !!(channel || number || mailbox || tag || about), { data: tags = [] } = useTags()
+  const view = VIEWS.find(v => v.value === params.get('view'))?.value ?? 'unread'
+  const { data: connections } = useConnections(), { data: mailboxes = [] } = useMailboxes(!!connections?.google.connected)
+  const filters = Object.fromEntries(FILTER_KEYS.map(k => [k, params.get(k) ?? ''])), search = params.get('q') ?? '', filtered = Object.values(filters).some(Boolean)
   const layoutRef = useRef<HTMLDivElement>(null)
   // Next to the window's own buttons on Windows two columns need more room, so there they become one a little sooner.
   const [room] = useState(() => windowRoom('right')), phone = useIsMobile(), mobile = !useWide(layoutRef, room && 700 + room) || phone, wide = useWide(layoutRef, 960)
@@ -74,12 +70,12 @@ export default function ConversationsPage() {
   const me = useMe(), may = useMay(), team = !!me && !me.alone, inbox = useInboxOf(), { who } = inbox
   /** Several to change together, and whether the list of teammates is open for the one on screen. */
   const [picked, setPicked] = useState<string[]>([]), [assigning, setAssigning] = useState(false)
-  const now = [view, channel, number, mailbox, tag, about, search, who].join('\n'), [asked, setAsked] = useState<{ key: string; limit: number }>(place), limit = asked.key === now ? asked.limit : PAGE
+  const now = [view, ...Object.values(filters), search, who].join('\n'), [asked, setAsked] = useState<{ key: string; limit: number }>(place), limit = asked.key === now ? asked.limit : PAGE
   const searchBox = useRef<HTMLInputElement>(null)
 
   // Mailboxes are connected, and nothing has come in for you yet.
   const { data: counts } = useCounts(who), quiet = !!connections?.google.connected && counts?.mail === false && !inbox.person && inbox.value !== 'none'
-  const list = useConversations({ view, channel, number, mailbox, tag, about, search, who, limit })
+  const list = useConversations({ view, ...filters, search, who, limit })
   // Until another tab or filter has loaded, the list stays what it was, and speaks of the tab it came from.
   const [listed, setListed] = useState({ key: now, view, narrowed: !!(search || filtered), whose: inbox.value })
   if (!list.isPlaceholderData && listed.key !== now) { setListed({ key: now, view, narrowed: !!(search || filtered), whose: inbox.value }); if (picked.length) setPicked([]) }
@@ -95,10 +91,11 @@ export default function ConversationsPage() {
 
   // Reading a message takes it out of Unread, and giving it away out of your own. Keep the open one in its place until another is opened.
   const [held, setHeld] = useState<{ id: string; above: string[]; view: View; who?: string } | null>(null)
+  useEffect(() => { if (id) setHeld(h => (h?.id === id ? h : { id, above: [], view, who })) }, [id])
   const rows = useMemo(() => {
     const data = list.data
     if (!data || !conversation || held?.id !== conversation.id || held.view !== listed.view || held.who !== who || conversation.status === 'closed' || data.some(c => c.id === conversation.id)) return data
-    return listed.view === 'unread' || listed.view === 'needs_reply' || (who && listed.view === 'open') ? data.toSpliced(data.findLastIndex(c => held.above.includes(c.id)) + 1, 0, conversation) : data
+    return listed.view === 'unread' || listed.view === 'needs_reply' || (who && listed.view === 'all') ? data.toSpliced(data.findLastIndex(c => held.above.includes(c.id)) + 1, 0, conversation) : data
   }, [list.data, conversation, held, listed, who])
 
   // The address follows a moment after a key or a click. The next key already means where that leads.
@@ -118,7 +115,7 @@ export default function ConversationsPage() {
   const setSearch = (value: string) => { pushed.current = value; setTyped(value) }
   useEffect(() => {
     if (typed === search) return
-    const timer = setTimeout(() => setParam('q', typed), 150)
+    const timer = setTimeout(() => setParams(p => { if (typed) p.set('q', typed); else p.delete('q'); if (typed && !search && view === 'unread') p.set('view', 'all'); return p }, { replace: true }), 150)
     return () => clearTimeout(timer)
     // Starts over when anything else in the address changes, or it would bring back a tab or filter that was left meanwhile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,21 +186,13 @@ export default function ConversationsPage() {
       <div className="shrink-0 space-y-2 border-b px-3 py-2.5">
         <div className="flex gap-1.5">
           <SearchInput ref={searchBox} placeholder="Search conversations" title="Names, numbers and what was said" value={typed} onChange={setSearch} className="min-w-0 flex-1" />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size={filtered ? 'sm' : 'icon-sm'} aria-label="Filter" title="Filter" className={cn('max-w-40', filtered && 'text-brand')}><ListFilter />{filtered && <span className="truncate">{[CHANNELS.find(c => c.value && c.value === channel)?.label, number && shortName(numbers.find(n => n.number === number) ?? { number, label: null }), mailbox && (mailboxes.find(m => m.id === mailbox)?.email ?? 'One mailbox'), ABOUT.find(a => a.value === about)?.label, tag && (tags.find(t => t.id === tag)?.name ?? 'One tag')].filter(Boolean).join(', ')}</span>}</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end"><DropdownMenuRadioGroup value={channel} onValueChange={v => setParam('channel', v)}>{CHANNELS.map(c => <DropdownMenuRadioItem key={c.value} value={c.value}>{c.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-              {team && <><DropdownMenuSeparator />{ABOUT.map(a => <DropdownMenuCheckboxItem key={a.value} checked={about === a.value} onCheckedChange={on => setParam('about', on ? a.value : '')}>{a.label}</DropdownMenuCheckboxItem>)}</>}
-              {tags.length > 0 && <><DropdownMenuSeparator /><DropdownMenuSub><DropdownMenuSubTrigger inset>Tag</DropdownMenuSubTrigger><DropdownMenuSubContent className="max-h-72 overflow-y-auto"><DropdownMenuRadioGroup value={tag} onValueChange={v => setParam('tag', v)}><DropdownMenuRadioItem value="">Any tag</DropdownMenuRadioItem>{tags.map(t => <DropdownMenuRadioItem key={t.id} value={t.id}><span className="max-w-56 truncate">{t.name}</span></DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent></DropdownMenuSub></>}
-              {(numbers.length > 1 || number) && <><DropdownMenuSeparator /><DropdownMenuLabel>{team ? 'Number' : 'Your number'}</DropdownMenuLabel><DropdownMenuRadioGroup value={number} onValueChange={v => setParam('number', v)}><DropdownMenuRadioItem value="">Every number</DropdownMenuRadioItem>{numbers.map(n => <DropdownMenuRadioItem key={n.number} value={n.number} className="tabular-nums">{fullName(n)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></>}
-              {(mailboxes.length > 1 || mailbox) && <><DropdownMenuSeparator /><DropdownMenuLabel>{team ? 'Mailbox' : 'Your mailbox'}</DropdownMenuLabel><DropdownMenuRadioGroup value={mailbox} onValueChange={v => setParam('mailbox', v)}><DropdownMenuRadioItem value="">Every mailbox</DropdownMenuRadioItem>{mailboxes.map(m => <DropdownMenuRadioItem key={m.id} value={m.id}><span className="truncate">{m.email}</span></DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></>}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterMenu inbox={inbox} />
         </div>
-        <ViewSwitch view={view} counts={counts ?? {}} onChange={v => setParam('view', v === 'open' ? '' : v)} />
+        <ViewSwitch view={view} counts={counts ?? {}} onChange={v => setParam('view', v === 'unread' ? '' : v)} />
       </div>
       {chosen.length > 0 && <PickedBar ids={chosen.map(c => c.id)} onAssigned={() => setPicked([])} onRead={() => forAll({ unread: 0 }, `Marked ${plural(chosen.length, 'conversation')} as read`)} onClose={() => forAll({ status: 'closed' }, `Closed ${plural(chosen.length, 'conversation')}`)} onClear={() => setPicked([])} />}
       <div ref={listBox} className="min-h-0 flex-1 overflow-y-auto" onScroll={e => { place = { key: listed.key, limit, top: e.currentTarget.scrollTop } }}>
-        <ConversationList rows={rows} error={list.error} onRetry={() => void list.refetch()} view={listed.view} filtered={listed.narrowed} activeId={id} more={list.isPlaceholderData ? limit > PAGE : (list.data?.length ?? 0) >= limit} onMore={list.isPlaceholderData ? undefined : () => setAsked({ key: now, limit: limit + PAGE })} onOpen={open} onPatch={(cid, p) => patch({ id: cid, patch: p })} onDone={close} onClearFilters={() => { setSearch(''); setParams(p => { p.delete('q'); p.delete('channel'); p.delete('number'); p.delete('mailbox'); p.delete('tag'); p.delete('about'); return p }, { replace: true }) }} onSearchAll={() => setParam('view', 'all')} onNew={() => setComposing(true)} whose={listed.whose} onEveryones={who && me?.sees === 'all' ? () => inbox.setValue('all') : undefined} picked={picked} onPick={cid => setPicked(p => (p.includes(cid) ? p.filter(x => x !== cid) : [...p, cid]))} note={quiet && <ComesIn />} />
+        <ConversationList rows={rows} error={list.error} onRetry={() => void list.refetch()} view={listed.view} filtered={listed.narrowed} activeId={id} more={list.isPlaceholderData ? limit > PAGE : (list.data?.length ?? 0) >= limit} onMore={list.isPlaceholderData ? undefined : () => setAsked({ key: now, limit: limit + PAGE })} onOpen={open} onPatch={(cid, p) => patch({ id: cid, patch: p })} onDone={close} onClearFilters={() => { setSearch(''); setParams(p => { for (const key of ['q', ...FILTER_KEYS]) p.delete(key); return p }, { replace: true }) }} onSearchAll={() => setParam('view', 'all')} onNew={() => setComposing(true)} whose={listed.whose} onEveryones={who && me?.sees === 'all' ? () => inbox.setValue('all') : undefined} picked={picked} onPick={cid => setPicked(p => (p.includes(cid) ? p.filter(x => x !== cid) : [...p, cid]))} note={quiet && <ComesIn />} />
       </div>
       {quiet && !!rows?.length && <p className="shrink-0 border-t px-4 py-2 text-xs text-pretty text-muted-foreground"><ComesIn /></p>}
       {!!leftOut?.today && <button type="button" className="shrink-0 border-t px-4 py-2 text-left text-xs text-muted-foreground outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" title="Newsletters, receipts, notices and warm-up mail" onClick={() => setLeftOutOpen(true)}>{plural(leftOut.today, 'email')} left out today</button>}
@@ -245,7 +234,7 @@ export default function ConversationsPage() {
       <NewMessage open={composing} onOpenChange={setComposing} />
       <ScheduledDialog open={scheduled} onOpenChange={setScheduled} />
       <LeftOutDialog open={leftOutOpen} onOpenChange={setLeftOutOpen} onOpen={go} />
-      <PickTimeDialog open={!!snoozing} onOpenChange={o => { if (!o) setSnoozing(null) }} onPick={at => snoozing && snooze(snoozing, at)} title="Snooze until" description="It leaves your inbox and comes back unread at this time." action="Snooze until" />
+      <PickTimeDialog open={!!snoozing} onOpenChange={o => { if (!o) setSnoozing(null) }} onPick={at => snoozing && snooze(snoozing, at)} title="Snooze until" description="It comes back as unread at this time." action="Snooze until" />
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="sm:max-w-xs">
           <DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription className="sr-only">Keys that work on this screen</DialogDescription></DialogHeader>
@@ -306,22 +295,23 @@ function ThreadHeader({ conversation: c, mobile, panelOn, onBack, onPatch, onTog
       {mobile && <Button variant="ghost" size="icon-sm" aria-label="Back to conversations" className="-ml-1" onClick={onBack}><ArrowLeft /></Button>}
       <ContactAvatar name={contact.name} className="mr-2 @max-xs:hidden" />
       <div className="mr-auto min-w-0 leading-tight">
-        <h2 className="flex items-center gap-1.5 font-semibold"><ContactLink id={contact.id} name={contact.name} />{c.starred && <Star className="size-3 shrink-0 fill-warning text-warning" aria-label="Starred" />}{c.campaign && <span className="min-w-0 shrink-[9999] font-normal"><InterestMenu value={c.campaign.interest} name={contact.name} onChange={interest => { const { campaign } = c; if (campaign) void labelAnswer({ workflowId: campaign.id, personId: campaign.personId }, interest) }} /></span>}</h2>
+        <h2 className="flex items-center gap-1.5 font-semibold"><ContactLink id={contact.id} name={contact.name} />{!roomy && c.starred && <Star className="size-3 shrink-0 fill-warning text-warning" aria-label="Starred" />}{c.campaign && <span className="min-w-0 shrink-[9999] font-normal"><InterestMenu value={c.campaign.interest} name={contact.name} onChange={interest => { const { campaign } = c; if (campaign) void labelAnswer({ workflowId: campaign.id, personId: campaign.personId }, interest) }} /></span>}</h2>
         {(snoozed || closed || taken) && <p className="truncate text-xs text-muted-foreground">{taken ? `${callIt(taken.id)} has it now` : snoozed ? `Snoozed until ${dateTime(c.snoozedUntil!).replace(/^To/, 'to')}` : 'Closed'}</p>}
       </div>
       <Whose conversation={c} panelOn={panelOn} {...assign} />
       {contact.phone && (!me || myself?.rights.calls) && <Button variant="ghost" size="icon-sm" aria-label={`Call ${contact.name}`} title="Call" onClick={() => call({ phone: contact.phone!, contactId: contact.id, name: contact.name })}><Phone /></Button>}
+      {roomy && <Button variant="ghost" size="icon-sm" aria-label="Star" aria-pressed={c.starred} title={c.starred ? 'Remove star (S)' : 'Star (S)'} onClick={() => onPatch({ starred: !c.starred })}><Star className={cn(c.starred && 'fill-warning text-warning')} /></Button>}
       {roomy && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Snooze" title="Snooze" className={cn(snoozed && 'text-brand')}><Clock /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60"><DropdownMenuLabel>Snooze until</DropdownMenuLabel>{later}</DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Button variant="ghost" size="sm" className="px-2" aria-label={closed ? 'Reopen conversation' : 'Close conversation'} title={closed ? 'Reopen (E)' : 'Close (E)'} onClick={onToggleClosed}>{closed ? <ArchiveRestore /> : <Archive />}<span className="hidden @lg:inline">{closed ? 'Reopen' : 'Close'}</span></Button>
+      <Button variant="ghost" size="sm" className="px-2" aria-label={closed ? 'Reopen conversation' : 'Close conversation'} title={closed ? 'Reopen (E)' : 'Close (E)'} onClick={onToggleClosed}>{closed ? <ArchiveRestore /> : <Archive />}<span className="hidden @xl:inline">{closed ? 'Reopen' : 'Close'}</span></Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More for this conversation"><Ellipsis /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => onPatch({ starred: !c.starred })}><Star />{c.starred ? 'Remove star' : 'Star'}</DropdownMenuItem>
+          {!roomy && <DropdownMenuItem onSelect={() => onPatch({ starred: !c.starred })}><Star />{c.starred ? 'Remove star' : 'Star'}</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => onPatch({ unread: 1 })}><Mail />Mark as unread</DropdownMenuItem>
           <DropdownMenuItem asChild><Link to={`/contacts/${contact.id}`}><UserRound />Open contact</Link></DropdownMenuItem>
           {!roomy && <><DropdownMenuItem onSelect={onPanel}><PanelRight />Contact details</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuLabel>Snooze until</DropdownMenuLabel>{later}</>}

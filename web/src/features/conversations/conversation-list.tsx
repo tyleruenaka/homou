@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronDown, CircleCheck, Clock, Lock, Mail, MailOpen, MessageSquare, MessagesSquare, Phone, Search, Star, UserRoundPlus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, CircleCheck, Clock, Lock, Mail, MailOpen, MessageSquare, MessagesSquare, Phone, Search, Star, UserRoundPlus, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Whose } from '@shared/team'
 import type { ConversationView } from '@shared/types'
@@ -8,7 +8,6 @@ import { usePeople } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { dateTime, shortWhen, waited } from '@/lib/format'
 import { AssignPicker } from '@/features/records/assign'
@@ -27,18 +26,10 @@ const isSnoozed = (c: ConversationView) => !!c.snoozedUntil && c.snoozedUntil > 
 /** As wide as when it is the chosen one, so the tabs next to it stay where they are. */
 const STEADY = 'after:invisible after:block after:h-0 after:overflow-hidden after:font-medium after:content-[attr(data-label)]'
 export function ViewSwitch({ view, counts, onChange }: { view: View; counts: Partial<Record<View, number>>; onChange: (view: View) => void }) {
-  const main = VIEWS.slice(0, 3), rest = VIEWS.slice(3)
-  const other = rest.find(v => v.value === view)
   const tab = (on: boolean) => cn('flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50', on && 'bg-accent font-medium text-foreground')
   return (
-    <nav aria-label="Which conversations" className="@container flex items-center gap-0.5">
-      {main.map(v => <button key={v.value} type="button" aria-current={view === v.value || undefined} className={cn(tab(view === v.value), v.value === 'needs_reply' && 'min-w-0 shrink')} onClick={() => onChange(v.value)}><span data-label={v.label} className={cn('truncate', STEADY)}>{v.label}</span>{!!counts[v.value] && <span className={cn('font-normal text-muted-foreground tabular-nums', v.value === 'open' && counts.open! > 99 && '@max-[20rem]:hidden')}>{counts[v.value]}</span>}</button>)}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild><button type="button" className={cn(tab(!!other), 'ml-auto')}>{other?.label ?? 'More'}<ChevronDown className="size-3" /></button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuRadioGroup value={view} onValueChange={v => onChange(v as View)}>{rest.map(v => <DropdownMenuRadioItem key={v.value} value={v.value}>{v.label}<DropdownMenuShortcut className="tracking-normal tabular-nums">{counts[v.value] || ''}</DropdownMenuShortcut></DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <nav aria-label="Which conversations" className="flex items-center gap-0.5">
+      {VIEWS.filter(v => v.value !== 'needs_reply' || view === v.value).map(v => <button key={v.value} type="button" aria-current={view === v.value || undefined} className={tab(view === v.value)} onClick={() => onChange(v.value)}><span data-label={v.label} className={STEADY}>{v.label}</span>{(v.value === 'unread' || v.value === 'needs_reply') && !!counts[v.value] && <span className="font-normal text-muted-foreground tabular-nums">{counts[v.value]}</span>}</button>)}
     </nav>
   )
 }
@@ -137,11 +128,11 @@ export function ConversationList({ rows, error, onRetry, view, filtered, activeI
   }, [ready, rows?.length])
   if (error && !rows) return <EmptyState icon={MessagesSquare} title="Conversations did not load" description={error.message}><Button variant="outline" size="sm" onClick={onRetry}>Try again</Button></EmptyState>
   if (!rows) return <div className="space-y-1 p-1.5">{Array.from({ length: 8 }, (_, i) => <Grey key={i} />)}</div>
-  const about = VIEWS.find(v => v.value === view)!, said = note && ['open', 'unread', 'all'].includes(view) && <span className="mt-2 block">{note}</span>
+  const about = VIEWS.find(v => v.value === view)!, said = note && ['unread', 'all'].includes(view) && <span className="mt-2 block">{note}</span>
   if (!rows.length) return filtered
     ? <EmptyState icon={Search} title="Nothing matches" description={view === 'all' ? undefined : `Only looked in ${about.label}.`}><div className="flex flex-wrap justify-center gap-2">{view !== 'all' && <Button variant="outline" size="sm" onClick={onSearchAll}>Look in all</Button>}<Button variant="ghost" size="sm" onClick={onClearFilters}><X />Clear</Button></div></EmptyState>
-    : onEveryones && (view === 'open' || view === 'all') ? <EmptyState icon={MessagesSquare} title={NONE_OF[whose] ?? (by(whose) ? `Nothing of ${callIt(whose)}'s` : about.empty)} description={whose === 'none' || said ? <>{whose === 'none' && 'Every conversation here belongs to somebody.'}{said}</> : undefined}><Button variant="outline" size="sm" onClick={onEveryones}>Show everyone's</Button></EmptyState>
-    : <EmptyState icon={MessagesSquare} title={about.empty} description={<>{about.hint}{said}</>}>{(view === 'open' || view === 'all') && <Button variant="outline" size="sm" onClick={onNew}>New message</Button>}</EmptyState>
+    : onEveryones && view === 'all' ? <EmptyState icon={MessagesSquare} title={NONE_OF[whose] ?? (by(whose) ? `Nothing of ${callIt(whose)}'s` : about.empty)} description={whose === 'none' || said ? <>{whose === 'none' && 'Every conversation here belongs to somebody.'}{said}</> : undefined}><Button variant="outline" size="sm" onClick={onEveryones}>Show everyone's</Button></EmptyState>
+    : <EmptyState icon={MessagesSquare} title={about.empty} description={<>{about.hint}{said}</>}>{view === 'all' ? <Button variant="outline" size="sm" onClick={onNew}>New message</Button> : view === 'unread' && <Button variant="outline" size="sm" onClick={onSearchAll}>Show all</Button>}</EmptyState>
   return (
     <div className="space-y-px p-1.5">
       {rows.map(c => <Row key={c.id} c={c} active={c.id === activeId} picked={picked.includes(c.id)} picking={!!picked.length} onPick={() => onPick(c.id)} onOpen={() => onOpen(c.id)} onPatch={patch => onPatch(c.id, patch)} onDone={() => onDone(c)} />)}

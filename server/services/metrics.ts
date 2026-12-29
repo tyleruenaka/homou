@@ -417,7 +417,7 @@ function listLink(s: Source, q: Query, m: Resolved, span: Span, timezone: string
   return `/${s.key}${params.size ? `?${params}` : ''}`
 }
 /** Numbers about right now that have a screen of their own. */
-const SCREENS: Record<string, string> = { 'conversations.needs_reply': '/conversations?view=needs_reply', 'conversations.open': '/conversations', 'tasks.overdue': '/tasks', 'tasks.open': '/tasks', 'approvals.pending': '/review' }
+const SCREENS: Record<string, string> = { 'conversations.needs_reply': '/conversations?view=needs_reply', 'conversations.open': '/conversations?view=all', 'tasks.overdue': '/tasks', 'tasks.open': '/tasks', 'approvals.pending': '/review' }
 
 // ---- Asking ----
 

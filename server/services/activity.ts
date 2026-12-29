@@ -49,10 +49,10 @@ export function forgetActivity(types: string[], key: 'noteId' | 'appointmentId' 
 /** What can come in by the dozen, such as everything that happened during a night asleep. Past a few, one line stands for all of them. */
 const GROUPS = {
   messages: { say: (n: number) => `${n} people wrote to you`, link: '/conversations?view=unread' },
-  answers: { say: (n: number) => `${n} good replies to your emails`, link: '/conversations?channel=campaign' },
+  answers: { say: (n: number) => `${n} good replies to your emails`, link: '/conversations?view=all&channel=campaign' },
   sign_ups: { say: (n: number) => `${n} people signed up for texts`, link: '/contacts' },
   bookings: { say: (n: number) => `${n} changes to your bookings`, link: '/calendar' },
-  calls: { say: (n: number) => `${n} missed calls`, link: '/conversations?channel=call' },
+  calls: { say: (n: number) => `${n} missed calls`, link: '/conversations?view=all&channel=call' },
   sign_in: { say: (n: number) => `${n} accounts need you to sign in again`, link: '/workflows?tab=mailboxes' },
 }
 type GroupName = keyof typeof GROUPS
