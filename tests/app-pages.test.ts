@@ -444,9 +444,9 @@ describe('what the app is made of', () => {
     expect(wants.filter(f => !list.includes(f))).toEqual([])
     for (const f of parts) expect([f, read(f).match(/^import (?!type\b).*from '\.\.\/.*$/m)]).toEqual([f, null])
   })
-  it('tells the page that it can sign in to accounts', () => {
+  it.each(['darwin', 'win32', 'linux'])('tells the page that it can sign in to accounts: %s', platform => {
     const shown: Record<string, unknown> = {}, electron = { contextBridge: { exposeInMainWorld: (name: string, what: unknown) => { shown[name] = what } }, ipcRenderer: {} }
-    new Function('require', 'location', read('preload.cjs'))((name: string) => (name === 'electron' ? electron : createRequire(import.meta.url)(name)), { protocol: 'http:' })
+    new Function('require', 'location', 'process', read('preload.cjs'))((name: string) => (name === 'electron' ? electron : createRequire(import.meta.url)(name)), { protocol: 'http:' }, { ...process, platform, getSystemVersion: () => '10.0.26100' })
     expect(shown.crmApp).toMatchObject({ accounts: true })
   })
 })
