@@ -1,5 +1,10 @@
 # What changed
 
+## Next
+
+**Conversations**
+- **See which emails were opened:** the envelope turns blue and open, in the list and in the conversation. Point at it in the conversation to see when. It needs open tracking to be on for that email.
+
 ## 1.3.0
 
 **AI research**

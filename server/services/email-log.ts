@@ -54,7 +54,7 @@ export function noteEvent(messageId: string, e: { type: EmailEvent['type']; at?:
     if (first || at < send[column]!) db.update(emailSends).set({ [column]: at }).where(eq(emailSends.messageId, messageId)).run()
     // In the same breath, so that closing the CRM right now cannot lose it. Everything else about it follows from the event.
     if (e.type === 'unsubscribe') { const to = sentTo(messageId); if (to) block([to], 'unsubscribed') }
-    changed('workflows', 'emails', 'mailboxes')
+    changed('workflows', 'emails', 'mailboxes', ...(first && e.type === 'open' ? ['messages', 'conversations'] : []))
     if (first || e.type === 'reply' || e.type === 'auto_reply') emit(EVENT[e.type], { contactId: send.contactId, messageId: e.replyId ?? messageId, data: { sendId: messageId, first, automatic: e.type === 'auto_reply', url: e.url, detail: e.detail, hard: e.hard, quiet: e.quiet, workflowId: send.workflowId, runId: send.runId, stepId: send.stepId, variantId: send.variantId } })
   })
 }

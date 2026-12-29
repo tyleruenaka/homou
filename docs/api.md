@@ -387,7 +387,7 @@ Someone who is not here yet becomes a contact of the type `other` with the sourc
 | `POST /conversations/:id/not-a-contact`, `DELETE` takes it back | `{ ok }`. Out of sight at once, removed after 10 seconds. They are among what was deleted, and what they write stays out until you bring them back |
 | `GET /conversations/left-out` | `{ today, list: LeftOut[] }`: the last week of what no person seems to have written |
 | `POST /conversations/left-out/person` `{ id }` | `{ conversationId }`. Brings in everything from that address that was left out, and whatever comes next, under the name on the list unless it clearly is a company's |
-| `GET /messages?contactId=` | also what others here wrote in the same email threads, with `writer`. `listMessages` without `threads` leaves those out, which is what AI and automations read |
+| `GET /messages?contactId=` | also what others here wrote in the same email threads, with `writer`. `listMessages` without `threads` leaves those out, which is what AI and automations read. `openedAt`: when somebody first opened an email of ours that tracks opens, and `lastOpened` of a conversation in a list says so of the last thing said |
 
 `messages.error` on an email that is not failed says what became of it in Gmail: deleted, or marked as spam.
 

@@ -171,10 +171,10 @@ export type PipelineView = Pipeline & { stages: (Stage & { staleDays?: number | 
 /** `waiting`: their last message has no answer yet, not counting an automatic one. Only on a single conversation. */
 /** `campaign`: the email campaign they answered last, and what that answer means. */
 /** `stranger`: got in touch without being in the CRM, and the owner has not said yet who it is. Only on a single conversation. */
-export type ConversationView = Conversation & { contact: ContactView; lastFailed?: boolean; /** Whose the last words were, when they are not from the contact. Only with a team. */ lastMemberId?: string | null; /** In the list of who waits for an answer: since when. */ waitingSince?: number | null; waiting?: boolean; stranger?: boolean; campaign?: { id: string; name: string; personId: string; interest: Interest | null } }
+export type ConversationView = Conversation & { contact: ContactView; lastFailed?: boolean; lastOpened?: boolean; /** Whose the last words were, when they are not from the contact. Only with a team. */ lastMemberId?: string | null; /** In the list of who waits for an answer: since when. */ waitingSince?: number | null; waiting?: boolean; stranger?: boolean; campaign?: { id: string; name: string; personId: string; interest: Interest | null } }
 /** `sentBy`: the workflow or agent that wrote it, and where to see what it did. */
 /** `writer`: who wrote an email, or got it, when that is somebody else than the person whose conversation it is in. */
-export type MessageView = Message & { call: (Call & { writing?: Writing }) | null; files: FileRow[]; sentBy?: { name: string; link: string | null }; writer?: { name: string; contactId: string | null } }
+export type MessageView = Message & { call: (Call & { writing?: Writing }) | null; files: FileRow[]; openedAt?: number | null; sentBy?: { name: string; link: string | null }; writer?: { name: string; contactId: string | null } }
 export type TaskRepeat = { every: 'day' | 'weekday' | 'week' | 'month' | 'year'; n: number }
 /** `companyName`: the company it is about, or else the one the contact works for. */
 export type TaskView = Task & { contactName: string | null; companyName: string | null; opportunityName: string | null; repeat?: TaskRepeat | null }

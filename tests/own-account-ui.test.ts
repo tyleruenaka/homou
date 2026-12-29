@@ -71,6 +71,15 @@ describe('My profile of somebody alone', () => {
     await act(async () => root.unmount()); document.body.innerHTML = ''
     await menu(person({ photoId: 'p1' })); expect(shown()!.textContent).toBe('Robin Reed'); expect(shown()!.querySelector('img')!.getAttribute('src')).toBe('/api/files/p1/content')
   })
+  it('shows a blue, open envelope on an email that was opened, in the list and in the conversation', async () => {
+    const contact = { id: 'c1', name: 'Maya Chen', dnd: {}, additionalEmails: [], tags: [] }, blue = () => [document.querySelectorAll('.text-brand .lucide-mail-open, .text-brand.lucide-mail-open').length, document.querySelectorAll('.lucide-mail').length]
+    const both = (opened: boolean) => show(createElement('div', null,
+      createElement(ConversationList, { rows: [{ id: 'c1', contactId: 'c1', contact, unread: 0, status: 'open', starred: false, lastChannel: 'email', lastDirection: 'out', lastPreview: 'Hello', lastMessageAt: 1, lastOpened: opened }], picked: [], view: 'all', whose: 'all', error: null, more: false } as never),
+      createElement(MessageItem, { message: { id: 'm1', channel: 'email', direction: 'out', status: 'sent', source: 'me', subject: 'Hello', body: 'x', files: [], createdAt: 1, openedAt: opened ? 2 : null }, contact, first: true, last: true, onToggle: () => {} } as never)))
+    await both(false); expect(blue()).toEqual([0, 3]); expect(text()).not.toMatch(/opened/i)
+    await act(async () => root.unmount()); document.body.innerHTML = ''
+    await both(true); expect(blue()).toEqual([3, 0]); expect(document.querySelector('[title^="Opened "]')).not.toBeNull()
+  })
   it('changes several conversations at once, and gives them to you or to nobody', async () => {
     const pick = vi.fn(), row = (id: string, name: string) => ({ id, contactId: id, contact: { id, name, assignedId: null }, unread: 1, status: 'open', starred: false, lastChannel: 'sms', lastDirection: 'in', lastPreview: 'Hello', lastMessageAt: 1 })
     await show(createElement('div', null, createElement(PickedBar, { ids: ['c1'], onAssigned() {}, onRead() {}, onClose() {}, onClear() {} }), createElement(ConversationList, { rows: [row('c1', 'Maya Chen'), row('c2', 'Daniel Okafor')], picked: ['c1'], onPick: pick, view: 'all', whose: 'all', error: null, more: false } as never)), { me: person({ rights: { give: true } as Me['rights'] }) })

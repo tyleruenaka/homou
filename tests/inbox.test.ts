@@ -6,12 +6,13 @@ import { app } from '../server/app.ts'
 import { conversations, db, files, messages, notifications, settings, sqlite } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { FIRST_ID } from '../shared/team.ts'
-import { eventsSettled, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
+import { eventsSettled, onChanged, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { DATA_DIR, FILES_DIR } from '../server/lib/paths.ts'
 import { forgetLostSecrets, getSetting, removeSetting, setSecret, setSetting } from '../server/lib/settings.ts'
 import { google } from '../server/providers/google.ts'
 import { createContact, getContact, updateContact } from '../server/services/contacts.ts'
 import { countConversations, ensureConversation, getConversation, getMessage, listConversations, listMessages, listScheduled, unreadCount, updateConversation, wakeSnoozed } from '../server/services/conversations.ts'
+import { noteEvent } from '../server/services/email-log.ts'
 import { getFile, readFile, saveFile, sweepFiles } from '../server/services/files.ts'
 import { cancelScheduled, deliver, deliverDue, fillTags, practiceReply, receiveMessage, recoverStuck, retryMessage, saveCall, sendMessage, setDeliveryStatus, updateScheduled } from '../server/services/messages.ts'
 
@@ -350,6 +351,20 @@ describe('inbox views', () => {
     updateConversation(id, { snoozedUntil: Date.now() + HOUR })
     expect(where(c.id)).toEqual(['all', 'starred'])
     counted()
+  })
+  it('says that the last email was opened, by a person and not by a machine, until something newer is said', async () => {
+    const c = person(), first = await campaign(c.id), heard: string[] = []
+    const row = () => listConversations({ view: 'all' }).find(x => x.contactId === c.id)!.lastOpened, opened = () => listMessages({ contactId: c.id }).map(m => m.openedAt ?? null)
+    noteEvent(first.id, { type: 'open', at: 5000, machine: true })
+    expect([row(), opened()]).toEqual([false, [null]])
+    await wait(80)
+    const off = onChanged(topics => { heard.push(...topics) })
+    noteEvent(first.id, { type: 'open', at: 6000 })
+    await wait(80); off()
+    expect([row(), opened()]).toEqual([true, [6000]])
+    expect(heard).toEqual(expect.arrayContaining(['messages', 'conversations']))
+    await campaign(c.id)
+    expect([row(), opened()]).toEqual([false, [6000, null]])
   })
   it('moves somebody up in All for an automated email, and not in Unread', async () => {
     const [a, b] = [person(), person()], order = (view: 'all' | 'unread') => listConversations({ view }).map(x => x.contactId).filter(id => id === a.id || id === b.id)

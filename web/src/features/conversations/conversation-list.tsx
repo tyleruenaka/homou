@@ -20,6 +20,7 @@ import { plainText } from './data'
 import { hasContent, useDraft, type Draft } from './drafts'
 
 const CHANNEL = { sms: { icon: MessageSquare, label: 'Text' }, email: { icon: Mail, label: 'Email' }, call: { icon: Phone, label: 'Call' }, comment: { icon: Lock, label: 'Comment' } } as const
+const OPENED = { icon: MailOpen, label: 'Email, opened' }
 const draftText = (d: Draft | undefined) => (!hasContent(d) || d!.editing ? null : d!.text || plainText(d!.html) || d!.files[0]?.name || '')
 const isSnoozed = (c: ConversationView) => !!c.snoozedUntil && c.snoozedUntil > Date.now()
 
@@ -37,7 +38,7 @@ export function ViewSwitch({ view, counts, onChange }: { view: View; counts: Par
 function Row({ c, active, picked, picking, onPick, onOpen, onPatch, onDone }: { c: ConversationView; active: boolean; picked: boolean; picking: boolean; onPick: () => void; onOpen: () => void; onPatch: (patch: ConversationPatch) => void; onDone: () => void }) {
   const ref = useRef<HTMLButtonElement>(null), draft = draftText(useDraft(c.contactId))
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }) }, [active])
-  const channel = CHANNEL[(c.lastChannel ?? 'sms') as keyof typeof CHANNEL]
+  const channel = c.lastOpened ? OPENED : CHANNEL[(c.lastChannel ?? 'sms') as keyof typeof CHANNEL]
   const unread = c.unread > 0, closed = c.status === 'closed'
   const { me, callIt } = usePeople(), said = !me ? 'You: ' : c.lastMemberId ? `${callIt(c.lastMemberId)}: ` : ''
   const row = (
@@ -46,7 +47,7 @@ function Row({ c, active, picked, picking, onPick, onOpen, onPatch, onDone }: { 
         <button ref={ref} type="button" data-thread aria-current={active || undefined} onClick={picking ? onPick : onOpen} className={cn('flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset', active && 'bg-accent hover:bg-accent')}>
           <span className={cn('relative mt-0.5 pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible', picking && 'invisible')}>
             <ContactAvatar name={c.contact.name} className="size-9" />
-            <span className="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full border bg-background text-muted-foreground" title={channel.label}><channel.icon className="size-2.5" /><span className="sr-only">{channel.label}</span></span>
+            <span className={cn('absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full border bg-background text-muted-foreground', c.lastOpened && 'text-brand')} title={channel.label}><channel.icon className="size-2.5" /><span className="sr-only">{channel.label}</span></span>
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, getTableColumns, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { FIRST_ID } from '../../shared/team.ts'
 import type { Channel, Conversation, ConversationView, MessageView } from '../../shared/types.ts'
-import { agents, aiRuns, calls, contacts, conversationMarks, conversations, db, files, mailboxes, messages, workflowPeople, workflowRuns, workflows } from '../db/index.ts'
+import { agents, aiRuns, calls, contacts, conversationMarks, conversations, db, emailSends, files, mailboxes, messages, workflowPeople, workflowRuns, workflows } from '../db/index.ts'
 import { changed, currentActor } from '../lib/bus.ts'
 import { notFound } from '../lib/errors.ts'
 import { markSeen, notify } from './activity.ts'
@@ -108,16 +108,16 @@ function mentions(typed: string) {
       ${digits.length >= 3 ? sql`or instr(coalesce(c.phone, '') || ' ' || c.additional_phones, ${digits}) > 0` : sql``}))`
 }
 export function listConversations(q: ConversationQuery = {}): ConversationView[] {
-  const lastFailed = sql<number>`coalesce((select m.status = 'failed' from messages m where m.conversation_id = conversations.id and m.channel <> 'comment' and m.status <> 'scheduled' order by m.created_at desc, m.rowid desc limit 1), 0)`
+  const last = (what: SQL) => sql<number>`coalesce((select ${what} from messages m left join email_sends s on s.message_id = m.id where m.conversation_id = conversations.id and m.channel <> 'comment' and m.status <> 'scheduled' order by m.created_at desc, m.rowid desc limit 1), 0)`
   // Whose words the last ones were. What an automation or an agent sent is nobody's.
   const lastMemberId = sql<string | null>`iif(last_direction = 'out', (select iif(m.source in ('me', 'sync'), coalesce(m.member_id, ${FIRST_ID}), null) from messages m where m.conversation_id = conversations.id and m.direction = 'out' and m.channel <> 'comment' and m.status <> 'scheduled' order by m.created_at desc, m.rowid desc limit 1), null)`
   const typed = q.search?.trim(), view = q.view ?? 'open'
   const at = view === 'all' || view === 'starred' ? latest : view === 'unread' ? sql<number | null>`coalesce(${conversations.lastMessageAt}, ${conversations.lastOutboundAt})` : conversations.lastMessageAt
-  const rows = db.select({ conversation: { ...getTableColumns(conversations), ...mine(), lastMessageAt: at }, lastFailed, ...(view === 'needs_reply' && { waitingSince }), ...(!alone() && { lastMemberId }) }).from(conversations).where(and(inView(view), q.channel === 'campaign' ? inArray(conversations.contactId, db.select({ id: workflowPeople.contactId }).from(workflowPeople).innerJoin(workflows, eq(workflows.id, workflowPeople.workflowId)).where(and(isNotNull(workflowPeople.lastAnswerAt), ofLists))) : q.channel ? eq(conversations.lastChannel, q.channel) : undefined, q.number ? withNumber(q.number) : undefined, q.mailbox ? through(q.mailbox) : undefined, typed ? mentions(typed) : undefined, withTag(q.tag), q.direction === 'in' || q.direction === 'out' ? eq(conversations.lastDirection, q.direction) : undefined, q.outbound ? sentBy(q.outbound) : undefined, q.call ? lastCall(q.call) : undefined, q.follower ? followedBy(q.follower) : undefined, q.mention ? naming(q.mention) : undefined, q.follower || q.mention ? undefined : whoseContacts(q.who), staying()))
+  const rows = db.select({ conversation: { ...getTableColumns(conversations), ...mine(), lastMessageAt: at }, lastFailed: last(sql`m.status = 'failed'`), lastOpened: last(sql`s.opened_at is not null`), ...(view === 'needs_reply' && { waitingSince }), ...(!alone() && { lastMemberId }) }).from(conversations).where(and(inView(view), q.channel === 'campaign' ? inArray(conversations.contactId, db.select({ id: workflowPeople.contactId }).from(workflowPeople).innerJoin(workflows, eq(workflows.id, workflowPeople.workflowId)).where(and(isNotNull(workflowPeople.lastAnswerAt), ofLists))) : q.channel ? eq(conversations.lastChannel, q.channel) : undefined, q.number ? withNumber(q.number) : undefined, q.mailbox ? through(q.mailbox) : undefined, typed ? mentions(typed) : undefined, withTag(q.tag), q.direction === 'in' || q.direction === 'out' ? eq(conversations.lastDirection, q.direction) : undefined, q.outbound ? sentBy(q.outbound) : undefined, q.call ? lastCall(q.call) : undefined, q.follower ? followedBy(q.follower) : undefined, q.mention ? naming(q.mention) : undefined, q.follower || q.mention ? undefined : whoseContacts(q.who), staying()))
     // Whoever has waited longest comes first, as on Home.
     .orderBy(view === 'needs_reply' ? asc(waitingSince) : desc(at)).limit(q.limit ?? 200).all()
   const people = contactsById(rows.map(r => r.conversation.contactId)), answered = answeredCampaigns([...people.keys()])
-  return rows.map(({ conversation: c, lastFailed, ...last }) => ({ ...c, ...last, lastFailed: !!lastFailed, contact: people.get(c.contactId)!, campaign: answered.get(c.contactId) }))
+  return rows.map(({ conversation: c, lastFailed, lastOpened, ...more }) => ({ ...c, ...more, lastFailed: !!lastFailed, lastOpened: !!lastOpened, contact: people.get(c.contactId)!, campaign: answered.get(c.contactId) }))
 }
 export function getConversation(id: string): ConversationView {
   const row = db.select({ conversation: { ...getTableColumns(conversations), ...mine() }, waiting: sql<number>`coalesce(${waits}, 0)` }).from(conversations).where(eq(conversations.id, id)).get()
@@ -188,6 +188,7 @@ export function withDetails(rows: (typeof messages.$inferSelect)[], contactId?: 
   const writing = rows.some(r => r.channel === 'call') ? writings() : {}
   const callRows = new Map(db.select().from(calls).where(inArray(calls.messageId, ids)).all().map(c => [c.messageId, { ...c, ...(writing[c.id] && { writing: writing[c.id] }) }]))
   const fileRows = db.select().from(files).where(inArray(files.messageId, ids)).all()
+  const opened = new Map(db.select({ id: emailSends.messageId, at: emailSends.openedAt }).from(emailSends).where(inArray(emailSends.messageId, ids)).all().map(s => [s.id, s.at]))
   const by = senders(rows.flatMap(r => r.runId ?? []))
   const about = contactId && rows.some(r => r.channel === 'email') ? getContact(contactId) : null, theirs = about && [about.email, ...about.additionalEmails], names = new Map<string, MessageView['writer']>()
   const writer = (m: (typeof rows)[number]) => {
@@ -196,7 +197,7 @@ export function withDetails(rows: (typeof messages.$inferSelect)[], contactId?: 
     if (!names.has(other)) { const known = findByAddress({ email: other }); names.set(other, { name: known?.name ?? other, contactId: known?.id ?? null }) }
     return names.get(other)
   }
-  return rows.map(m => ({ ...m, call: callRows.get(m.id) ?? null, files: fileRows.filter(f => f.messageId === m.id), sentBy: by.get(m.runId ?? ''), writer: writer(m) }))
+  return rows.map(m => ({ ...m, call: callRows.get(m.id) ?? null, files: fileRows.filter(f => f.messageId === m.id), openedAt: opened.get(m.id), sentBy: by.get(m.runId ?? ''), writer: writer(m) }))
 }
 /** Emails that others here wrote or got in the same threads as this person. Each is kept with one of them, and seen with all. */
 function sameThreads(contactId: string) {
