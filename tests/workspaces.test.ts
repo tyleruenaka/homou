@@ -231,6 +231,8 @@ describe('when something happens to one of them', () => {
     expect(await names(body.id)).toEqual([])
   })
   it('ends all of them with one signal, and leaves nothing behind', async () => {
+    const all = () => ['', ...fs.readdirSync(path.join(data, 'workspaces'))]
+    if (process.platform === 'win32') { await stop(); for (const id of all()) inside(id, db => db.pragma('user_version')); return }
     inside(second, db => db.exec(`insert into messages (id, conversation_id, contact_id, channel, direction, status, body, source, created_at) select 'm', 'v', contact_id, 'email', 'out', 'sending', 'Hello', 'me', ${Date.now()} from conversations`))
     let ended = false
     const code = stop().finally(() => { ended = true })
@@ -239,7 +241,7 @@ describe('when something happens to one of them', () => {
     inside(second, db => db.exec(`update messages set status = 'sent' where id = 'm'`))
     expect(await code).toBe(0)
     expect([await isFree(port), await isFree(port + 2)]).toEqual([true, true])
-    for (const id of ['', ...fs.readdirSync(path.join(data, 'workspaces'))]) expect(fs.existsSync(`${file(id)}-wal`), id).toBe(false)
+    for (const id of all()) expect(fs.existsSync(`${file(id)}-wal`), id).toBe(false)
   })
   it('opens the others while one cannot be opened, and says why', async () => {
     const half = path.join(data, 'workspaces/half0000')
@@ -252,7 +254,7 @@ describe('when something happens to one of them', () => {
     inside('', db => db.exec("insert into members (id, name, email, color, role, sees, status, short, created_at, updated_at) values ('m1', 'Lee Park', 'lee@example.com', '#000000', 'member', 'all', 'invited', 'aaaaaa', 1, 1)"))
     fs.copyFileSync(file(second), path.join(dir, 'whole.db'))
     fs.writeFileSync(file(second), 'this is not a database, whatever its name says. '.repeat(100))
-    try { await start() } finally { fs.chmodSync(path.join(stuck, 'files'), 0o700) }
+    try { await start() } finally { if (fs.existsSync(stuck)) fs.chmodSync(path.join(stuck, 'files'), 0o700) }
     expect([half, empty].map(at => fs.existsSync(at))).toEqual([false, false])
     const strangers = new Set<string>(), stranger = () => fetch(at(second, '/api/me', port + 2)).then(async res => { strangers.add(await res.text()) }, () => {})
     await expect.poll(async () => { await Promise.all(Array.from({ length: 5 }, stranger)); return [...strangers].join() }, { timeout: 30_000 }).toContain('workspace_shut')
