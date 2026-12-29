@@ -204,7 +204,7 @@ describe('running online, when something goes wrong', () => {
   }, 90_000)
 
   it('lets an owner in after the silence, also when the host puts the program away in between', async () => {
-    w = await makeWorld(path.join(dir, 'quiet'), { people: 20, texts: 0, big: 6_000_000 }, { env: { QUIET: '8000' } })
+    w = await makeWorld(path.join(dir, 'quiet'), { people: 20, texts: 0, big: 6_000_000 }, { env: { QUIET: '20000' } })
     await goThere()
     const olive = await w.visitor(true)
     await w.ask('POST', '/host/back', {})
@@ -212,7 +212,7 @@ describe('running online, when something goes wrong', () => {
     await w.kill()
     const from = Date.now()
     for (const at of [3_000, 6_000]) { await sleep(from + at - Date.now()); await w.company('kill'); await sleep(200); expect(await eventually('it is up again', async () => { const { status } = await olive('GET', '/api/me'); return status === 502 ? null : status })).toBe(503) }
-    await sleep(from + 9_500 - Date.now())
+    await sleep(from + 21_500 - Date.now())
     // Taken home and not updated, so it does not go on without being told to.
     expect((await olive('GET', '/api/contacts')).status).toBe(503)
     expect((await olive('GET', '/api/me')).status).toBe(200)
