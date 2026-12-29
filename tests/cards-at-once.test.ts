@@ -11,6 +11,7 @@ import { onChanged } from '../server/lib/bus.ts'
 import { timing as cloudTiming, useFakeCloudflare } from '../server/providers/cloud-setup.ts'
 import { inAccount, MAIN, pointAtFakeGoogle } from '../server/providers/google-auth.ts'
 import { checkGoogle, disconnectAccount } from '../server/providers/google-sync.ts'
+import { searchWeb } from '../server/providers/perplexity.ts'
 import { timing as twilioTiming, useFakeTwilio } from '../server/providers/twilio-api.ts'
 import { syncIdle } from '../server/sync/engine.ts'
 import { useFakeSupabase } from '../server/sync/supabase.ts'
@@ -119,4 +120,15 @@ it('GitHub', async () => {
   await shows('github', 'on')
   await ask('POST', '/knowledge/github/disconnect')
   await shows('github', 'off')
+})
+it('Perplexity, and that its credit is used up', async () => {
+  const real = globalThis.fetch, says = (body: object, status = 200) => vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (new URL(url).host === 'api.perplexity.ai' ? Response.json(body, { status }) : real(url, init)))
+  says({ id: '1', results: [] })
+  await ask('POST', '/knowledge/search/connect', { key: `pplx-example${'1'.repeat(20)}` })
+  await shows('search', 'on')
+  says({ error: { type: 'insufficient_quota' } }, 401)
+  await expect(searchWeb({ queries: ['Acme'], kind: 'web', results: 5, words: 100 })).rejects.toMatchObject({ code: 'search_credit' })
+  await vi.waitFor(() => { for (const t of tabs) expect(t.card('search').problem?.text).toMatch(/out of credit/) })
+  await ask('POST', '/knowledge/search/disconnect')
+  await shows('search', 'off')
 })

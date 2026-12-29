@@ -8,10 +8,12 @@ import { keepList, specsOf } from '../server/ai/catalog.ts'
 import { askJson, askText, saveAiSettings, useFakeModel } from '../server/ai/client.ts'
 import { choose, connectCompany, disconnectCompany, pointAtFakes } from '../server/ai/companies.ts'
 import { startAi } from '../server/ai/index.ts'
+import { research } from '../server/ai/research.ts'
 import { app } from '../server/app.ts'
 import { agents, aiRuns, db, notifications, settings, workflows } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { eventsSettled } from '../server/lib/bus.ts'
+import { removeSetting, setSecret } from '../server/lib/settings.ts'
 import { createContact } from '../server/services/contacts.ts'
 import { needsForAi, needStates } from '../server/services/needs.ts'
 import { setupView } from '../server/services/setup.ts'
@@ -95,6 +97,26 @@ describe('an automation', () => {
     saveWorkflow(w.id, { graph: { ...w.draft, steps: [write('openai/gpt-6-luna'), ...w.draft.steps.slice(1)] } })
     expect(said()).toEqual([])
   })
+  it('says before it is turned on that the model of a research cannot look anything up', async () => {
+    await link('openai')
+    const all = specsOf('openai'), only = (id: string) => keepList('openai', all.map(m => (m.id === id ? { ...m, can: { ...m.can, tools: false } } : m)))
+    const problems = (type: string, model?: ModelChoice) => checkWorkflow(made([{ id: `${type}_1`, type, config: { prompt: 'x', ...(model && { model }) } }]).id).problems.map(p => p.message)
+    only('gpt-6-luna')
+    expect(problems('ai_research', 'openai/gpt-6-luna')).toEqual(['"AI research" cannot work. GPT-6 Luna can only write and not look anything up. Choose another model'])
+    choose({ fast: 'openai/gpt-6-luna' })
+    expect([problems('ai_research').length, problems('ai_research', 'smart'), problems('ai_write', 'openai/gpt-6-luna')]).toEqual([1, [], []])
+    choose({ fast: null }); keepList('openai', all)
+  })
+})
+
+it('stops a research at the monthly limit before it begins, also with a model on this computer that costs nothing', async () => {
+  await connectCompany('ollama', { mode: 'local' }); setSecret('search_key', `pplx-example${'1'.repeat(20)}`)
+  const look = () => research({ title: 'x', contactId: null, ctx: { contact: {}, company: {} }, prompt: 'x', output: '', accounts: [], depth: 'normal', model: 'smart' })
+  fakes.forget(); expect((await look()).text).toBe('Ready')
+  db.insert(aiRuns).values({ kind: 'other', costUsd: 21 }).run(); fakes.forget()
+  await expect(look()).rejects.toMatchObject({ code: 'ai_limit' })
+  expect(models()).toEqual([])
+  removeSetting('search_key')
 })
 
 describe('writing for an automation', () => {

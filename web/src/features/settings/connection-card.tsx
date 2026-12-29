@@ -46,7 +46,7 @@ export function ConnectionCard({ connection, card, open, linked, onToggle, child
       <div id={inside} hidden={!open}>
         {open && <>
           <div className="border-t p-4 empty:hidden">{children}</div>
-          {card?.state === 'on' && <TestIt card={card} name={name} />}
+          {card?.state === 'on' && card.tries && <TestIt card={card} name={name} />}
         </>}
       </div>
     </section>
@@ -61,7 +61,7 @@ export function Solve({ fix, onOpen }: { fix: Fix; onOpen?: () => void }) {
 
 // ---- Test it ----
 
-function TestIt({ card, name }: { card: Card; name: string }) {
+export function TestIt({ card, name }: { card: Card; name: string }) {
   const qc = useQueryClient(), { test, accounts } = card
   const [account, setAccount] = useState<string>()
   const start = useMutation({ mutationFn: (input: { kind: TestKind; account?: string; phone?: string }) => api.post<Card[]>(`/connections/${card.key}/test`, input), onError: () => {}, onSuccess: cards => { qc.setQueryData(CONNECTION_CARDS.queryKey, cards) } })

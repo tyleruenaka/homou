@@ -10,6 +10,7 @@ import { door, doorOf, visitorOf } from './lib/door.ts'
 import { duty } from './lib/duty.ts'
 import { AppError } from './lib/errors.ts'
 import { BASE, ROOT, WORKSPACE } from './lib/paths.ts'
+import { accountsRoutes } from './routes/accounts.ts'
 import { aiRoutes } from './routes/ai.ts'
 import { blocklistRoutes } from './routes/blocklist.ts'
 import { cloudRoutes } from './routes/cloud.ts'
@@ -129,6 +130,7 @@ api.route('/host', hostRoutes)
 api.route('/dashboards', dashboardsRoutes)
 api.route('/knowledge', knowledgeRoutes)
 api.route('/leads', leadsRoutes)
+api.route('/accounts', accountsRoutes)
 api.route('/setup', setupRoutes)
 api.route('/widget', widgetRoutes)
 api.route('/supabase', syncRoutes)

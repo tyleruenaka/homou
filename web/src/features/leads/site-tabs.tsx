@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SortableList } from '@/features/contacts/sortable'
 import { cn } from '@/lib/utils'
-import { hostOf, saveSites } from './data'
+import { hostOf, nameOfSite, saveSites } from './data'
 
 /** One tab for each platform. Drag them, or use the menu of the open one. */
 export function SiteTabs({ sites, active, onSelect, onAdd }: { sites: LeadSite[]; active: string; onSelect: (id: string) => void; onAdd: () => void }) {
@@ -62,7 +62,7 @@ function Tab({ site, active, onSelect, children }: { site: LeadSite; active: boo
 function SiteForm({ site, button, onSave, focus }: { site?: LeadSite; button: string; focus?: boolean; onSave: (site: LeadSite) => Promise<unknown> }) {
   const [name, setName] = useState(site?.name ?? ''), [url, setUrl] = useState(site?.url ?? ''), [busy, setBusy] = useState(false)
   // "app.example.com" is Example until you say otherwise.
-  const guess = hostOf(/^https?:/i.test(url) ? url : `https://${url}`).split('.').filter(p => !['app', 'www', 'login', 'dashboard', 'my'].includes(p))[0] ?? '', called = name.trim() || guess.charAt(0).toUpperCase() + guess.slice(1)
+  const called = name.trim() || nameOfSite(/^https?:/i.test(url) ? url : `https://${url}`)
   return (
     <form className="grid gap-4" onSubmit={async e => { e.preventDefault(); if (!url.trim() || busy) return; setBusy(true); await onSave({ id: site?.id ?? crypto.randomUUID(), name: called, url }); setBusy(false) }}>
       <div className="grid gap-1.5"><Label htmlFor="site-url">Address</Label><Input id="site-url" autoFocus={focus} spellCheck={false} autoComplete="off" placeholder="app.example.com" value={url} onChange={e => setUrl(e.target.value)} /></div>

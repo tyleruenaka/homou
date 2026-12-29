@@ -12,11 +12,11 @@ type Name = UseKey | NeedKey
 /** `ask_opened` is only in the menu, see picker.tsx. */
 const BY_TYPE: Record<string, Name> = { send_sms: 'texts', send_email: 'email', ask_opened: 'opens_clicks' }
 /** What a kind of step goes through. The words for it are in shared/needs.ts. */
-const needOf = (type: string): Name | null => BY_TYPE[type] ?? (stepDef(type)?.ai ? 'ai' : null)
+const needsOf = ({ type, config }: { type: string; config?: WorkflowStep['config'] }): Name[] => (BY_TYPE[type] ? [BY_TYPE[type]] : !stepDef(type)?.ai ? [] : type === 'ai_research' && !config?.accounts?.length ? ['ai', 'search'] : ['ai'])
 /** What its steps go through and is not there. Texts to US phones are next once there is a number to send them from. */
 export function missingFor(graph: WorkflowGraph, states: NeedStates | undefined): Name[] {
   const used = new Set<Name>()
-  eachStep(graph.steps, s => { const name = s.disabled ? null : needOf(s.type); if (name) used.add(name) })
+  eachStep(graph.steps, s => { if (!s.disabled) for (const name of needsOf(s)) used.add(name) })
   return !states ? [] : [...used].flatMap((name): Name[] => (states[lookUp(name)!.key] !== 'on' ? [name] : name === 'texts' && states.us_texts !== 'on' ? ['texts_to_us'] : []))
 }
 export const titles = (names: Name[]) => names.map(n => `${lookUp(n)!.title}.`).join(' ')
@@ -44,15 +44,14 @@ export function MissingNotes({ graph, skip = [] }: { graph: WorkflowGraph; skip?
 }
 /** In the panel of a step. */
 export function StepNeeds({ step }: { step: WorkflowStep }) {
-  const name = needOf(step.type), texts = useNeed('texts'), { data: calendars } = useCalendars()
+  const names = needsOf(step), texts = useNeed('texts'), { data: calendars } = useCalendars()
   const meets = step.type === 'book_appointment' && calendars?.find(c => c.id === step.config.calendarId)?.locationType === 'google_meet'
-  return <>{name && <NeedsLine name={name} full />}{name === 'texts' && !texts.missing && <NeedsLine name="texts_to_us" full />}{meets && <NeedsLine name="meet_links" full />}</>
+  return <><div className="flex flex-col gap-1.5 empty:hidden">{names.map(n => <NeedsLine key={n} name={n} full />)}</div>{names[0] === 'texts' && !texts.missing && <NeedsLine name="texts_to_us" full />}{meets && <NeedsLine name="meet_links" full />}</>
 }
 /** Next to a step to choose. No button, because a click there picks the step. */
-export function StepBadge({ type }: { type: string }) { const name = needOf(type); return name && <Badge name={name} /> }
-function Badge({ name }: { name: Name }) {
-  const need = useNeed(name)
-  return need.missing ? <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><NeedMark need={need.key} className="size-3" />Needs {need.name}</span> : null
+export function StepBadge({ type }: { type: string }) {
+  const { data: states } = useQuery(NEED_STATES), name = needsOf({ type }).find(n => states && states[lookUp(n)!.key] !== 'on'), need = name && lookUp(name)!
+  return need ? <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><NeedMark need={need.key} className="size-3" />Needs {need.name}</span> : null
 }
 /** Behind a problem that is solved somewhere else. This screen stays as it is until you are back. */
 export function WayTo({ need: name, link }: { need: Name; link?: Problem['link'] }) {

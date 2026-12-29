@@ -14,9 +14,9 @@ export { PASS }
 
 const away = () => new AppError('One of your workspaces does not answer. Try again in a moment.', { status: 503, code: 'workspace_away' })
 
-export async function ask<T>(workspace: string, what: string, body: unknown = {}, patience = 20_000): Promise<T> {
+export async function ask<T>(workspace: string, what: string, body: unknown = {}, patience = 20_000, stop?: AbortSignal): Promise<T> {
   if (!inside.reach) throw away()
-  const request = new Request(`http://localhost:${PORT}/api/inside/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-crm': '1', [PASS]: pass }, body: JSON.stringify(body), signal: AbortSignal.timeout(patience) })
+  const request = new Request(`http://localhost:${PORT}/api/inside/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-crm': '1', [PASS]: pass }, body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(patience), ...(stop ? [stop] : [])]) })
   const said = inside.reach(workspace, request).then(async res => ({ res, json: await res.json().catch(() => null) as (T & { error?: string; code?: string; data?: unknown }) | null })), late = Promise.withResolvers<never>(), timer = setTimeout(() => late.reject(away()), patience)
   const { res, json } = await Promise.race([said, late.promise]).catch(() => { throw away() }).finally(() => clearTimeout(timer))
   if (!res.ok) throw json?.error && !/^workspace_/.test(json.code ?? '') ? new AppError(json.error, { status: res.status, code: json.code, data: json.data }) : away()

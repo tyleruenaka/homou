@@ -56,6 +56,7 @@ The first start installs what it needs and takes a minute or two. Keep the windo
 | **Phone numbers** | Buy them in the CRM, as many as you like. Texts, calls and voicemail from the number each person knows |
 | **Calendar and booking links** | Send a link, people pick a time that is really free, Google Calendar stays in step |
 | **Automations** | Emails, texts, calls, waits and questions in one flow. It starts when something happens, or with a list of people. Draw it, or describe it and let AI draw it |
+| **AI research** | A step in an automation that looks a person or company up on the web, also on sites you are signed in to, such as LinkedIn. There it only reads |
 | **Cold email** | An automation for a list: from many inboxes, with follow-ups, tests of two wordings, limits per inbox and replies in your inbox |
 | **Teams** | As many people as you like, for free. Each with their own contacts, number, mailbox, calendar and rights. Leads shared out in turn, calls that ring for several, and reports for each person |
 | **AI agents** | Answer leads, qualify, book, follow up. Each with its own knowledge, and they ask before they send until you allow more |
@@ -99,6 +100,7 @@ Nothing has to be connected to start. Each one adds something, and the CRM shows
 | **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From about $34 a month. An estimate, Vercel sets the prices |
 | **Supabase** | Your data in your own database, on every computer you use | A Supabase account | The free plan is enough to start |
 | **GitHub** | AI can look things up in your code | A GitHub account | Free |
+| **Perplexity** | AI can research people and companies on the web | A Perplexity account. Free sign-up credit is enough to start | About half a cent a search |
 
 Each one has a **Test it** button. It tries the real thing, step by step, says how to fix what does not work, and takes back what it made.
 
@@ -107,8 +109,8 @@ Step by step: [docs/SETUP.md](docs/SETUP.md).
 ## Your data
 
 - It lives on your computer, and nowhere else unless you connect Supabase. **Settings > Data** shows the folder. Deleting or updating the app leaves it alone.
-- Nothing is sent to anyone unless you connect them: no account, no tracking, no analytics. By itself the downloaded app only asks GitHub every four hours whether there is a new version. On Windows and Linux it also gets the dictionary for its spell check from Google. With an AI connected, what it needs for an answer goes to the company behind it, and nowhere at all with Ollama. If you dictate in a browser without an API key of OpenAI or Groq, the browser writes it down, and Chrome sends the sound to Google for that. With Google, Twilio or Cloudflare connected, they get what they need to do their part.
-- Keys and sign-ins are stored encrypted on your computer and never go to Supabase.
+- Nothing is sent to anyone unless you connect them: no account, no tracking, no analytics. By itself the downloaded app only asks GitHub every four hours whether there is a new version. On Windows and Linux it also gets the dictionary for its spell check from Google. With an AI connected, what it needs for an answer goes to the company behind it, and nowhere at all with Ollama. If you dictate in a browser without an API key of OpenAI or Groq, the browser writes it down, and Chrome sends the sound to Google for that. With Google, Twilio, Cloudflare or Perplexity connected, they get what they need to do their part.
+- Keys and sign-ins are stored encrypted on your computer and never go to Supabase. A site you add for AI research is signed in to inside the app. That sign-in stays on this computer too, but it is not encrypted.
 - **Backups:** one a day while it runs, the last 14 are kept in `data/backups`. For a full copy, close the CRM and copy the whole `data` folder. It holds your sign-ins, so treat it like a password.
 - **Practice mode** is on at the start. Texts and emails are saved but not sent, until you connect an account that can.
 

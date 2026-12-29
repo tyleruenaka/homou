@@ -5,6 +5,7 @@ import { githubStatus } from '../providers/github.ts'
 import { accountOf } from '../host/accounts.ts'
 import { cloudReady } from '../providers/cloud.ts'
 import { connectionStatus } from '../providers/index.ts'
+import { searchStatus } from '../providers/perplexity.ts'
 import { changed } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { getSetting, removeSetting, setSetting } from '../lib/settings.ts'
@@ -34,7 +35,7 @@ const pending = () => { const run = getSetting<FirstRun>('first_run'); return ru
 /** Which of the connections are there, for everything that lists them. */
 export function connected(): Record<ConnectionKey, boolean> {
   const { google, phone } = connectionStatus()
-  return { ...Object.fromEntries(COMPANIES.map(c => [c, isConnected(c)])) as Record<CompanyKey, boolean>, google: google.connected, phone: phone.connected, cloud: cloudReady(), vercel: !!accountOf('vercel') || process.env.CRM_HOST === 'vercel', supabase: !!link(), github: githubStatus().connected }
+  return { ...Object.fromEntries(COMPANIES.map(c => [c, isConnected(c)])) as Record<CompanyKey, boolean>, google: google.connected, phone: phone.connected, cloud: cloudReady(), vercel: !!accountOf('vercel') || process.env.CRM_HOST === 'vercel', supabase: !!link(), github: githubStatus().connected, search: !!searchStatus() }
 }
 export function setupView(): SetupView {
   const run = pending()

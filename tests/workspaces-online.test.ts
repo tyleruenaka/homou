@@ -7,6 +7,7 @@ import { hostAsk, moveIn } from '../host/cloudflare/tests/move-in.ts'
 import { here, start, tools, type Running } from '../host/cloudflare/tests/start.ts'
 import { world } from '../host/cloudflare/tests/world.ts'
 import { FILES_DIR } from '../server/lib/paths.ts'
+import type { PageNews } from '../shared/accounts.ts'
 import type { HostKey } from '../shared/host.ts'
 import type { WorkspaceView } from '../shared/workspaces.ts'
 import { freePort } from './host-world.ts'
@@ -253,6 +254,35 @@ describe.each(['cloudflare', 'vercel'] as const)('the whole way with three works
     expect(objects()).toBe(4)
     expect((await there(id, 'GET', '/workspaces')).map((x: WorkspaceView) => x.name)).toEqual(['Example Studio', 'Harbor Cafe', 'Third', 'Born online'])
   }, 60_000)
+
+  it('looks things up in the signed-in sites of each, one line for each from the app at home', async () => {
+    const accounts = Object.fromEntries(ids.map(id => [id, `account-${id || 'first'}-linkedin`])), jobs: string[] = [], app = new AbortController(), pages = '/leads/app/pages'
+    const step = { id: 'ai_research_1', type: 'ai_research', config: { prompt: 'Look up {{contact.first_name}}', accounts: [] as string[] } }
+    const begin = async (id: string) => {
+      await olive.go('POST', at(id, '/ai/connect'), { mode: 'key', key: `sk-ant-${'madeupkey'.repeat(6)}` })
+      await there(id, 'POST', '/accounts', { id: accounts[id], name: 'LinkedIn', url: 'https://www.linkedin.com' })
+      const flow = await there(id, 'POST', '/workflows', { name: 'Look up', graph: { triggers: [{ id: 't_1', type: 'manual', config: {} }], steps: [{ ...step, config: { ...step.config, accounts: [accounts[id]] } }] } }), { rows: [person] } = await there(id, 'GET', '/contacts?limit=1')
+      return { flow: flow.id as string, person: person.id as string }
+    }
+    const flows = Object.fromEntries(await Promise.all(ids.map(async id => [id, await begin(id)] as const)))
+    const line = async (id: string) => { while (!app.signal.aborted) {
+      const { job } = await (await fetch(`http://localhost:${w.port}/api${pages}${id && `?in=${id}`}`, { signal: app.signal })).json() as PageNews
+      if (!job || job.do !== 'open') continue
+      jobs.push(`${id} ${job.account.id}`)
+      await home('', 'POST', `${pages}/${job.id}${id && `?in=${id}`}`, { url: job.url, title: 'Ava', text: `Ava, seen with ${job.account.id}`, links: [], signedOut: false })
+    } }
+    const { others } = await home('', 'GET', `${pages}?now`)
+    expect(others).toEqual(ids.slice(1))
+    await expect(home('', 'GET', `${pages}?in=zzzzzzzz`)).rejects.toThrow('404')
+    await expect(home('', 'POST', `${pages}/one?in=zzzzzzzz`, { problem: 'none' })).rejects.toThrow('404')
+    expect(objects()).toBe(4)
+    for (const id of ['', ...others]) void line(id).catch(() => {})
+    await sleep(1_000)
+    const tried = await Promise.all(ids.map(id => there(id, 'POST', `/workflows/${flows[id].flow}/test`, { contactId: flows[id].person })))
+    app.abort()
+    ids.forEach((id, i) => expect([tried[i].status, tried[i].logs[0].detail]).toEqual(['completed', expect.stringContaining(`Ava, seen with ${accounts[id]}`)]))
+    expect(jobs.toSorted()).toEqual(ids.map(id => `${id} ${accounts[id]}`).toSorted())
+  }, 120_000)
 
   it('takes what is in Supabase when that is the answer, and nobody is signed out', async () => {
     await inStep(there)

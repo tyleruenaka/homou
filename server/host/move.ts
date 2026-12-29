@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import Database from 'better-sqlite3'
+import type { PageNews } from '../../shared/accounts.ts'
 import { SIZES, whenFree, type HomePhase, type HostKey, type HostNote, type HostView, type OnlineState } from '../../shared/host.ts'
 import { COMPANIES, COMPANY } from '../../shared/models.ts'
 import { FIRST_ID } from '../../shared/team.ts'
@@ -98,9 +99,18 @@ async function ask(what: string, { id, json, body, headers, patience = pace.pati
     await sleep(wait)
   }
 }
+export async function askPages(what: string, signal: AbortSignal, { id, json }: { id?: string; json?: object } = {}): Promise<Partial<PageNews>> {
+  const [method, to] = what.split(' ')
+  const res = await fetch(`${home().address}/api/host/${to}`, {
+    method, headers: { authorization: `Bearer ${secret().hostKey}`, 'x-crm': '1', 'content-type': 'application/json', ...(id && { [WHICH]: id }) }, body: json && JSON.stringify(json), redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  }).catch(() => null)
+  if (!res?.ok) throw new AppError('Your online CRM does not answer right now', { status: 503, code: 'away' })
+  const said = await res.json() as Partial<PageNews>
+  if (home().phase === 'away') learn({ workspaces: said.others })
+  return said
+}
 const stateThere = async (patience?: number, id?: string) => await (await ask('GET state', { id, patience })).json() as OnlineState
-function learn(s: OnlineState) {
-  const ids = s.workspaces
+function learn({ workspaces: ids }: Pick<OnlineState, 'workspaces'>) {
   if (ids && ids.join() !== rest().join()) saveHome({ others: Object.fromEntries(ids.map(id => [id, home().others[id] ?? { pack: null }])) })
 }
 /** Waits for the copy to be somewhere. The new program takes a moment to be there after it went up. */

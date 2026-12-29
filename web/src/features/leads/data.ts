@@ -50,3 +50,4 @@ export async function watchDownloads(on: boolean) {
 
 /** "app.apollo.io" out of the whole address. */
 export const hostOf = (url: string) => URL.parse(url)?.host.replace(/^www\./, '') ?? url
+export function nameOfSite(url: string) { const word = hostOf(url).split('.').find(p => !['app', 'www', 'login', 'dashboard', 'my'].includes(p)) ?? ''; return word.charAt(0).toUpperCase() + word.slice(1) }

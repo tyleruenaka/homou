@@ -16,6 +16,8 @@ You can use the CRM right away. Everything below is optional, in any order. The 
 - [Phone numbers](#phone-numbers)
 - [Who gets texts](#who-gets-texts)
 - [GitHub](#github)
+- [Perplexity](#perplexity)
+- [AI research](#ai-research)
 - [Find leads](#find-leads)
 - [Run it online](#run-it-online)
 - [Test it](#test-it)
@@ -33,6 +35,8 @@ You can use the CRM right away. Everything below is optional, in any order. The 
 | Texts, calls in the CRM, voicemail | with [Twilio](#twilio) and a phone number. Texts to US phones also need a registration, which takes a few days |
 | Booking links, website chat, unsubscribe links, who opened or clicked | with [Cloudflare](#cloudflare). It puts one small page online, and the CRM stays on your computer |
 | Suggested replies, Ask AI, agents, everything AI writes | with an [AI](#claude) |
+| AI that searches the web | with an [AI](#claude) and [Perplexity](#perplexity) |
+| AI that reads a site you are signed in to, such as LinkedIn | with an [AI](#claude) and the Homou app, see [AI research](#ai-research) |
 | Dictating in Ask AI | in Chrome, Edge, Safari and the Mac app by itself, everywhere with an API key of [OpenAI or Groq](#claude) |
 | The same data on several computers of yours | with [Supabase](#supabase) |
 | Teammates on their own computers, and everything going on while this one is off | by [running it online](#run-it-online), on your own account at Cloudflare or Vercel |
@@ -78,7 +82,7 @@ Claude is not required. Any one of these does the same, and you can connect as m
 | **Mistral** | Mistral AI | Models from Europe |
 | **DeepSeek** | DeepSeek | Very cheap. What you send is kept in China |
 | **Groq** | Groq | Open models, very fast. The free plan is too small for agents |
-| **Perplexity** | Perplexity | Models from several companies in one account |
+| **Perplexity** | Perplexity | Needs paid API credit. The same card has the [web search](#perplexity) |
 | **Ollama** | Your own computer | Free, and nothing you ask leaves it. Needs a strong computer |
 
 **Which one does what:** choose the default, and one for quick jobs, under **Settings > AI**. Any chat, agent or AI step can use another one. A model that cannot see pictures or cannot work with your CRM says so before you choose it. Your limit per month counts all of them together.
@@ -257,6 +261,40 @@ What people agreed to is kept with them, word for word, with the time and the pa
 
 Lets agents check answers against the code of what you sell. Go to **Settings > Company knowledge**, or the **Knowledge** of one agent, and add **Code from GitHub**. Use the GitHub tool you are signed in to, or paste a token that can only read. A public repository needs neither: paste its address. Files that hold secrets are left out, and anything that looks like a key is blanked out.
 
+## Perplexity
+
+Go to **Settings > Connections > Perplexity**, under AI models. It is folded away there until it is connected. The card has two parts, and each has a key of its own:
+
+- **AI search** looks up people and companies on the web for the [AI research](#ai-research) step. The AI that reads what comes back is [connected on its own](#claude). About half a cent per search, and free sign-up credit works.
+- **AI chat** uses Perplexity as your AI throughout Homou, instead of Claude or ChatGPT. It needs paid API credit. With free sign-up credit alone Perplexity refuses the key, and AI search is not affected.
+
+1. Click **Open API keys**, make a key and copy it. The same key can go into both parts.
+2. Paste it and click **Connect**. For AI chat, click **Set up** first. It is tried once, for far less than a cent, and then kept encrypted.
+
+API credit is separate from a Perplexity Pro or Max plan. You buy it on [Perplexity's billing page](https://console.perplexity.ai/project/billing).
+
+What AI searches for goes to Perplexity, such as a name and a company. When the credit is used up or the key stops working, the CRM says so on every screen, with a button to where it is solved.
+
+## AI research
+
+A step in an automation. Write what to find out and what you want back, and later steps can use the answer, for example in an email. It needs an [AI](#claude), and [Perplexity](#perplexity) to search the web.
+
+**How deep?** sets how much it may look. Quick is one search, Normal up to 3 searches and 3 pages, Thorough up to 6 searches and 8 pages. At Perplexity a look-up costs at most 0.1, 1.5 or 3 cents, plus what your AI costs.
+
+**Sites you are signed in to,** such as LinkedIn or Instagram, need the Homou app: the download, or on a Mac the one from `npm run app`. Run that again after an update.
+
+1. Open the step in the app and click **Add an account**.
+2. Pick the site or type its address.
+3. Sign in on its own page, then click **Done**.
+
+What to know:
+- AI only opens pages there and scrolls, up to 5, 10 or 20 times by how deep. It never clicks, types, posts or sends, and the pages for messages, notifications and settings stay closed.
+- The sign-in stays in the app on that computer. What AI reads there goes to the company behind your AI.
+- That computer has to be on with Homou open. While it is not, people wait at the step, and go on by themselves when it is back. Turn **Go on by itself** off to press **Resume** yourself.
+- With several computers, sign in on the one that runs your automations. With your CRM online, that is the one you put it online from.
+- With a team, only an owner can turn on or try a step that uses accounts.
+- To the site these are your own visits. LinkedIn, for one, shows people who looked at their profile. Some sites forbid reading them this way in their terms and may limit your account.
+
 ## Find leads
 
 **Find leads** holds the platforms you find people on, such as Apollo or A-Leads, each on a tab. Pick one from the list or type its address, then sign in on its own page.
@@ -313,6 +351,7 @@ Every card under **Settings > Connections** has a **Test it** button. It does wh
 | Twilio | Your numbers, what answers your calls, your balance and your registration. Nothing rings | Free |
 | Cloudflare | Opens your page, tracks an open, books a time and cancels it | Free |
 | GitHub | Reads one file | Free |
+| Perplexity | One quick search for AI search, two short questions for AI chat | Far less than a cent |
 
 The Twilio card can also text or call your own phone. That costs a cent or two, and the button says so.
 

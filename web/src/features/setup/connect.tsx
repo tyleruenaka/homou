@@ -10,7 +10,7 @@ import { NEED_STATES } from '@/lib/queries'
 
 export function ConnectCards({ connected }: { connected: SetupView['connected'] }) {
   // Twilio is connected before there is a number.
-  const { data: states } = useQuery(NEED_STATES), phone = states?.phone === 'soon', isOn = (key: ConnectionKey) => connected[key] || (key === 'phone' && phone)
+  const { data: states } = useQuery(NEED_STATES), phone = states?.phone === 'soon', isOn = (key: ConnectionKey) => connected[key] || (key === 'phone' && phone) || (key === 'perplexity' && connected.search)
   return (
     <ConnectionTopics isOn={c => isOn(c.key)} split="sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-x-5">
       {c => (

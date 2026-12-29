@@ -28,7 +28,7 @@ export default async function door(request) {
   inner.set('x-homou-host', at.host)
   inner.set('x-homou-ip', request.headers.get('x-real-ip') ?? '')
   // What AI writes can take longer than the two minutes a request may be passed on for, so it goes through the function.
-  const long = request.method === 'POST' && path.startsWith('/api/ai/')
+  const long = request.method === 'POST' && /^\/api\/(ai\/|workflows\/[^/]+\/test$)/.test(path)
   if (long) inner.set('x-homou-to', url + at.pathname + at.search)
   const out = new Headers({ 'x-middleware-rewrite': long ? new URL('/api/homou-door?do=pass', at.origin).href : url + at.pathname + at.search })
   for (const [name, value] of inner) out.set(`x-middleware-request-${name}`, value)

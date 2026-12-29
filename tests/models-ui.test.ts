@@ -61,7 +61,7 @@ describe('the words about a model', () => {
   it('tells for every company how to get in', () => {
     for (const key of COMPANIES) {
       const { steps, keyUrl, billingUrl, gives } = COMPANY[key]
-      expect(steps, key).toHaveLength(3)
+      expect(steps, key).toHaveLength(key === 'perplexity' ? 0 : 3)
       // The cards are one line high.
       expect(gives.length, key).toBeLessThanOrEqual(54)
       if (key !== 'ollama') for (const url of [keyUrl, billingUrl]) expect(url, key).toMatch(/^https:\/\//)

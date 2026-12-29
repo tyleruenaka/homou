@@ -17,6 +17,7 @@ import * as cloud from '../server/providers/cloud.ts'
 import { timing as cloudTiming, useFakeCloudflare } from '../server/providers/cloud-setup.ts'
 import { accountIds, inAccount, MAIN, patchState, pointAtFakeGoogle } from '../server/providers/google-auth.ts'
 import { checkGoogle, disconnectAccount } from '../server/providers/google-sync.ts'
+import { searchReady, searchWeb } from '../server/providers/perplexity.ts'
 import { getState, timing as twilioTiming, useFakeTwilio } from '../server/providers/twilio-api.ts'
 import { syncNow as syncPhone } from '../server/providers/twilio-sync.ts'
 import { TRY } from '../server/services/booking.ts'
@@ -67,11 +68,11 @@ beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); goog
 describe('the list', () => {
   it('has all of them, in the order of the topics, and says so when nothing is connected', async () => {
     const { body } = await req('GET', '/connections/cards')
-    expect(body.map((c: ConnectionCard) => c.key)).toEqual([...COMPANIES, 'google', 'phone', 'cloud', 'vercel', 'supabase', 'github'])
+    expect(body.map((c: ConnectionCard) => c.key)).toEqual([...COMPANIES, 'google', 'phone', 'cloud', 'vercel', 'supabase', 'github', 'search'])
     for (const c of body) expect(c).toMatchObject({ state: 'off', problem: null, test: null })
   })
   it('refuses to test what is not connected, or does not exist', async () => {
-    for (const key of ['claude', 'supabase', 'google', 'phone', 'cloud', 'github']) expect((await req('POST', `/connections/${key}/test`)).body, key).toMatchObject({ code: 'not_connected' })
+    for (const key of ['claude', 'supabase', 'google', 'phone', 'cloud', 'github', 'search']) expect((await req('POST', `/connections/${key}/test`)).body, key).toMatchObject({ code: 'not_connected' })
     expect((await req('POST', '/connections/fax/test')).status).toBe(404)
   })
 })
@@ -460,6 +461,102 @@ describe('GitHub', () => {
   })
 })
 
+describe('Perplexity', () => {
+  const KEY = `pplx-example${'1'.repeat(20)}`, NEW = `pplx-example${'2'.repeat(20)}`, real = globalThis.fetch
+  const RESULT = { title: 'Acme', url: 'https://acme.example.com', snippet: 'Acme repairs bikes.', date: '2026-10-01', last_updated: '2026-11-02' }
+  const no = (status: number, error: object, headers = {}) => () => new Response(JSON.stringify({ error }), { status, headers })
+  const fine = () => Response.json({ id: '1', results: [RESULT] }), refused = no(401, { type: 'invalid_api_key', message: 'Invalid API key provided.' }), empty = no(401, { type: 'insufficient_quota', message: 'You exceeded your current quota, add credits.' }), slowDown = no(429, { type: 'request_rate_limit_exceeded', message: 'Request rate limit exceeded' }, { 'retry-after': '0.01' })
+  const question = { queries: ['Acme', 'Acme bikes'], kind: 'web' as const, results: 5, words: 100 }
+  let answers: (() => Response)[] = [], asked: { url: string; init: RequestInit }[] = []
+  const connect = (key: string) => req('POST', '/knowledge/search/connect', { key }), need = async () => (await req('GET', '/connections/needs')).body.search
+  beforeAll(() => { vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (new URL(url).host !== 'api.perplexity.ai') return real(url, init)
+    asked.push({ url, init })
+    return (answers.length > 1 ? answers.shift()! : answers[0])()
+  }) })
+  beforeEach(() => { answers = [fine]; asked = [] })
+  afterAll(() => { vi.unstubAllGlobals() })
+
+  it('sends nothing anywhere that is not a key of Perplexity, or while there is none', async () => {
+    expect((await connect('correct horse battery staple')).body.error).toMatch(/not a whole Perplexity key/)
+    await expect(searchWeb(question)).rejects.toMatchObject({ code: 'not_connected', data: 'search' })
+    expect(asked).toEqual([])
+  })
+  it('saves a key only once a search worked with it', async () => {
+    for (const [answer, status, code, text] of [[refused, 409, 'not_connected', /does not accept your key/], [empty, 402, 'search_credit', /out of credit/], [no(500, {}), 502, 'offline', /had a problem \(500\)/]] as const) {
+      answers = [answer]
+      expect(await connect(KEY)).toMatchObject({ status, body: { code, error: expect.stringMatching(text) } })
+      expect(await card('search')).toMatchObject({ state: 'off', problem: null })
+    }
+    answers = [fine]; asked = []
+    const { status, body } = await connect(` ${KEY} `)
+    expect([status, body.find((c: ConnectionCard) => c.key === 'search')]).toMatchObject([200, { state: 'on', detail: 'API key ending in 1111', problem: null }])
+    expect(asked).toHaveLength(1)
+    expect(JSON.parse(String(asked[0].init.body))).toMatchObject({ search_type: 'fast', max_results: 1 })
+    expect(JSON.stringify(body) + JSON.stringify(db.select().from(settings).all())).not.toContain(KEY)
+    expect(await need()).toBe('on')
+  })
+  it('gives what it found, and what that cost', async () => {
+    const { date: _, ...undated } = RESULT, { last_updated: __, ...unknown } = undated
+    answers = [() => Response.json({ id: '1', results: [RESULT, undated, unknown] })]
+    const page = { title: 'Acme', url: 'https://acme.example.com', text: 'Acme repairs bikes.' }
+    expect(await searchWeb(question)).toEqual({ usd: 0.005, found: [{ ...page, date: '2026-10-01' }, { ...page, date: '2026-11-02' }, { ...page, date: null }] })
+    const [{ url, init }] = asked
+    expect([url, init]).toMatchObject(['https://api.perplexity.ai/search', { method: 'POST', redirect: 'manual', headers: { authorization: `Bearer ${KEY}` } }])
+    expect(JSON.parse(String(init.body))).toEqual({ query: ['Acme', 'Acme bikes'], search_type: 'web', max_results: 5, max_tokens_per_page: 140 })
+    expect((await searchWeb({ ...question, kind: 'fast' })).usd).toBe(0.001)
+    expect((await searchWeb({ ...question, kind: 'people' })).usd).toBe(0.005)
+  })
+  it('does one quick search when it is tested, and says what that cost', async () => {
+    expect(await tryIt('search')).toMatchObject({ state: 'ok', steps: [{ title: 'Searching the web', text: 'Found 1 page. That cost $0.001' }] })
+    expect(asked).toHaveLength(1)
+  })
+  it('asks once more when it was too fast, and no more than that', async () => {
+    answers = [slowDown, fine]
+    expect((await searchWeb(question)).found).toHaveLength(1)
+    answers = [slowDown]; asked = []
+    await expect(searchWeb(question)).rejects.toMatchObject({ code: 'ai_busy' })
+    expect(asked).toHaveLength(2)
+    expect((await card('search')).problem).toBeNull()
+  })
+  it('says that it is offline without blaming the key, and stops when it is told to', async () => {
+    answers = [() => { throw new TypeError('fetch failed') }]
+    await expect(searchWeb(question)).rejects.toMatchObject({ code: 'offline', message: expect.stringMatching(/could not be reached/) })
+    answers = [no(503, {})]
+    await expect(searchWeb(question)).rejects.toMatchObject({ code: 'offline' })
+    const stop = new AbortController()
+    answers = [() => { stop.abort(); throw stop.signal.reason }]
+    await expect(searchWeb(question, stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await card('search')).toMatchObject({ state: 'on', problem: null })
+  })
+  it('says on the card that the credit is used up, until a search works again', async () => {
+    for (const answer of [empty, no(402, {}), no(429, { message: 'You exceeded your current quota' })]) {
+      answers = [answer]
+      await expect(searchWeb(question)).rejects.toMatchObject({ code: 'search_credit' })
+      expect((await card('search')).problem).toEqual({ text: 'Your Perplexity account is out of credit for AI search. Add some there, then try again.', inside: true, fix: { label: 'Add credit', url: 'https://console.perplexity.ai/project/billing' } })
+      expect(await need()).toBe('on')
+      answers = [fine]
+      await tryIt('search')
+      expect((await card('search')).problem).toBeNull()
+    }
+  })
+  it('counts as missing once the key is refused, until there is a new one', async () => {
+    answers = [refused]
+    expect((await tryIt('search')).steps[0]).toMatchObject({ state: 'failed', text: expect.stringMatching(/does not accept your key/) })
+    expect(await card('search')).toMatchObject({ state: 'on', problem: { text: 'Perplexity does not accept your key for AI search. Make a new one there and paste it.', fix: { label: 'Paste a new key' } } })
+    expect([searchReady(), await need()]).toEqual([false, 'off'])
+    answers = [fine]
+    await connect(NEW)
+    expect(await card('search')).toMatchObject({ detail: 'API key ending in 2222', problem: null })
+    expect([searchReady(), await need()]).toEqual([true, 'on'])
+  })
+  it('forgets the key, the problem and the last test when it is disconnected', async () => {
+    answers = [refused]; await tryIt('search')
+    expect((await req('POST', '/knowledge/search/disconnect')).body.find((c: ConnectionCard) => c.key === 'search')).toMatchObject({ state: 'off', problem: null, test: null })
+    expect([getSetting('search_key'), getSetting('search_trouble'), searchReady()]).toEqual([null, null, false])
+  })
+})
+
 describe('Vercel', () => {
   it('keeps out of the bar that it needs Supabase to host here', async () => {
     saveHome({ vercel: { token: seal('example'), account: 'acme', name: 'Acme' } })
@@ -486,6 +583,8 @@ describe('a pasted key', () => {
     expect(await said('/supabase/projects', { token: 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.abc' })).toMatch(/key of one project/)
     expect(await said('/ai/connect', { mode: 'key', key: github })).toBe('That is a GitHub token. A Claude API key starts with sk-ant-.')
     expect(await said('/knowledge/github/connect', { mode: 'token', token: claude })).toBe('That is a Claude API key. A GitHub token starts with github_pat_ or ghp_.')
+    expect(await said('/knowledge/search/connect', { key: claude })).toBe('That is a Claude API key. A Perplexity key starts with pplx-.')
+    expect(await said('/knowledge/search/connect', { key: 'pplx-abc' })).toMatch(/not a whole Perplexity key/)
     expect(await said('/google/app', { pasted: '{"type": "service_account", "project_id": "x"}' })).toMatch(/service account/)
   })
 })

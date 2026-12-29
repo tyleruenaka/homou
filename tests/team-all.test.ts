@@ -40,7 +40,7 @@ describe('connecting and disconnecting an account', () => {
   })
   it('covers every account there is', () => {
     const all = routes.map(([method, at]) => `${method} ${at}`).join(' ')
-    for (const part of ['supabase/connect', 'supabase/disconnect', 'cloud/connect', 'cloud/disconnect', 'google/app', 'phone/connect', 'phone/disconnect', 'github/connect', 'github/disconnect', 'ai/connect', 'ai/disconnect', 'DELETE /mailboxes', '/ai/companies']) expect(all).toContain(part)
+    for (const part of ['supabase/connect', 'supabase/disconnect', 'cloud/connect', 'cloud/disconnect', 'google/app', 'phone/connect', 'phone/disconnect', 'github/connect', 'github/disconnect', 'search/connect', 'search/disconnect', 'ai/connect', 'ai/disconnect', 'DELETE /mailboxes', '/ai/companies']) expect(all).toContain(part)
   })
   it('says so in the window of Google, which cannot ask, and the page asks before it opens', async () => {
     provedAt(KIM, NOW - 60 * 60_000)

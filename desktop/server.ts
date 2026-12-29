@@ -28,6 +28,7 @@ export async function isUp(port: number): Promise<{ pid?: number; inApp?: boolea
   try { const res = await fetch(`${addressOf(port)}/api/health`, { signal: AbortSignal.timeout(2_000) }), said = await res.json() as { ok?: boolean; app?: string; pid?: number; inApp?: boolean }; return res.ok && said.ok === true && /crm/i.test(said.app ?? '') ? said : null } catch { return null }
 }
 const isOwn = (up: { pid?: number } | null) => !!own?.pid && up?.pid === own.pid
+export const isOurs = (s: Setup, up: { pid?: number; inApp?: boolean } | null) => !!up && (s.data ? isOwn(up) : !up.inApp)
 /** Without room for a file nothing works, and the system would not even say why. Null when all is well. */
 export function cannotWrite(dir: string): string | null {
   const file = path.join(dir, 'room')

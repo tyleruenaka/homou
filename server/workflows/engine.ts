@@ -16,7 +16,7 @@ import { forgetTries } from './email.ts'
 import { place } from './live.ts'
 import { startPeople } from './people.ts'
 import { alertOnce, contextOf, dropApproval, engine, failRun, findPerson, finish, getRun, getVersion, getWorkflow, GOING, isPaced, log, saveRun, setWorkflow, varsOf, wait, type Vars } from './runs.ts'
-import { aiOff, cannotRepeat, goalLost, HANDLERS, isSetUp, MAYBE_SENT, type Hold, type Outcome, type Visit } from './steps.ts'
+import { aiBack, aiOff, canGo, cannotRepeat, goalLost, HANDLERS, isSetUp, lineUp, MAYBE_SENT, searchBack, type Hold, type Outcome, type Visit } from './steps.ts'
 import { holds, keepers, makerOf } from './team.ts'
 
 export type EnrollIds = { contactId?: string | null; opportunityId?: string | null; appointmentId?: string | null; messageId?: string | null }
@@ -130,7 +130,7 @@ function gate(size: number) {
   }
 }
 // One place at Claude stays free for the owner.
-let aiGate = gate(2), sendGate = gate(3)
+let aiGate = gate(2), sendGate = gate(3), researchGate = gate(1)
 const open = <T>(fn: () => Promise<T>) => fn()
 
 /** One step at a time across all runs, with room for clicks and pages in between. Thousands of runs at once would freeze the app otherwise. */
@@ -176,7 +176,7 @@ export async function workflowsSettled() {
 
 const canReach = (run: WorkflowRun, goal: string) => !!run.stepId && (goal === run.stepId || isAhead(getVersion(run.versionId)!.graph, run.stepId, goal))
 /** It is paused, or this person is. Whatever just began still finishes. */
-const isHeld = (run: WorkflowRun) => !run.test && (getWorkflow(run.workflowId).status === 'paused' || findPerson(run.workflowId, run.contactId)?.pausedAt != null)
+export const isHeld = (run: WorkflowRun) => !run.test && (getWorkflow(run.workflowId).status === 'paused' || findPerson(run.workflowId, run.contactId)?.pausedAt != null)
 const park = (id: string) => { saveRun(id, { status: 'waiting', resumeAt: Date.now(), waitFor: { type: 'time' } }); return false }
 async function visit(id: string): Promise<boolean> {
   let run = getRun(id)
@@ -195,11 +195,13 @@ async function visit(id: string): Promise<boolean> {
   const step = run.stepId ? locate(graph, run.stepId)?.step : null
   if (!step) { finish(run, 'completed', null); return false }
   const def = stepDef(step.type)
-  return (def?.ai ? aiGate : def?.outbound || step.type === 'webhook' ? sendGate : open)(async () => {
+  if (step.type === 'ai_research' && !run.test) lineUp(run)
+  return (step.type === 'ai_research' ? run.test ? open : researchGate : def?.ai ? aiGate : def?.outbound || step.type === 'webhook' ? sendGate : open)(async () => {
     await myTurn()
+    if (moving.has(id) || reached.has(id) || (!run.test && !duty.here())) return true
     // It works for whoever made it, whoever set it off, and reaches everybody. Trying one out only shows what the person who does it may see.
     const { by, eyes } = currentActor(), whose = run.test ? { by, eyes, looks: true } : { by: alone() ? null : makerOf(getWorkflow(run.workflowId)), eyes: null, looks: false }
-    return runAs({ actor: 'workflow', runId: id, depth: run.depth, ...whose }, () => runStep(id, step))
+    return runAs({ actor: 'workflow', runId: id, depth: run.depth, ...whose }, () => runStep(id, step)).finally(() => { if (step.config.accounts?.length) changed('accounts') })
   })
 }
 
@@ -305,6 +307,9 @@ export function isReady(run: WorkflowRun): boolean {
   if (state.approvalId) return db.select({ status: approvals.status }).from(approvals).where(eq(approvals.id, state.approvalId)).get()?.status !== 'pending'
   if (state.aiRunId) return !['running', 'needs_approval'].includes(db.select({ status: aiRuns.status }).from(aiRuns).where(eq(aiRuns.id, state.aiRunId)).get()?.status ?? '')
   if (state.waits) return isSetUp(state.waits)
+  if (state.computer) return canGo(state.computer)
+  if (state.search) return searchBack(run)
+  if (state.ai) return aiBack(run)
   if (state.aiOff) return !aiOff()
   return false
 }
@@ -312,7 +317,7 @@ export function isReady(run: WorkflowRun): boolean {
 /** Different people side by side, one person's runs one after another in the order they were due. */
 function inLanes(runs: WorkflowRun[]) {
   const lanes = Map.groupBy(runs, r => r.contactId ?? r.id)
-  for (const lane of lanes.values()) void track((async () => { for (const run of lane) await advance(run.id) })())
+  for (const lane of lanes.values()) void track((async () => { for (const run of lane) { const going = advance(run.id); if (!run.stepId?.startsWith('ai_research')) await going } })())
 }
 
 /** Goals that wait for a tag or stage that is gone, and since when. A deleted stage can still come back through Undo. */
@@ -327,6 +332,8 @@ function checkGoals(waiting: WorkflowRun[], now: number) {
   }
 }
 
+export const notPaused = and(sql`not exists (select 1 from workflows w where w.id = ${workflowRuns.workflowId} and w.status = 'paused')`,
+  sql`not exists (select 1 from workflow_people p where p.workflow_id = ${workflowRuns.workflowId} and p.contact_id = ${workflowRuns.contactId} and p.paused_at is not null)`)
 let lastTick = 0, holdUntil = 0, awakeSince = 0, lastLook = 0
 /** Right after waking up the first look for mail often finds no internet yet, and the next one is minutes away. Nobody waits longer than this for a mailbox that cannot be read. */
 const READ_WITHIN = 10 * 60_000
@@ -337,14 +344,13 @@ export function tick(now = Date.now()) {
   lastTick = now
   if (now < holdUntil || (now < awakeSince + READ_WITHIN && !mailReadSince(awakeSince))) return
   startPeople(now)
-  const due = db.select().from(workflowRuns).where(and(eq(workflowRuns.status, 'waiting'), lte(workflowRuns.resumeAt, now), sql`not exists (select 1 from workflows w where w.id = ${workflowRuns.workflowId} and w.status = 'paused')`,
-    sql`not exists (select 1 from workflow_people p where p.workflow_id = ${workflowRuns.workflowId} and p.contact_id = ${workflowRuns.contactId} and p.paused_at is not null)`)).orderBy(asc(workflowRuns.resumeAt), asc(workflowRuns.createdAt), sql`rowid`).all()
+  const due = db.select().from(workflowRuns).where(and(eq(workflowRuns.status, 'waiting'), lte(workflowRuns.resumeAt, now), notPaused)).orderBy(asc(workflowRuns.resumeAt), asc(workflowRuns.createdAt), sql`rowid`).all()
   for (const run of due) db.update(workflowRuns).set({ status: 'active' }).where(eq(workflowRuns.id, run.id)).run()
   inLanes(due)
   if (now - lastLook < 60_000) return
   lastLook = now
   // Events cover nearly all of these. This is for conditions about time, and for anything decided while the CRM was closed. Whoever stands in line or waits for a time cannot be ready before.
-  const waiting = goingRuns(and(eq(workflowRuns.status, 'waiting'), sql`${workflowRuns.turnAt} is null and (${workflowRuns.resumeAt} is null or json_extract(${workflowRuns.waitFor}, '$.type') = 'conditions' or json_extract(${workflowRuns.vars}, '$.state.aiOff') or json_extract(${workflowRuns.vars}, '$.state.waits') is not null)`))
+  const waiting = goingRuns(and(eq(workflowRuns.status, 'waiting'), sql`${workflowRuns.turnAt} is null and (${workflowRuns.resumeAt} is null or json_extract(${workflowRuns.waitFor}, '$.type') = 'conditions' or json_extract(${workflowRuns.vars}, '$.state.aiOff') or json_extract(${workflowRuns.vars}, '$.state.waits') is not null or (${workflowRuns.resumeAt} > ${now} and json_extract(${workflowRuns.vars}, '$.state.begins') is not null))`))
   void track((async () => {
     // With room for clicks and pages in between, because there can be thousands.
     for (let i = 0; i < waiting.length; i += 50) { if (i) await new Promise(resolve => setImmediate(resolve)); for (const run of waiting.slice(i, i + 50)) if (isReady(run)) void wake(run.id) }
@@ -352,7 +358,7 @@ export function tick(now = Date.now()) {
   checkGoals(waiting, now)
 }
 /** Only for tests: as if the CRM had just started. What was going on is forgotten, and recoverRuns finds it in the database. */
-export function restart() { for (const all of [busy, jobs, reached, moving, turns, lost]) all.clear(); aiGate = gate(2); sendGate = gate(3); line.length = 0; lastTick = holdUntil = awakeSince = lastLook = 0 }
+export function restart() { for (const all of [busy, jobs, reached, moving, turns, lost]) all.clear(); aiGate = gate(2); sendGate = gate(3); researchGate = gate(1); line.length = 0; lastTick = holdUntil = awakeSince = lastLook = 0 }
 
 /**
  * Picks up after a restart, and with `which` for somebody who was deleted in the middle of a step and is back. Anything that was on its way out when the CRM closed is never sent again:

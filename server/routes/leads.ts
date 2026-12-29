@@ -1,14 +1,20 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
+import type { PageNews } from '../../shared/accounts.ts'
 import type { AppInfo } from '../../shared/leads.ts'
-import { AppError } from '../lib/errors.ts'
+import { askPages } from '../host/move.ts'
+import { home } from '../host/work.ts'
+import { duty } from '../lib/duty.ts'
+import { AppError, notFound } from '../lib/errors.ts'
 import { body } from '../lib/http.ts'
+import { ask, keeper } from '../lib/inside.ts'
 import { ROOT } from '../lib/paths.ts'
 import { MAX_FILE_BYTES, tooLarge } from '../services/files.ts'
 import * as leads from '../services/leads.ts'
+import { answerJob, nextJob, pageAnswer } from '../services/pages.ts'
 import { appNeeds, sitesOfAll } from '../services/workspaces.ts'
 
 export const leadsRoutes = new Hono()
@@ -44,5 +50,24 @@ r.post('/app/open', async c => {
   const app = built()
   if (!app) throw new AppError('The Mac app is not there yet')
   await new Promise<void>((done, fail) => execFile('/usr/bin/open', [app], err => (err ? fail(new AppError('The Mac app did not open. Try opening it in Finder.')) : done())))
+  return c.json({ ok: true })
+})
+const isOnline = () => home().phase === 'away'
+function whose(c: Context): string {
+  const id = c.req.query('in') ?? ''
+  if (id && !(isOnline() ? Object.keys(home().others) : keeper.ids()).includes(id)) throw notFound('Workspace')
+  return id
+}
+r.get('/app/pages', async c => {
+  if (!isOnline() && (duty.closing || duty.asleep())) throw new AppError('Your CRM is not on this computer right now', { status: 503, code: 'away' })
+  const { signal } = c.req.raw, id = whose(c), now = c.req.query('now') !== undefined
+  if (isOnline()) return c.json(await askPages(`GET pages${now ? '?now' : ''}`, signal, { id }))
+  return c.json(id ? await ask<PageNews>(id, 'pages', {}, 60_000, signal) : await nextJob(signal, now))
+})
+r.post('/app/pages/:id', async c => {
+  const id = c.req.param('id'), workspace = whose(c), answer = await body(c, pageAnswer)
+  if (isOnline()) await askPages(`POST pages/${encodeURIComponent(id)}`, c.req.raw.signal, { id: workspace, json: answer })
+  else if (workspace) await ask(workspace, 'page', { id, answer })
+  else answerJob(id, answer)
   return c.json({ ok: true })
 })

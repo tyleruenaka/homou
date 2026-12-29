@@ -5,7 +5,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { CONNECTIONS, MY_ACCOUNT, type ConnectionCard, type ConnectionKey, type ConnectionTest, type Fix, type TestKind } from '../../shared/connections.ts'
+import { aboutPart, CONNECTIONS, MY_ACCOUNT, type ConnectionCard, type ConnectionKey, type ConnectionTest, type Fix, type TestKind } from '../../shared/connections.ts'
 import { COMPANIES, COMPANY, type CompanyKey, type ModelId } from '../../shared/models.ts'
 import type { PhoneTexting } from '../../shared/views.ts'
 import { aMonth, nextFreeDay, SIZES, whenFree } from '../../shared/host.ts'
@@ -27,6 +27,7 @@ import { githubStatus, listRepos, readOneFile, whoAmI } from '../providers/githu
 import { accountIds, call, describeProblem, googleApp, GoogleError, inAccount, isSomebodys, mainAccount, state as googleState, teammates, teamUri, urls, usesCalendar } from '../providers/google-auth.ts'
 import { accountHealth } from '../providers/google-sync.ts'
 import { mailbox } from '../providers/google.ts'
+import { searchStatus, searchWeb, TRY_SEARCH } from '../providers/perplexity.ts'
 import { account as twilioAccount, defaultLine, getState, readyLines, readyState, reason, twilio, TwilioError, type Json, type Line } from '../providers/twilio-api.ts'
 import { whyBlocked } from '../providers/twilio-calls.ts'
 import { checkNumbers, checkTexting, health, inOrder } from '../providers/twilio-setup.ts'
@@ -126,7 +127,7 @@ const many = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n
 
 /** The same for every AI company. */
 const everyAi = <T>(make: (company: CompanyKey) => T) => Object.fromEntries(COMPANIES.map(c => [c, make(c)])) as Record<CompanyKey, T>
-const PLANS: Record<ConnectionKey, (account?: string) => Check[]> = { ...everyAi(company => () => ai(company)), supabase, google, phone, cloud, vercel, github }
+const PLANS: Record<ConnectionKey, (account?: string) => Check[]> = { ...everyAi(company => () => ai(company)), supabase, google, phone, cloud, vercel, github, search }
 
 function ai(company: CompanyKey): Check[] {
   const { name } = COMPANY[company], model = (tier: 'fast' | 'smart') => modelAt(company, tier) as ModelId, timeoutMs = company === 'ollama' ? 300_000 : undefined
@@ -436,6 +437,11 @@ function github(): Check[] {
   ]
 }
 
+function search(): Check[] {
+  if (!searchStatus()) throw needs('search')
+  return [{ title: 'Searching the web', run: async () => { const { found, usd } = await searchWeb(TRY_SEARCH); return `Found ${many(found.length, 'page')}. That cost $${usd}` } }]
+}
+
 // ---- How it is going ----
 
 type Now = Pick<ConnectionCard, 'state' | 'detail' | 'next'> & { costs?: string | null; problem?: ConnectionCard['problem']; accounts?: ConnectionCard['accounts'] }
@@ -449,7 +455,7 @@ function aiNow(company: CompanyKey): Now {
   const costs = mode === 'signin' ? `Nothing on top of your ${name} plan` : mode === 'local' ? 'Free' : `$${(spentBy(monthStart())[company] ?? 0).toFixed(2)} this month`
   const at = { state: 'on' as const, detail: `${how}${paused ? ', paused' : ''}`, costs }, now = stillOn(problem)
   if (paused) return at
-  if (now) return { ...at, problem: { text: `${now.message}${now.until ? ` It works again ${clock(now.until)}.` : ''}`, fix: { label: 'See what to do' }, inside: true, quiet: ['offline', 'overloaded'].includes(now.code) || (now.until ?? Infinity) < Date.now() + HOUR } }
+  if (now) return { ...at, problem: { text: `${company === 'perplexity' ? aboutPart(company, now.message) : now.message}${now.until ? ` It works again ${clock(now.until)}.` : ''}`, fix: { label: 'See what to do' }, inside: true, quiet: ['offline', 'overloaded'].includes(now.code) || (now.until ?? Infinity) < Date.now() + HOUR } }
   try { assertReady({ model: modelAt(company, 'smart') ?? undefined }) } catch (err) { if (err instanceof AppError) return { ...at, problem: { text: err.message, ...(err.code === 'ai_limit' && { fix: { label: 'Change the limit', url: '/settings/ai' } }) } }; throw err }
   return at
 }
@@ -515,6 +521,12 @@ const NOW: Record<ConnectionKey, () => Now> = {
     const broken = db.select().from(knowledge).where(and(eq(knowledge.kind, 'repo'), eq(knowledge.status, 'failed'), eq(knowledge.enabled, true))).all()
     return { state: 'on', detail: `${login}${viaMac ? ', through this computer' : ''}`, problem: broken.length ? { text: `${broken[0].config.repo ?? broken[0].title} could not be read. ${broken[0].error ?? ''}`.trim(), fix: { label: 'See your sources', url: '/settings/knowledge' }, quiet: !/sign-in|signed in/.test(broken[0].error ?? '') } : null }
   },
+  search: () => {
+    const now = searchStatus()
+    if (!now) return OFF
+    const { keyHint, trouble } = now
+    return { state: 'on', detail: `API key ending in ${keyHint}`, problem: trouble && { text: aboutPart('search', trouble.message), inside: true, fix: trouble.code === 'search_credit' ? { label: 'Add credit', url: COMPANY.perplexity.billingUrl! } : { label: 'Paste a new key' } } }
+  },
 }
 const triesAi = (company: CompanyKey) => {
   const mode = modeOf(company), what = company === 'claude' ? 'one short question' : 'two short questions'
@@ -528,6 +540,7 @@ const TRIES = (key: ConnectionKey) => ({
   cloud: 'Opens your page, tracks a test open, books a time and cancels it. Costs nothing.',
   vercel: 'Looks whether Vercel still accepts the saved token. Costs nothing.',
   github: 'Reads one file. It can never change anything.',
+  search: 'Does one quick search. Costs a tenth of a cent.',
 })[key]
 
 export function connectionCards(): ConnectionCard[] {

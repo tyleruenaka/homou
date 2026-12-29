@@ -1,12 +1,13 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import { boxesOf, sendsAs, type Check } from '../../shared/campaigns.ts'
 import { accountFields } from '../../shared/fields.ts'
+import type { ModelChoice } from '../../shared/models.ts'
 import { isLink, lookUp, needOfTag, needText, type UseKey } from '../../shared/needs.ts'
 import type { ConditionGroup, ContactView, Workflow, WorkflowGraph, WorkflowStep } from '../../shared/types.ts'
-import type { SendAs } from '../../shared/team.ts'
+import { FIRST_ID, type SendAs } from '../../shared/team.ts'
 import { sells } from '../../shared/widget.ts'
 import { durationMs, eachStep, emailsBefore, emailSteps, findProblems, peopleIn, startsWithEmail, stepDef, threadOf, triggerDef, wordingLetter, wordingsOf, type Problem } from '../../shared/workflows.ts'
-import { whyNot } from '../ai/companies.ts'
+import { target, whyNot } from '../ai/companies.ts'
 import { agents, db } from '../db/index.ts'
 import { companies } from '../db/schema.ts'
 import { getSetting } from '../lib/settings.ts'
@@ -18,7 +19,7 @@ import { contactRecord, contactsById } from '../services/contacts.ts'
 import { buildContext, personRecord } from '../services/context.ts'
 import { brokenTags, isBlank, needsOf, tagsIn, toPlain } from '../services/email-text.ts'
 import { listMailboxes } from '../services/mailboxes.ts'
-import { alone, isHere, memberOf, nameOf } from '../services/members.ts'
+import { acting, alone, isHere, memberOf, nameOf } from '../services/members.ts'
 import { isThere } from '../services/needs.ts'
 import { numberOf } from '../services/phone-numbers.ts'
 import { protection } from '../services/protection.ts'
@@ -140,12 +141,22 @@ function linkGaps(w: Workflow, say: (p: Problem) => void) {
   eachTag(w, (step, tags) => { const gaps = tags.map(linkGap), [gap] = gaps; if (gap && gaps.every(g => g) && !said.has(gap.message)) { said.add(gap.message); say({ stepId: step.id, ...gap }) } })
 }
 
+export function borrowsAccounts({ steps }: Pick<WorkflowGraph, 'steps'>): WorkflowStep | undefined {
+  const me = acting(), found: WorkflowStep[] = []
+  if (me && me.role !== 'owner') eachStep(steps, s => { if (s.type === 'ai_research' && !s.disabled && s.config.accounts?.length) found.push(s) })
+  return found[0]
+}
+function cannotLookUp(model: ModelChoice, who: string) {
+  const { spec } = target(model, who) ?? {}
+  return spec && !spec.can.tools ? `${spec.name} can only write and not look anything up. Choose another model` : null
+}
 /** A model that was chosen for a step, or for the agent it starts, and cannot be used any more. */
 function modelGaps(w: Workflow, bad: (p: Problem) => void) {
   const all = emailSteps(w.draft)
   eachStep(w.draft.steps, s => {
     if (s.disabled || !stepDef(s.type)?.ai) return
-    const agent = s.type === 'ai_agent' ? db.select({ name: agents.name, model: agents.model }).from(agents).where(eq(agents.id, s.config.agentId ?? '')).get() : null, why = whyNot(agent ? agent.model : s.config.model, w.memberId ?? undefined)
+    const agent = s.type === 'ai_agent' ? db.select({ name: agents.name, model: agents.model }).from(agents).where(eq(agents.id, s.config.agentId ?? '')).get() : null, looksUp = s.type === 'ai_research', model = agent ? agent.model : s.config.model ?? (looksUp ? 'fast' : undefined), who = w.memberId ?? FIRST_ID
+    const why = whyNot(model, who) ?? (looksUp ? cannotLookUp(model, who) : null)
     if (why) bad({ stepId: s.id, message: `${agent ? agent.name : `"${stepTitle(s, w.draft, all)}"`} cannot work. ${why}`.replace(/\.$/, '') })
   })
 }
@@ -246,6 +257,8 @@ export function checkWorkflow(id: string, practice = false): Check {
   const again = w.practice && !practice, crowd = stillIn(w, again), sending = w.settings.sending, ways = waysOf(draft), look = lookOf(w)
   emailProblems(w, practice, bad, note, crowd.length)
   modelGaps(w, bad)
+  const borrows = borrowsAccounts(draft)
+  if (borrows) bad({ stepId: borrows.id, message: 'Only an owner can turn on an automation that uses signed-in accounts' })
   // With practice mode on nothing really leaves, so what is not connected yet is only worth knowing. Nobody from a list gets an email with a hole in it, though.
   const pretend = getSetting('practice_mode') === true
   if (!practice) { ownBlanks(w, bad); linkGaps(w, pretend && !sending ? note : bad) }

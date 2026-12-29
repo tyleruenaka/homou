@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
+import type { PageAnswer } from '../../shared/accounts.ts'
 import type { HostKey, OnlinePhase, OnlineState } from '../../shared/host.ts'
 import { bringUpToDate, DATA, versionOf } from '../db/update.ts'
 import { duty } from '../lib/duty.ts'
@@ -69,7 +70,7 @@ function closed(request: Request, why: keyof typeof CLOSED): Response {
   return page(title, text, { again: why === 'moving' ? 10 : undefined, headers })
 }
 
-type Crm = { fetch: (request: Request, env: object) => Response | Promise<Response>; standStill: () => Promise<void>; wayIn: (address: string) => string; /** Tells everything that shows an address. */ moveTo: (address: string) => void; page: () => string | null; /** Open pages load anew. */ tell: () => void; end: () => void }
+type Crm = { fetch: (request: Request, env: object) => Response | Promise<Response>; standStill: () => Promise<void>; wayIn: (address: string) => string; /** Tells everything that shows an address. */ moveTo: (address: string) => void; page: () => string | null; /** Open pages load anew. */ tell: () => void; end: () => void } & Pick<typeof import('../services/pages.ts'), 'nextJob' | 'answerJob'>
 
 /** `restart`: ends this program so that the host starts it anew. Needed after a new copy came in over an old one. */
 export async function online({ restart, reach, noRoom = () => null, prepare }: Given): Promise<Online> {
@@ -128,14 +129,14 @@ export async function online({ restart, reach, noRoom = () => null, prepare }: G
     // Everything that says a time in words says it in the time zone of the business. Hosts run on UTC.
     const zone = (db!.prepare(`select json_extract(value, '$.timezone') zone from settings where key = 'account'`).get() as { zone: string | null } | undefined)?.zone
     if (zone) process.env.TZ = zone
-    const [{ app }, { startWork, standStill }, { stopAll }, { linkForFirst }, { sqlite }, { changed }, { setSetting }, { ownUrl }, { finishPutBack }, { inside, keeper }, { seed }, { tellAddress }] = await Promise.all([import('../app.ts'), import('../start.ts'), import('../lib/ticker.ts'), import('../services/logins.ts'), import('../db/index.ts'), import('../lib/bus.ts'), import('../lib/settings.ts'), import('../providers/cloud.ts'), import('../lib/backup.ts'), import('../lib/inside.ts'), import('../db/seed.ts'), import('../services/workspaces.ts')])
+    const [{ app }, { startWork, standStill }, { stopAll }, { linkForFirst }, { sqlite }, { changed }, { setSetting }, { ownUrl }, { finishPutBack }, { inside, keeper }, { seed }, { tellAddress }, { nextJob, answerJob }] = await Promise.all([import('../app.ts'), import('../start.ts'), import('../lib/ticker.ts'), import('../services/logins.ts'), import('../db/index.ts'), import('../lib/bus.ts'), import('../lib/settings.ts'), import('../providers/cloud.ts'), import('../lib/backup.ts'), import('../lib/inside.ts'), import('../db/seed.ts'), import('../services/workspaces.ts'), import('../services/pages.ts')])
     seed()
     if (reach) inside.reach = reach
     if (reach && !WORKSPACE) Object.assign(keeper, { ids: made, make } satisfies Partial<Keeper>)
     startWork()
     if (made().length) void tellAddress()
     for (const { id } of listed().filter(w => !w.made)) void drop(id).catch(say)
-    return { fetch: (request, env) => app.fetch(request, env), standStill, wayIn: linkForFirst, page: ownUrl, moveTo: address => { setSetting('team_address', address + BASE); changed('host', 'team', 'me', 'needs', 'calendars', 'cloud', 'google'); changed('moved') }, tell: () => changed('moved'), end: () => { stopAll(); sqlite.close(); finishPutBack() } }
+    return { fetch: (request, env) => app.fetch(request, env), nextJob, answerJob, standStill, wayIn: linkForFirst, page: ownUrl, moveTo: address => { setSetting('team_address', address + BASE); changed('host', 'team', 'me', 'needs', 'calendars', 'cloud', 'google'); changed('moved') }, tell: () => changed('moved'), end: () => { stopAll(); sqlite.close(); finishPutBack() } }
   }
   /** Once, however many ask for it. One that fails is tried again by whoever asks next. */
   const start = () => (loading ??= load().then(done => (crm = done), err => { failed = say(err); loading = null; throw err }))
@@ -282,6 +283,12 @@ export async function online({ restart, reach, noRoom = () => null, prepare }: G
     if (!hasKey(request.headers.get('authorization'), hostKey)) return no(401, 'That is not the key of this CRM', 'locked')
     if ((request.headers.get(WHICH) ?? '') !== WORKSPACE) return no(503, 'That is another workspace', 'other_workspace')
     const what = `${request.method} ${url.pathname.slice('/api/host/'.length)}`
+    if (/^(GET pages$|POST pages\/)/.test(what)) {
+      if (note.phase !== 'working' || !crm) return wrong('It is not open')
+      if (request.method === 'GET') return json(await crm.nextJob(request.signal, url.searchParams.has('now')))
+      crm.answerJob(url.pathname.split('/').at(-1)!, await request.json() as PageAnswer)
+      return json({ ok: true })
+    }
     if (!request.headers.has(BESIDE)) {
       heard = Date.now()
       if (note.phase === 'paused' && heard - (note.heard ?? 0) > quiet.ms / 10) note = keep({ heard })

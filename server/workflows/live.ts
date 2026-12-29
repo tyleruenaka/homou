@@ -16,6 +16,7 @@ function standsAt(old: WorkflowGraph, now: WorkflowGraph, stepId: string | null)
   for (let id = stepId; id; id = after(old, id)) if (locate(now, id)) return id
   return null
 }
+const sameStep = (a: WorkflowStep, b: WorkflowStep) => isDeepStrictEqual([a.config, !!a.disabled], [b.config, !!b.disabled])
 const plays = (w: Workflow, run: WorkflowRun) => ({ settings: w.settings, paced: isPaced(w, run), practice: w.practice })
 /** When a wait someone stands at is over now that its days or the sending hours are different. It always counts from when it began. */
 function waitAgain(w: Workflow, run: WorkflowRun, step: WorkflowStep) {
@@ -40,8 +41,8 @@ export function place(run: WorkflowRun, versionId: string, finished: boolean) {
   const w = getWorkflow(run.workflowId), old = getVersion(run.versionId)!.graph, { graph } = getVersion(versionId)!, vars = varsOf(run)
   const stepId = standsAt(old, graph, run.stepId) ?? (finished ? nextFor(run, graph) : null), step = stepId ? locate(graph, stepId)!.step : null
   if (stepId && stepId === run.stepId && step) {
-    const changedStep = !isDeepStrictEqual(step.config, locate(old, stepId)!.step.config)
-    const until = changedStep ? waitAgain(w, run, step) : null
+    const changedStep = !sameStep(step, locate(old, stepId)!.step)
+    const until = changedStep && !step.disabled ? waitAgain(w, run, step) : null
     // Anything else that was changed looks at itself again, with what it wrote down so far.
     const again = changedStep && until == null && run.status === 'waiting' && run.turnAt == null && !vars.state?.approvalId && !vars.state?.aiRunId
     saveRun(run.id, {
@@ -90,7 +91,7 @@ export const moveAll = (workflowId: string, versionId: string, finished: boolean
   // Nothing changed about the step that most people stand at, so they only change the version, all at once.
   for (const { from, stepId } of db.all<{ from: string; stepId: string }>(sql`select distinct version_id "from", step_id stepId from workflow_runs where workflow_id = ${workflowId} and test = 0 and status = 'waiting' and version_id <> ${versionId} and step_id is not null`)) {
     const was = locate(getVersion(from)!.graph, stepId)?.step, is = locate(graph, stepId)?.step
-    if (was && is && isDeepStrictEqual(was.config, is.config)) db.run(sql`update workflow_runs set version_id = ${versionId} where workflow_id = ${workflowId} and test = 0 and status = 'waiting' and version_id = ${from} and step_id = ${stepId} and id not in (select value from json_each(${JSON.stringify(atWork())}))`)
+    if (was && is && sameStep(was, is)) db.run(sql`update workflow_runs set version_id = ${versionId} where workflow_id = ${workflowId} and test = 0 and status = 'waiting' and version_id = ${from} and step_id = ${stepId} and id not in (select value from json_each(${JSON.stringify(atWork())}))`)
   }
   for (const run of goingRuns(and(eq(workflowRuns.workflowId, workflowId), ne(workflowRuns.versionId, versionId)))) moveRun(run, versionId, finished)
   for (const id of before) goOn(getRun(id)!, versionId)

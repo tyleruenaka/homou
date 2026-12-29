@@ -27,7 +27,7 @@ import { tellAddress } from './services/workspaces.ts'
 import { goingOut, release, standStill, startWork } from './start.ts'
 
 seed()
-inside.reach = (workspace, request) => fetch(new Request(`http://127.0.0.1:${PORT}${baseOf(workspace)}${new URL(request.url).pathname}`, request))
+inside.reach = (workspace, request) => fetch(`http://127.0.0.1:${PORT}${baseOf(workspace)}${new URL(request.url).pathname}`, request)
 function find(id: string, door: Door) {
   const { phase, others } = home()
   return !isAway() ? threads.find(id, door) : phase === 'away' ? { to: shown() } : others[id] ? { to: null } : null

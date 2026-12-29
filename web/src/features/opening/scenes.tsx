@@ -3,7 +3,8 @@ import { Check, Sparkles, Undo2 } from 'lucide-react'
 import { RadioGroup as Radio } from 'radix-ui'
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import TextareaAutosize from 'react-textarea-autosize'
-import { CARDS, type ConnectionCard, type ConnectionKey } from '@shared/connections'
+import { cardOf, CARDS, type ConnectionCard, type ConnectionKey } from '@shared/connections'
+import type { CompanyKey } from '@shared/models'
 import { domainOf } from '@shared/registration'
 import type { AppointmentView } from '@shared/types'
 import type { SetupView } from '@shared/views'
@@ -17,6 +18,7 @@ import { Stored } from '@/features/needs/stored'
 import { Currency, TimeZone } from '@/features/settings/business'
 import { useAsking } from '@/features/mailboxes/data'
 import { AskWhose } from '@/features/mailboxes/whose-mail'
+import { AI_INSIDE } from '@/features/settings/ai-models'
 import { INSIDE } from '@/features/settings/connections'
 import { GoogleSettings } from '@/features/settings/google'
 import { usePlaces } from '@/features/settings/online-next'
@@ -487,8 +489,8 @@ const works = (card: ConnectionCard | undefined) => card?.state === 'on' || card
 function Connect() {
   const { s, room, point, go, layer, calm } = useFilm(), at = s.at.slice('connect:'.length), need = needOf(at), choices = choicesOf(at), cards = useConnectionCards().data
   const [picked, setPicked] = useState<ConnectionKey>(), key = choices.find(c => works(cards?.find(x => x.key === c))) ?? picked ?? choices[0]
-  const { name, gives, costs } = CARDS.find(c => c.key === key)!, { why, takes, note } = about(need, s.host), card = cards?.find(c => c.key === key), on = works(card), half = key === 'phone' && card?.state === 'started'
-  const [open, setOpen] = useState(false), [picking, setPicking] = useState(false), tile = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), was = useRef<boolean | undefined>(undefined), Inside = INSIDE[key]
+  const { name, gives, costs } = CARDS.find(c => c.key === key)!, { why, takes, note } = about(need, s.host), many = choices.length > 1, card = many ? cards?.find(c => c.key === key) : cardOf(cards, key), on = works(card), half = key === 'phone' && card?.state === 'started'
+  const [open, setOpen] = useState(false), [picking, setPicking] = useState(false), tile = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), was = useRef<boolean | undefined>(undefined), Inside = many ? AI_INSIDE[key as CompanyKey] : INSIDE[key]
   useLayoutEffect(() => {
     // It comes up from the row at the bottom, where it waits its turn.
     const from = document.querySelector(`[data-shelf=${need}]`), r = from && spot(from), to = tile.current!.getBoundingClientRect()

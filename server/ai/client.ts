@@ -3,6 +3,7 @@ import { startOfMonth } from 'date-fns'
 import { and, eq, gte, sql, sum, type SQL } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { AiStatus } from '../../shared/ai.ts'
+import { aboutPart } from '../../shared/connections.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { COMPANIES, COMPANY, companyOf, isTier, type AiProblem, type ClaudeSignIn, type CompanyKey, type ModelChoice, type ModelErrorData, type ModelsView } from '../../shared/models.ts'
 import type { Agent, AgentToolSetting, AiRun } from '../../shared/types.ts'
@@ -133,7 +134,7 @@ export const disconnect = () => { stopLogin(); return keeping(() => {
 }) }
 
 /** `who`: whose own limit counts besides the one for everybody. */
-function assertMoneyLeft(who: string, now = 0) {
+export function assertMoneyLeft(who: string, now = 0) {
   const { monthlyCapUsd } = aiSettings(), p = who === FIRST_ID ? null : memberOf(who), { actor, by } = currentActor(), you = actor === 'me' && by === who
   if (monthlyCapUsd && spentThisMonth() + now >= monthlyCapUsd) throw new AppError(p?.role === 'member' && you ? `AI has used the $${monthlyCapUsd} your team allows per month. Ask an owner to raise the limit.` : `AI has used the $${monthlyCapUsd} you allow per month. Raise the limit in Settings to carry on.`, { status: 429, code: 'ai_limit' })
   if (p?.aiCapUsd != null && spentByPerson(who) + now >= p.aiCapUsd) throw new AppError(`${you ? 'You have' : `${p.name || 'A teammate'} has`} used the $${p.aiCapUsd} of AI ${you ? 'you' : 'they'} may use per month. An owner can raise the limit.`, { status: 429, code: 'ai_limit' })
@@ -228,7 +229,7 @@ export async function callModel({ urgent = true, timeoutMs = 120_000, driver, on
     if (!(err instanceof ClaudeProblem)) { console.error(`[${name.toLowerCase()}]`, err instanceof Error ? err.message : err); throw new AppError(`${name} could not finish. Try again.`, { status: 502, code: 'ai_failed', data: about() }) }
     if (!driver) {
       // Agents and workflows may be the only ones calling, so say it once where the owner will see it.
-      if (problemOf(company())?.code !== err.code && err.code !== 'overloaded' && err.code !== 'offline') notify(`${name} has stopped answering`, { body: err.message, link: `/settings/connections#${company()}` })
+      if (problemOf(company())?.code !== err.code && err.code !== 'overloaded' && err.code !== 'offline') notify(`${name} has stopped answering`, { body: aboutPart('perplexity', err.message), link: `/settings/connections#${company()}` })
       remember(company(), { code: err.code, message: err.message, until: err.until })
     }
     throw problemError(err, about(err.until))
@@ -283,11 +284,12 @@ async function ask({ system, prompt, model = 'smart', kind, title, contactId, sc
     throw err
   }
 }
+export const withoutStars = (text: string) => text.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1')
 /** One question, one text answer. Logged in ai_runs. Throws `not_connected` when no AI is set up. */
 export async function askText(options: AskOptions): Promise<AskResult<{ text: string }>> {
   const { text, runId, costUsd } = await ask(options)
   // It goes where text is shown or sent as it is, and some models mark words as bold whatever they are told.
-  return { text: text.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1'), runId, costUsd }
+  return { text: withoutStars(text), runId, costUsd }
 }
 /** One question, an answer that fits the schema. */
 export async function askJson<T extends z.ZodType>(options: AskOptions & { schema: T; effort?: ModelRequest['effort']; timeoutMs?: number }): Promise<AskResult<{ data: z.infer<T> }>> {

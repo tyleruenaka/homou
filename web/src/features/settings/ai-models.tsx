@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { aboutPart, PARTS } from '@shared/connections'
 import { CLAUDE_LOGIN, COMPANIES, COMPANY, companyOf, priceWords, unfit, type CompanyKey, type CompanyState, type ModelsView } from '@shared/models'
 import { useConfirm } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { useOnline } from '@/features/needs/sleep'
-import { closest, connected, disconnect, shortName, switchTo, useConnect, useModels, useRefresh, useSignin, useStopSignin } from '@/features/models/data'
+import { callIt, closest, connected, disconnect, shortName, switchTo, useConnect, useModels, useRefresh, useSignin, useStopSignin } from '@/features/models/data'
 import { lineOf } from '@/features/models/picker'
 import { api, showError } from '@/lib/api'
 import { dateTime, plural } from '@/lib/format'
@@ -45,6 +46,7 @@ export const AI_INSIDE = Object.fromEntries(COMPANIES.map(company => [company, (
 const Why = ({ children }: { children: ReactNode }) => <p role="alert" className="flex items-start gap-1.5 text-[13px] text-pretty text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" />{children}</p>
 function Setup({ state, onDone }: { state: CompanyState; onDone?: () => void }) {
   const { note } = COMPANY[state.key], online = useOnline(), quiet = 'text-[13px] text-pretty text-muted-foreground'
+  if (state.key === 'perplexity') return <PerplexityChat onDone={onDone} />
   if (state.key === 'ollama') return online ? <p className={quiet}>Models on your computer only work while the CRM runs there too.</p> : <WithOllama state={state} onDone={onDone} />
   const two = !online && (state.key === 'claude' || !!state.signin)
   return (
@@ -113,21 +115,41 @@ function WithSignin({ state, onDone }: { state: CompanyState; onDone?: () => voi
   )
 }
 function WithKey({ company, primary, beside, onDone }: { company: CompanyKey; primary: boolean; beside: boolean; onDone?: () => void }) {
-  const id = useId(), { by, billed = `Billed by ${by} for what you use.`, keyUrl, billingUrl, keyLooks, steps } = COMPANY[company], connect = useConnect(company, onDone), [key, setKey] = useState('')
+  const { by, billed = `Billed by ${by} for what you use.`, keyUrl, billingUrl, keyLooks, steps } = COMPANY[company]
   return (
-    <form className={cn('flex flex-col items-start gap-3', beside && '@max-lg:border-t @max-lg:pt-4 @lg:border-l @lg:pl-6')} onSubmit={e => { e.preventDefault(); if (key.trim() && !connect.isPending) connect.mutate({ mode: 'key', key: key.trim() }) }}>
+    <div className={cn('flex flex-col items-start gap-3', beside && '@max-lg:border-t @max-lg:pt-4 @lg:border-l @lg:pl-6')}>
       {beside && <h5 className="flex items-center gap-2 font-medium"><KeyRound className="size-4 text-muted-foreground" />An API key</h5>}
       <p className="text-[13px] text-pretty text-muted-foreground">{billed}</p>
       <Steps steps={steps} links={billingUrl && billingUrl !== keyUrl ? [[billingUrl, 'Open billing'], [keyUrl!, 'Open API keys']] : [[keyUrl!, 'Open it']]} />
-      <label htmlFor={id} className="sr-only">{by} API key</label>
+      <KeyField label={`${by} API key`} looks={keyLooks} primary={primary} connect={useConnect(company, onDone)} under="It is tried once with a tiny question and then kept encrypted." />
+    </div>
+  )
+}
+type ByKey = { mutate: (input: { mode: 'key'; key: string }) => void; reset: () => void; isPending: boolean; error: Error | null }
+function KeyField({ label, looks, primary = true, connect, under, says = message => message }: { label: string; looks: string; primary?: boolean; connect: ByKey; under: string; says?: (message: string) => ReactNode }) {
+  const id = useId(), [typed, setTyped] = useState(''), key = typed.trim()
+  return (
+    <form className="flex w-full flex-col items-start gap-3" onSubmit={e => { e.preventDefault(); if (key && !connect.isPending) connect.mutate({ mode: 'key', key }) }}>
+      <label htmlFor={id} className="sr-only">{label}</label>
       <div className="flex w-full max-w-lg gap-2">
-        <Input id={id} type="password" autoComplete="off" spellCheck={false} data-1p-ignore placeholder={keyLooks} value={key} onChange={e => { setKey(e.target.value); connect.reset() }} className="min-w-0 flex-1" />
-        <Button type="submit" variant={primary && key.trim() ? 'default' : 'outline'} disabled={key.trim().length < 10 || connect.isPending}>{connect.isPending && <Spinner />}{connect.isPending ? 'Trying it out' : 'Connect'}</Button>
+        <Input id={id} type="password" autoComplete="off" spellCheck={false} data-1p-ignore placeholder={looks} value={typed} onChange={e => { setTyped(e.target.value); connect.reset() }} className="min-w-0 flex-1" />
+        <Button type="submit" variant={primary && key ? 'default' : 'outline'} disabled={key.length < 10 || connect.isPending}>{connect.isPending && <Spinner />}{connect.isPending ? 'Trying it out' : 'Connect'}</Button>
       </div>
-      {connect.isError ? <Why>{connect.error.message}</Why> : <p className="text-xs text-pretty text-muted-foreground">It is tried once with a tiny question and then kept encrypted.</p>}
+      {connect.error ? <Why>{says(connect.error.message)}</Why> : <p className="text-xs text-pretty text-muted-foreground">{under}</p>}
     </form>
   )
 }
+export function PerplexityKey({ part, connect, under }: { part: keyof typeof PARTS; connect: ByKey; under: string }) {
+  const { keyUrl, billingUrl, keyLooks } = COMPANY.perplexity
+  const says = (message: string) => { const said = aboutPart(part, message); return <span>{said}{/credit/.test(said) && <> <a href={billingUrl!} target="_blank" rel="noreferrer" className="font-medium whitespace-nowrap underline underline-offset-4">Add credit</a></>}</span> }
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <KeyField label={`Perplexity API key for ${PARTS[part]}`} looks={keyLooks} connect={connect} under={under} says={says} />
+      <Button asChild size="xs" variant="outline"><a href={keyUrl!} target="_blank" rel="noreferrer">Open API keys<ExternalLink /></a></Button>
+    </div>
+  )
+}
+const PerplexityChat = ({ onDone }: { onDone?: () => void }) => <PerplexityKey part="perplexity" connect={useConnect('perplexity', onDone)} under="Needs paid Perplexity API credit, which is separate from a Pro or Max plan." />
 /** What to do elsewhere, each with the page where it is done. */
 function Steps({ steps, links }: { steps: string[]; links: [url: string, label: string][] }) {
   return (
@@ -163,19 +185,24 @@ const useTest = (company: CompanyKey) => useMutation({ mutationFn: () => api.pos
 function Problem({ state, onChange }: { state: CompanyState; onChange: () => void }) {
   const { key, problem, mode } = state, again = useTest(key), { code, message, until } = problem!, credits = mode === 'key' ? COMPANY[key].billingUrl : USAGE[key]
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-destructive/10 px-3 py-2.5">
-      <CircleAlert className="size-4 shrink-0 text-destructive" />
-      <p className="min-w-48 flex-1 text-pretty">{message}{until ? ` It works again ${dateTime(until).replace(/^To/, 'to')}.` : ''}</p>
+    <Trouble text={`${key === 'perplexity' ? aboutPart(key, message) : message}${until ? ` It works again ${dateTime(until).replace(/^To/, 'to')}.` : ''}`}>
       {code === 'credits' && credits ? <Button asChild size="sm" variant="outline"><a href={credits} target="_blank" rel="noreferrer">Add credit<ExternalLink /></a></Button>
         : code === 'signin' && key === 'claude' ? <ClaudeLogin state={state} again />
         : code === 'key' || code === 'signin' ? <Button size="sm" variant="outline" onClick={onChange}>{code === 'key' ? 'Paste a new key' : 'Sign in again'}</Button>
         : <Button size="sm" variant="outline" disabled={again.isPending} onClick={() => again.mutate()}>{again.isPending && <Spinner />}Try now</Button>}
-    </div>
+    </Trouble>
   )
 }
+export const Trouble = ({ text, children }: { text: string; children?: ReactNode }) => (
+  <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-destructive/10 px-3 py-2.5">
+    <CircleAlert className="size-4 shrink-0 text-destructive" />
+    <p className="min-w-48 flex-1 text-pretty">{text}</p>
+    {children}
+  </div>
+)
 /** How it is connected stands at the top of the card, and here what that means. */
 function Way({ state, view, changing, setChanging }: { state: CompanyState; view: ModelsView; changing: boolean; setChanging: (on: boolean) => void }) {
-  const confirm = useConfirm(), { name, by } = COMPANY[state.key], Icon = state.mode === 'signin' ? Terminal : state.mode === 'local' ? Laptop : KeyRound
+  const confirm = useConfirm(), { by } = COMPANY[state.key], name = callIt(state.key), Icon = state.mode === 'signin' ? Terminal : state.mode === 'local' ? Laptop : KeyRound
   const others = connected(view).filter(c => c.key !== state.key), next = view.uses.smart && companyOf(view.uses.smart) === state.key ? others[0] : undefined
   const leave = async () => {
     if (await confirm({ title: `Disconnect ${name}?`, description: !others.length ? 'Suggested replies, Ask AI and your agents stop until you connect an AI again. Nothing you have saved is lost.' : `${next ? `Everything that uses your default goes on with ${COMPANY[next.key].name}. ` : ''}Agents and automations that were told to use ${name} stop until you choose another model for them.`, action: 'Disconnect' })) void disconnect(state.key)

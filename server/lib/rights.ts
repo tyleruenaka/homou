@@ -92,11 +92,17 @@ DELETE /mailboxes/:id* own|ours prove
 GET /leads/app home
 GET /leads/app/sites home
 POST /leads/app/open home
+GET /leads/app/pages home
+POST /leads/app/pages/:id home
 * /leads/downloads* home
 POST /leads/files leads raw
 * /leads/* leads
+GET /accounts automations
+* /accounts* owner
 POST /knowledge/github/connect owner prove
 POST /knowledge/github/disconnect owner prove
+POST /knowledge/search/connect owner prove
+POST /knowledge/search/disconnect owner prove
 * /knowledge/github* owner
 GET /knowledge* any
 * /knowledge* setup

@@ -16,7 +16,7 @@ import { agents, aiRuns, approvals, db, emailSends, messages, notifications, wor
 import { seed } from '../server/db/seed.ts'
 import { onEvent, runAs } from '../server/lib/bus.ts'
 import { undoWindow } from '../server/lib/undo.ts'
-import { setAccount, setSetting } from '../server/lib/settings.ts'
+import { removeSetting, setAccount, setSecret, setSetting } from '../server/lib/settings.ts'
 import { google, WAITING } from '../server/providers/google.ts'
 import { testProvider } from '../server/providers/test.ts'
 import { logCall } from '../server/providers/twilio-calls.ts'
@@ -556,6 +556,15 @@ describe('AI steps', () => {
     const c = person(); await go([write, sms('{{steps.ai_write_1.text}}')], c)
     expect(texts(c)).toEqual(['Hey Maya, all good?'])
     expect(asked[0].prompt).toContain('Greet Maya')
+  })
+  it('looks something up on the web and hands on what it found', async () => {
+    const real = globalThis.fetch, searched: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => { if (!String(url).startsWith('https://api.perplexity.ai/')) return real(url, init); searched.push(JSON.parse(String(init!.body)).query[0]); return Response.json({ results: [{ title: 'Acme', url: 'https://acme.example.com', snippet: 'A second shop' }] }) })
+    setSecret('search_key', `pplx-example${'1'.repeat(20)}`)
+    useFakeModel(async r => { const { text } = await r.tools!.find(x => x.name === 'search_web')!.run({ queries: ['Acme'] }); return { text: text.includes('A second shop') ? 'You opened a second shop' : 'Nothing' } })
+    const c = person(), r = await go([s('ai_research_1', { prompt: 'News about {{contact.first_name}}' }), sms('Congrats! {{steps.ai_research_1.text}}')], c)
+    expect([searched, texts(c), r.status]).toEqual([['Acme'], ['Congrats! You opened a second shop'], 'completed'])
+    removeSetting('search_key')
   })
   it('picks a branch, and falls back to the last one', async () => {
     const steps = [s('ai_decide_1', { prompt: 'Ready?' }, [b('Ready', [s('add_note_1', { body: 'ready' })], { description: 'Wants to buy' }), b('none', [s('add_note_2', { body: 'unsure' })])])]
@@ -1206,7 +1215,7 @@ describe('test mode', () => {
     const agent = db.insert(agents).values({ name: 'Bot', instructions: 'x' } as any).returning().get()
     useFakeModel(async r => (r.schema ? { text: '', data: { reason: 'r', choice: 1, k: 'v' } } : { text: 'ai' }))
     const config: Record<string, any> = {
-      send_sms: { body: 'x' }, send_email: { subject: 'x', html: '<p>x</p>' }, notify_me: { title: 'x' }, add_comment: { body: 'x' }, update_conversation: { action: 'close' }, ai_write: { prompt: 'x' }, ai_decide: { prompt: 'x' }, ai_extract: { input: 'x', fields: [{ key: 'k', label: 'K', saveTo: 'contact.city' }] }, ai_agent: { agentId: agent.id },
+      send_sms: { body: 'x' }, send_email: { subject: 'x', html: '<p>x</p>' }, notify_me: { title: 'x' }, add_comment: { body: 'x' }, update_conversation: { action: 'close' }, ai_write: { prompt: 'x' }, ai_decide: { prompt: 'x' }, ai_extract: { input: 'x', fields: [{ key: 'k', label: 'K', saveTo: 'contact.city' }] }, ai_agent: { agentId: agent.id }, ai_research: { prompt: 'x' },
       add_tag: { tagIds }, remove_tag: { tagIds }, update_fields: { values: [{ field: 'contact.city', value: 'x' }] }, create_contact: { email: 'nobody@nowhere.example' }, add_note: { body: 'x' }, create_task: { title: 'x' }, set_dnd: { channel: 'all', on: true }, delete_contact: {},
       create_opportunity: { pipelineId: p.id, stageId: p.stages[0].id }, move_opportunity: { pipelineId: p.id, stageId: p.stages[1].id }, opportunity_status: { status: 'won' }, book_appointment: { calendarId, after: days(1) }, appointment_status_set: { status: 'confirmed' },
       wait: { mode: 'duration', duration: days(1) }, wait_reply: { timeout: days(1) }, wait_call: { timeout: days(1) }, wait_until: { filters: { match: 'all', conditions: [{ field: 'contact.city', op: 'is', value: 'zz' }] }, timeout: days(1) }, goal: { event: 'replied', otherwise: 'wait' }, drip: { batch: 1, every: days(1) },

@@ -1,9 +1,11 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { format } from 'date-fns'
 import { z } from 'zod'
+import type { Account } from '../../shared/accounts.ts'
 import { resultId } from '../../shared/calls.ts'
 import { getPath } from '../../shared/conditions.ts'
 import { waitsForMeet } from '../../shared/booking.ts'
+import { aboutPart } from '../../shared/connections.ts'
 import { lookUp, needOfTag, needText, NEEDS, type NeedKey, type UseKey } from '../../shared/needs.ts'
 import type { Give, SendAs, Speaker, Who } from '../../shared/team.ts'
 import type { AiRun, ConditionGroup, WaitFor, Workflow, WorkflowGraph, WorkflowRun, WorkflowSettings, WorkflowStep } from '../../shared/types.ts'
@@ -12,15 +14,19 @@ import { runAgent } from '../ai/agents.ts'
 import { requestApproval } from '../ai/approvals.ts'
 import { aiInTrouble, aiSettings, askJson, askText, assertReady, claudeReady } from '../ai/client.ts'
 import { describeContact } from '../ai/context.ts'
+import { research } from '../ai/research.ts'
 import { agents, aiRuns, approvals, appointments, calls, conversations, db, files, messages, opportunities, stages, tags, tasks, workflowPeople, workflowRuns } from '../db/index.ts'
-import { emit } from '../lib/bus.ts'
-import { AppError } from '../lib/errors.ts'
+import { changed, emit } from '../lib/bus.ts'
+import { duty } from '../lib/duty.ts'
+import { AppError, needs } from '../lib/errors.ts'
 import { missingTags, render } from '../lib/merge.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
 import { undoWindow } from '../lib/undo.ts'
 import { WAITING } from '../providers/google.ts'
 import { homeCalendar } from '../providers/google-calendar.ts'
+import { searchStatus } from '../providers/perplexity.ts'
+import { listAccounts } from '../services/accounts.ts'
 import { notify } from '../services/activity.ts'
 import { assign, follow, followersOf, unfollow } from '../services/assign.ts'
 import { bookingLinks } from '../services/booking.ts'
@@ -36,6 +42,7 @@ import { sendMessage } from '../services/messages.ts'
 import { isThere } from '../services/needs.ts'
 import { BLOCKED, blockedAs } from '../services/never-email.ts'
 import { createOpportunity, findOpportunity, getPipeline, listOpportunities, moveCanBeUndone, updateOpportunity } from '../services/opportunities.ts'
+import { computer, settled } from '../services/pages.ts'
 import { checkNumbers } from '../services/phone-numbers.ts'
 import { speakerFor } from '../services/speaker.ts'
 import { addTag, listTags, removeTag } from '../services/tags.ts'
@@ -44,12 +51,12 @@ import { nextPerson } from '../services/turns.ts'
 import { anybody, comeBack, deleteContacts } from '../services/trash.ts'
 import { switchedOff } from './boxes.ts'
 import { copies, emailStep, gotAlready, heldBy, messageId, writtenBefore } from './email.ts'
-import { enrollAs, stopRuns, type Turn } from './engine.ts'
+import { enrollAs, isHeld, stopRuns, type Turn } from './engine.ts'
 import { setFields, writableFields } from './fields.ts'
 import { isAhead, locate } from './graph.ts'
 import { admission, endPerson, stillIn } from './people.ts'
 import { DAY, dueAfter, HOUR, MINUTE, opening, PRACTICE_DAY } from './plan.ts'
-import { alertOnce, clearAlert, dealOf, findPerson, getWorkflow, stepName, type Vars } from './runs.ts'
+import { alertOnce, clearAlert, dealOf, findPerson, getRun, getWorkflow, saveRun, stepName, varsOf, type Vars } from './runs.ts'
 import { answerSince, called, give, holds, names, personFor, toldAbout, yesOf } from './team.ts'
 import { rawValue, renderHtml, renderPrompt, toNumber } from './text.ts'
 import { clockTime, local, nextBirthday, nextClock, nextOpening, savedDate, sayDuration, sayWhen, shift } from './time.ts'
@@ -115,9 +122,13 @@ export function resumed(c: Visit): Visit {
   clearAlert(`waits:${waits}`)
   return { ...c, state }
 }
+function beginsOf({ run, state, now }: Pick<Visit, 'run' | 'state' | 'now'>): number | null {
+  const visit = findAppointment(run.appointmentId), begins: number | null = state.begins ?? null
+  return !visit || !isOn(visit) ? begins : begins || visit.startAt > now ? visit.startAt : null
+}
 /** They wait and go on by themselves once it is there, as with AI. Failing would leave a Retry for every single person. */
 export function untilSetUp(c: Visit, waits: string): Outcome | Hold {
-  const visit = findAppointment(c.run.appointmentId), begins: number | null = c.state.begins ?? (visit && isOn(visit) && visit.startAt > c.now ? visit.startAt : null), since = c.state.waits === waits ? c.state.waitsSince : c.now
+  const begins = beginsOf(c), since = c.state.waits === waits ? c.state.waitsSince : c.now
   const page = waits.startsWith('booking.') ? pageOf(waits) : null
   if (page === undefined) throw new AppError(`{{${waits}}} belongs to no appointment type any more. Pick another link in this step`)
   const { name, to } = page ? { name: 'a booking page', to: '/calendar#booking-links' } : lookUp(waits)!, why = page ? `The booking page of "${page.name}" is turned off` : needText(waits as NeedKey)
@@ -371,6 +382,93 @@ async function aiAgent(c: Visit): Promise<Plan> {
     return 'hold' in got ? got.hold : agentResult(c, got.answer)
   }
   return c.test ? go() : { would: '', plays: true, send: go }
+}
+
+export type ComputerWait = { why: 'away' | 'signed_out'; goOn: boolean; go?: boolean; account?: string }
+export const canGo = ({ why, account, goOn, go }: ComputerWait) => (why === 'signed_out' ? !listAccounts().some(a => a.id === account && a.signedOut) : go ? computer() === 'here' : goOn && settled())
+type Trouble = { why: string; at: number; runId: string }
+const searchTrouble: Trouble = { why: '', at: 0, runId: '' }, aiTrouble = new Map<string, Trouble>()
+function mayTry(trouble: Trouble, run: WorkflowRun): boolean {
+  if (Date.now() - trouble.at < RETRY || isHeld(run)) return false
+  const ids: string[] = varsOf(run).state!.ids
+  if (ids.length && (computer() !== 'here' || !ids.every(id => listAccounts().some(a => a.id === id && !a.signedOut)))) return false
+  Object.assign(trouble, { at: Date.now(), runId: run.id })
+  return true
+}
+export function searchBack(run: WorkflowRun): boolean {
+  const now = searchStatus()
+  if (!now) return varsOf(run).state!.ids.length > 0
+  return now.trouble || searchTrouble.why ? mayTry(searchTrouble, run) : true
+}
+export function aiBack(run: WorkflowRun): boolean {
+  const trouble = aiTrouble.get(varsOf(run).state!.ai)
+  return !aiOff() && (!trouble || mayTry(trouble, run))
+}
+export function lineUp(run: WorkflowRun) {
+  const vars = varsOf(run), state = vars.state ?? {}, begins = beginsOf({ run, state, now: Date.now() })
+  if (begins && begins !== state.begins) saveRun(run.id, { vars: { ...vars, state: { ...state, begins } } })
+}
+
+const CUT_OFF = 3
+async function aiResearch(c: Visit): Promise<Plan> {
+  const { computer: waited, late, broken, tries = 0 } = c.state, { config } = c, ids: string[] = config.accounts ?? [], goOn = config.goOn !== false, model = config.model ?? 'fast'
+  const begins = beginsOf(c), state: Visit['state'] = { begins, late, broken }, accounts = listAccounts().filter(a => ids.includes(a.id)), key = searchStatus(), line = `${c.w.id} ${c.step.id} ${model}`, noAi = aiTrouble.get(line)
+  const chosen = (trouble?: Trouble) => { if (trouble?.runId !== c.run.id) return c.test; trouble.runId = ''; return true }
+  const triesSearch = chosen(searchTrouble), triesAi = chosen(noAi), [you, your] = alone() ? ['you', 'your'] : ['an owner', "the owner's"]
+  const forComputer = (computer: ComputerWait, what: string, label: string): Hold => ({ until: begins, what, state: { ...state, computer, label } })
+  const away = () => forComputer({ why: 'away', goOn }, `for ${your} computer. It has to be on, with Homou open${goOn ? '' : ', and then somebody has to press Resume'}`, `Waiting for ${your} computer`)
+  const signIn = ({ id, name }: Pick<Account, 'id' | 'name'>) => forComputer({ why: 'signed_out', account: id, goOn: true }, `for ${you} to sign in to ${name} again`, `Waiting for ${you} to sign in to ${name}`)
+  const forAll = (name: string, message: string, more: object): Hold => ({ until: begins, what: `for ${name}. ${message.replace(/\.$/, '')}`, state: { ...state, ...more, ids, label: `Waiting for ${name}` } })
+  const forSearch = (message: string): Hold => {
+    if (!key || searchStatus()?.trouble) alertOnce('search', 7 * DAY, 'Automations are waiting for Perplexity', { body: `${aboutPart('search', message).replace(/\.$/, '')}. They carry on by themselves once it works.`, link: NEEDS.search.to })
+    return forAll('Perplexity', message, { search: true })
+  }
+  const forAi = (message: string) => forAll('AI', message, { ai: line })
+
+  if (begins && begins <= c.now) return skip('the appointment began before this could be looked up', { vars: { mute: true } })
+  if (ids.some(id => !accounts.some(a => a.id === id))) throw new AppError('An account it uses was removed. Pick another one in this step.')
+  const out = accounts.find(a => a.signedOut), at = accounts.length ? computer() : 'here'
+  if (out) return signIn(out)
+  if (duty.closing || at === 'soon') return { until: c.now + 15_000, what: at === 'soon' ? `for ${your} computer` : 'a moment', state: c.state }
+  if (at === 'away' || (accounts.length && waited?.why === 'away' && !canGo({ ...waited, goOn }))) return away()
+  if (!key && !ids.length) return c.test ? { detail: 'Would look this up on the web once Perplexity is connected', output: { text: '' } } : forSearch(needs('search').message)
+  const noSearch = key && (key.trouble?.message ?? searchTrouble.why)
+  if (noSearch && !triesSearch) return forSearch(noSearch)
+  if (noAi && !triesAi) return forAi(noAi.why)
+  if (tries >= CUT_OFF) throw new AppError('It was cut off three times')
+
+  let paid = false, why = ''
+  const brokenOff = () => { state.broken = (broken ?? 0) + 1; if (state.broken >= CUT_OFF) throw new AppError(why) }
+  const instead = (err: unknown): Hold => {
+    if (c.test || !(err instanceof AppError)) throw err
+    why = err.message
+    if (err.code === 'stopped' && duty.closing) return { until: Date.now() + 15_000, what: 'a moment', state }
+    if (err.code === 'computer_gone') return away()
+    if (err.code === 'signed_out') return signIn(accounts.find(a => a.id === err.data)!)
+    if (err.data === 'search') {
+      if (err.code === 'search_failed') brokenOff()
+      Object.assign(searchTrouble, { why: ['not_connected', 'search_credit'].includes(err.code) ? '' : why, at: Date.now() })
+      return forSearch(why)
+    }
+    if (paid && AWAY.includes(err.code) && err.code !== 'ai_timeout') brokenOff()
+    if (err.code !== 'ai_timeout') throw err
+    if (late) throw new AppError('This took too long, twice. Ask for less, or choose a quicker depth.')
+    return { until: Date.now() + MINUTE, what: 'a minute to try again, because this took too long', state: { ...state, late: true } }
+  }
+  const prompt = renderPrompt(config.prompt, c.ctx), output = renderPrompt(config.output, c.ctx)
+  const got = await ask({ ...c, state }, async (): Promise<Outcome | Hold> => {
+    try {
+      assertReady({ background: true, model })
+      saveRun(c.run.id, { vars: { ...c.vars, state: { ...state, tries: tries + 1 } } })
+      const { text } = await research({ title: `${c.w.name}: ${stepName(c.step)}`, contactId: c.run.contactId, ctx: c.ctx, prompt, output, accounts, depth: config.depth, model, wanted: () => !duty.closing && getRun(c.run.id)?.status === 'active', onCost: () => { paid = true } })
+      searchTrouble.why = ''
+      if (key && !searchStatus()?.trouble) clearAlert('search')
+      return { detail: `AI found: ${text}`, output: { text } }
+    } catch (err) { return instead(err) }
+  })
+  if (!('hold' in got) || paid) { aiTrouble.delete(line); return 'hold' in got ? got.hold : got.answer }
+  if (!aiOff()) aiTrouble.set(line, { why, at: Date.now(), runId: '' })
+  return forAi(why)
 }
 
 // ---- Deals and appointments ----
@@ -631,7 +729,7 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
     return { would: `${does} the conversation`, act: () => { updateConversation(ensureConversation(c.run.contactId!).id, patch as Partial<typeof conversations.$inferSelect>); return { detail: `${did} the conversation` } } }
   },
 
-  ai_write: aiWrite, ai_decide: aiDecide, ai_extract: aiExtract, ai_agent: aiAgent,
+  ai_write: aiWrite, ai_decide: aiDecide, ai_extract: aiExtract, ai_agent: aiAgent, ai_research: aiResearch,
 
   add_tag: c => {
     const tags = tagNames(c.config.tagIds), names = quoted(tags.map(t => t.name))

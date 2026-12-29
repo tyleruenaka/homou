@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
+import { json } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -50,16 +51,24 @@ export async function wholeWorld(dir: string, host: HostKey, fill: Record<string
   const line = twilio.addNumber('+14155550199'), account = pages.addAccount('Example Studio'), cloudToken = pages.addToken([account])
   // One account and one token for both, the page and the CRM.
   Object.assign(hosting, { account: { id: account.id, name: account.name }, token: cloudToken, plan: 'free' })
-  const claude = http.createServer((req, res) => { req.resume(); req.on('end', async () => {
-    if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }); return void res.end('{"data":[]}') }
+  const claude = http.createServer((req, res) => void (async () => {
+    if (req.method === 'GET') { req.resume(); res.writeHead(200, { 'content-type': 'application/json' }); return void res.end('{"data":[]}') }
+    const asked = await json(req) as Any, [heard] = [asked.messages.at(-1).content].flat(), looks = asked.tools?.some((t: Any) => t.name === 'open_account_page') && (heard.type === 'tool_result' ? 'done' : 'now')
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     const say = (e: { type: string } & Record<string, unknown>) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
     say({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })
+    if (looks === 'now') {
+      say({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'open_account_page', input: {} } })
+      say({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ account: 'LinkedIn', url: 'https://www.linkedin.com/in/ava' }) } })
+      say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } }); say({ type: 'message_stop' })
+      return void res.end()
+    }
     say({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
-    for (const word of ['One ', 'word ', 'after ', 'the ', 'other.']) { say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: word } }); await sleep(400) }
+    if (looks) say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `It says: ${heard.content}` } })
+    else for (const word of ['One ', 'word ', 'after ', 'the ', 'other.']) { say({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: word } }); await sleep(400) }
     say({ type: 'content_block_stop', index: 0 }); say({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 5 } }); say({ type: 'message_stop' })
     res.end()
-  }) })
+  })())
   await new Promise<void>(done => claude.listen(0, '127.0.0.1', done))
 
   // ---- The internet ----

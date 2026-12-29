@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { PARTS } from '@shared/connections'
 import { COMPANY, companyOf, fullName, isTier, plainName, ranOn, unfit, type CompanyKey, type CompanyState, type ConnectInput, type Model, type ModelChoice, type ModelId, type ModelsView, type ModelTier, type ModelUse } from '@shared/models'
 import { api, showError } from '@/lib/api'
 import { queryClient } from '@/lib/queries'
@@ -66,14 +67,15 @@ export async function switchTo(company: CompanyKey) {
 
 // ---- Connecting ----
 
+export const callIt = (company: CompanyKey) => (company === 'perplexity' ? `${PARTS.perplexity} with Perplexity` : COMPANY[company].name)
 export const useConnect = (company: CompanyKey, onDone?: () => void) => useMutation({
   mutationFn: (way: ConnectInput) => api.post<ModelsView>(`/ai/companies/${company}/connect`, way), onError: () => {},
-  onSuccess: view => { put(view); toast.success(`${COMPANY[company].name} is connected`, { id: 'connected' }); onDone?.() },
+  onSuccess: view => { put(view); toast.success(`${callIt(company)} is connected`, { id: 'connected' }); onDone?.() },
 })
 /** Opens the company's own page. For Claude it is Claude Code that opens it. What happens there comes back by itself. */
 export const useSignin = (company: CompanyKey) => useMutation({ mutationFn: () => api.post<{ url: string | null }>(`/ai/companies/${company}/signin`), onError: () => {}, onSuccess: ({ url }) => { if (url) window.open(url, '_blank', 'noopener') } })
 export const useStopSignin = () => useMutation({ mutationFn: () => api.del<ModelsView>('/ai/companies/claude/signin'), onSuccess: put })
-export const disconnect = (company: CompanyKey) => api.del<ModelsView>(`/ai/companies/${company}`).then(view => { put(view); toast(`${COMPANY[company].name} is disconnected`) }, showError)
+export const disconnect = (company: CompanyKey) => api.del<ModelsView>(`/ai/companies/${company}`).then(view => { put(view); toast(`${callIt(company)} is disconnected`) }, showError)
 export const useRefresh = (company: CompanyKey) => useMutation({ mutationFn: () => api.post<ModelsView>(`/ai/companies/${company}/refresh`), onSuccess: put })
 
 /** How a model is called next to the name of its company. */

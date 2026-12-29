@@ -9,7 +9,7 @@ import { Markdown } from './markdown'
 
 export type ToolStep = Extract<AiStep, { type: 'tool' }>
 /** Tools that only look something up. Has to fit every one with the risk "read", which a test holds it to. campaign_report is still in older chats. */
-export const READS = /^(search|find|get|read|list|free|open|check)_|^(run_report|campaign_report|workflow_stats|share)$/
+export const READS = /^(search|find|get|read|list|free|open|check)_|^(run_report|campaign_report|workflow_stats|share|scroll_down)$/
 /** Written by the server when a test keeps a step from happening. */
 const TEST = /^Test run, so nothing happened\. (You would be asked first|It would do this by itself): /
 

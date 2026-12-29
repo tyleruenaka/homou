@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { body } from '../lib/http.ts'
 import { note } from '../services/audit.ts'
 import { connectGithub, disconnectGithub, githubStatus, listFolders, listRepos } from '../providers/github.ts'
+import { connectSearch, disconnectSearch } from '../providers/perplexity.ts'
+import { connectionCards } from '../services/connection-tests.ts'
 import { addKnowledge, getPage, knowledgeInput, listKnowledge, listPages, removeKnowledge, saveKnowledge, searchKnowledge, syncKnowledge } from '../services/knowledge.ts'
 
 /** See docs/api.md for what belongs here. */
@@ -21,6 +23,9 @@ knowledgeRoutes.post('/github/connect', async c => { const now = await connectGi
 knowledgeRoutes.post('/github/disconnect', c => { note('disconnected', { detail: { name: 'GitHub' } }); return c.json(disconnectGithub()) })
 knowledgeRoutes.get('/github/repos', async c => c.json(await listRepos(c.req.query('search'))))
 knowledgeRoutes.get('/github/folders', async c => c.json(await listFolders(c.req.query('repo') ?? '')))
+
+knowledgeRoutes.post('/search/connect', async c => { await connectSearch((await body(c, z.object({ key: z.string().trim().min(1).max(500) }))).key); note('connected', { detail: { name: 'Perplexity search' } }); return c.json(connectionCards()) })
+knowledgeRoutes.post('/search/disconnect', c => { disconnectSearch(); note('disconnected', { detail: { name: 'Perplexity search' } }); return c.json(connectionCards()) })
 
 knowledgeRoutes.patch('/:id', async c => c.json(saveKnowledge(c.req.param('id'), await body(c, knowledgeInput))))
 knowledgeRoutes.delete('/:id', c => c.json(removeKnowledge(c.req.param('id'))))

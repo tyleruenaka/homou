@@ -10,6 +10,7 @@ import { db, workflowPeople } from '../db/index.ts'
 import { asSeen } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { getAccount } from '../lib/settings.ts'
+import { listAccounts } from '../services/accounts.ts'
 import { automationStats } from '../services/automation-stats.ts'
 import { findContact, listContacts } from '../services/contacts.ts'
 import { reportAll } from '../services/email-report.ts'
@@ -108,7 +109,7 @@ const textOf = (html: string, max: number) => { const all = toPlain(html).trim()
 const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
 /** The steps in words, emails with their texts. Ids of other things say nothing to anyone, and passwords in headers are nobody's business. `words`: how much of every email. */
 export function graphText(graph: WorkflowGraph, { words = 900, off = [], list = false }: { words?: number; off?: string[]; list?: boolean } = {}) {
-  const all = sources(), names = new Map<string, string>([...all.tags, ...all.pipelines, ...all.pipelines.flatMap(p => p.stages), ...all.calendars, ...listSummaries(), ...listAgents(), ...listSmartLists()].map(x => [x.id, x.name])), emails = new Map(emailSteps(graph).map(e => [e.step.id, e.number]))
+  const all = sources(), names = new Map<string, string>([...all.tags, ...all.pipelines, ...all.pipelines.flatMap(p => p.stages), ...all.calendars, ...listSummaries(), ...listAgents(), ...listSmartLists(), ...listAccounts()].map(x => [x.id, x.name])), emails = new Map(emailSteps(graph).map(e => [e.step.id, e.number]))
   const say = (f: ConfigField, v: any): string => (f.input === 'key_values' ? 'set' : f.input === 'duration' ? `${v.amount} ${v.amount === 1 ? String(v.unit).replace(/s$/, '') : v.unit}` : typeof v === 'string' ? inline(names.get(v) ?? f.options?.find(o => o.value === v)?.label ?? v, 400) : Array.isArray(v) ? v.map(x => (typeof x === 'string' ? names.get(x) ?? x : JSON.stringify(x))).join(', ').slice(0, 300) : typeof v === 'object' ? JSON.stringify(v).slice(0, 300) : String(v))
   const settings = (fields: ConfigField[], config: Record<string, any>) => fields.filter(f => visible(f, config) && config[f.key] != null && config[f.key] !== '' && config[f.key] !== false && !['html', 'wordings', 'conditions'].includes(f.input)).map(f => `${f.label}: ${say(f, config[f.key])}`).join('; ')
   const only = (s: WorkflowStep, g: Parameters<typeof filterText>[0]) => filterText(g, 'contact', emailFields(graph, s.id))

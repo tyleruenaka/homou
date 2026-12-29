@@ -4,7 +4,7 @@ import { eq, like, or } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { COMPANY, type CompanyKey, type ModelId, type ModelsView } from '../shared/models.ts'
-import type { ConnectionCard } from '../shared/connections.ts'
+import { aboutPart, type ConnectionCard } from '../shared/connections.ts'
 import type { AgentToolSetting, AiRun } from '../shared/types.ts'
 import { app } from '../server/app.ts'
 import { getAgent, saveAgent, startAgent } from '../server/ai/agents.ts'
@@ -279,6 +279,27 @@ describe('connecting', () => {
     says(async () => { if (++asked === 1) fakes.rude.gemini = [{ status: 429, body: { error: { code: 'quota_exceeded', message: 'limit: 0' } } }]; return { text: 'Ready' } })
     await expect(link('gemini')).rejects.toThrow(/no billing yet, so Google may read/)
     expect(isConnected('gemini')).toBe(false)
+  })
+  it('says of a key Perplexity refuses that AI chat needs paid credit, on the card as well', async () => {
+    const NEEDS_PAID = 'AI chat needs paid API credit, and free sign-up credit does not count.', no = (status: number, message: string, type?: string) => { fakes.rude.perplexity = [{ status, body: { error: { message, type } } }] }
+    const why = async () => aboutPart('perplexity', (await (await req('POST', '/ai/companies/perplexity/connect', { mode: 'key', key: GOOD_KEYS.perplexity })).json()).error)
+    no(403, 'Sign-up credits do not unlock this API')
+    expect(await why()).toBe(`Perplexity does not let this key in for AI chat. ${NEEDS_PAID} AI search is not affected by this.`)
+    no(403, 'This model is not open to your organization')
+    expect(await why()).toMatch(/^Perplexity does not let this key use GLM 5\.3 Flash for AI chat\. .* AI search is not affected by this\.$/)
+    no(401, 'You exceeded your current quota, add credits', 'insufficient_quota')
+    expect(await why()).toBe(`Your Perplexity account is out of credit for AI chat. Add some there, or choose another model. ${NEEDS_PAID}`)
+    no(403, 'Not available in your country')
+    expect(await why()).toBe('Perplexity is not available in your country.')
+    fakes.keys.perplexity = 'another'
+    expect(await why()).toBe(`Perplexity does not accept this key for AI chat. Copy all of it again, or make a new one. ${NEEDS_PAID} AI search is not affected by this.`)
+    fakes.keys.perplexity = GOOD_KEYS.perplexity
+    await link('perplexity'); no(403, 'Sign-up credits do not unlock this API')
+    await expect(askText({ kind: 'other', prompt: 'hi' })).rejects.toThrow(/does not let this key in/)
+    const cards = await (await req('GET', '/connections/cards')).json() as ConnectionCard[]
+    expect(cards.find(c => c.key === 'perplexity')!.problem!.text).toBe(`Perplexity does not let this key in for AI chat. ${NEEDS_PAID} AI search is not affected by this.`)
+    expect(db.select().from(notifications).all().at(-1)!.body).toMatch(/^Perplexity does not let this key in for AI chat\./)
+    expect(cards.find(c => c.key === 'search')).toMatchObject({ state: 'off', problem: null })
   })
   it('says when Ollama is not there or empty', async () => {
     const before = LISTS.ollama

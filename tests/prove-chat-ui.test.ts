@@ -17,6 +17,7 @@ const step = (name: string, label: string) => ({ type: 'tool' as const, name, la
 describe('steps in a chat', () => {
   it('tell looking something up from doing something, for every tool there is', () => {
     expect(TOOLS.filter(t => READS.test(t.name) !== (t.risk === 'read')).map(t => t.name)).toEqual([])
+    for (const name of ['search_web', 'find_people', 'read_page', 'open_account_page', 'scroll_down']) expect(READS.test(name), name).toBe(true)
     expect(groupText([step('run_report', 'Work out contacts'), step('workflow_stats', 'Read the numbers'), step('build_dashboard', 'Build the dashboard "Sales" with 4 widgets')])).toBe('Built the dashboard "Sales" with 4 widgets')
   })
   it('say what was done as done', () => {

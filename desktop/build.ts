@@ -16,7 +16,7 @@ const node = (process.env.PATH ?? '').split(':').map(dir => path.join(dir, 'node
 try {
   console.log('Making Homou.app. This takes a moment.')
   fs.mkdirSync(inside)
-  for (const file of ['main.ts', 'home.ts', 'server.ts', 'sites.ts', 'preload.cjs', 'start.html', 'start.js', 'icon.png', 'mark.svg']) fs.copyFileSync(path.join(import.meta.dirname, file), path.join(inside, file))
+  for (const file of ['main.ts', 'home.ts', 'server.ts', 'sites.ts', 'pages.ts', 'preload.cjs', 'quiet.cjs', 'start.html', 'start.js', 'icon.png', 'mark.svg']) fs.copyFileSync(path.join(import.meta.dirname, file), path.join(inside, file))
   fs.writeFileSync(path.join(inside, 'package.json'), JSON.stringify({ name: 'homou', productName: 'Homou', version: '1.0.0', type: 'module', main: 'main.ts' }))
   fs.writeFileSync(path.join(inside, 'made.json'), JSON.stringify({ root, node }))
   fs.mkdirSync(icons)

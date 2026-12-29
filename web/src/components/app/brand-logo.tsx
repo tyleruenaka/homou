@@ -33,7 +33,7 @@ export type Brand = keyof typeof LOGOS
 const BLACK: Brand[] = ['a-leads', 'github', 'grok', 'lusha', 'ollama', 'openai', 'openrouter', 'perplexity', 'vercel']
 
 /** The tool behind each connection. */
-export const CONNECTION_BRAND: Record<ConnectionKey, Brand> = { ...Object.fromEntries(COMPANIES.map(c => [c, c])) as Record<CompanyKey, CompanyKey>, supabase: 'supabase', google: 'google', phone: 'twilio', cloud: 'cloudflare', vercel: 'vercel', github: 'github' }
+export const CONNECTION_BRAND: Record<ConnectionKey, Brand> = { ...Object.fromEntries(COMPANIES.map(c => [c, c])) as Record<CompanyKey, CompanyKey>, supabase: 'supabase', google: 'google', phone: 'twilio', cloud: 'cloudflare', vercel: 'vercel', github: 'github', search: 'perplexity' }
 
 const PLACES = new Map<string, Brand>([['a-leads.co', 'a-leads'], ['apollo.io', 'apollo'], ['instantly.ai', 'instantly'], ['clay.com', 'clay'], ['linkedin.com', 'sales-navigator'], ['lusha.com', 'lusha'], ['cognism.com', 'cognism'], ['rocketreach.co', 'rocketreach'], ['hunter.io', 'hunter'], ['google.com', 'google']])
 /** Whose page an address is, whatever it was called by hand. */

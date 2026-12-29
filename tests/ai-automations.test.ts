@@ -15,6 +15,7 @@ import { draftWorkflow } from '../server/ai/workflow-draft.ts'
 import { eq } from 'drizzle-orm'
 import { aiRuns, approvals, db, mailboxes, workflowPeople, workflows } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
+import { removeAccount, saveAccount } from '../server/services/accounts.ts'
 import { emit, eventsSettled } from '../server/lib/bus.ts'
 import { createContact } from '../server/services/contacts.ts'
 import { toPlain } from '../server/services/email-text.ts'
@@ -100,6 +101,20 @@ describe('an automation from a sentence', () => {
     // Wording A was taken out, so B moved up. It is still B in the numbers.
     claude({ name: 'x', notes: '', triggers: [], steps: [{ ...mail, config: { thread: 'new', subject: 'two', html: '<p>Two</p>' } }] })
     expect(wordingsOf((await draftWorkflow({ prompt: 'Drop the first', graph: { triggers: [], steps: [mail] } })).graph.steps[0]).map(w => w.id)).toEqual(['b'])
+  })
+})
+
+describe('research from a sentence', () => {
+  it('takes accounts by name, says which one is not there, and calls them by name afterwards', async () => {
+    const LINKED = { id: 'account-linkedin', name: 'LinkedIn', url: 'https://www.linkedin.com' }
+    saveAccount(LINKED)
+    claude({ name: 'Look up', list: false, notes: '', settings: {}, triggers: [{ type: 'contact_created' }], steps: [{ id: 'ai_research_1', type: 'ai_research', config: { prompt: 'Find out what they do', accounts: ['linkedin', 'Instagram'], depth: 'deepest' } }] })
+    const { graph } = await draftWorkflow({ prompt: 'Look up every new contact on LinkedIn and Instagram' })
+    expect(graph.steps[0].config).toEqual({ prompt: 'Find out what they do', accounts: [LINKED.id], goOn: true, depth: 'normal', model: 'fast' })
+    expect(asked[1].prompt).toContain('There is no account called "Instagram"')
+    expect(asked[0].prompt).toContain('Accounts AI research can use: LinkedIn')
+    expect(graphText(graph)).toContain('Accounts it can use: LinkedIn'); expect(graphText(graph)).not.toContain(LINKED.id)
+    removeAccount(LINKED.id)
   })
 })
 

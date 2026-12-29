@@ -76,6 +76,10 @@ export const NEEDS = {
     name: 'GitHub', why: 'Your code is kept at GitHub, so GitHub has to let the CRM read it. It can only read, never change anything.', takes: 'A few minutes, once',
     without: 'Agents answer from your notes, pages and files.', ...card('github'), action: 'Connect GitHub',
   },
+  search: {
+    name: 'Perplexity', why: 'Your AI cannot search the web by itself. Perplexity does that for it.', takes: 'A few minutes, once',
+    without: 'AI works with what is in your CRM and your company knowledge.', costs: 'About half a cent per search', adds: 'Lets AI research people and companies on the web.', to: cardLink('search'), action: 'Connect Perplexity',
+  },
   online: {
     name: 'the CRM online', why: 'The CRM runs on this computer, so it stops while this computer is off or asleep.', costs: 'What your own account at Cloudflare or Vercel costs', takes: 'About 15 minutes, once',
     without: 'It works while this computer is on, and when it wakes up it carries on where it was.', adds: 'Everything going on while this computer is off, and your team signs in from anywhere.', to: '/settings/connections#online', action: 'Run it online',

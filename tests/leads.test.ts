@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import '../server/ai/all-tools.ts'
 import { lookAt } from '../server/ai/screen.ts'
 import { app } from '../server/app.ts'
-import { agents, contacts, db, files, messages, notifications, workflowPeople, workflows } from '../server/db/index.ts'
+import { agents, contacts, db, files, messages, notifications, workflowPeople, workflowRuns, workflows, workflowVersions } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
 import { block } from '../server/services/never-email.ts'
 import { createWorkflow } from '../server/workflows/store.ts'
@@ -231,6 +231,16 @@ describe('what the Mac app asks', () => {
     expect(somethingBefore(soon, now)).toBe(true)
     db.update(agents).set({ enabled: false }).where(eq(agents.id, agent.id)).run()
     expect(somethingBefore(soon, now)).toBe(false)
+  })
+  it('keeps the Mac awake while an automation is in the middle of a step, and not for a test', () => {
+    const now = Date.now(), soon = now + 24 * HOUR, w = createWorkflow({ name: 'Look them up' }), { id: versionId } = db.insert(workflowVersions).values({ workflowId: w.id, version: 1, graph: { triggers: [], steps: [] }, settings: w.settings }).returning().get()
+    const { id } = db.insert(workflowRuns).values({ workflowId: w.id, versionId, status: 'active', test: true }).returning().get()
+    expect(somethingBefore(soon, now)).toBe(false)
+    db.update(workflowRuns).set({ test: false }).where(eq(workflowRuns.id, id)).run()
+    expect(somethingBefore(soon, now)).toBe(true)
+    db.update(workflowRuns).set({ status: 'waiting', resumeAt: null }).where(eq(workflowRuns.id, id)).run()
+    expect(somethingBefore(soon, now)).toBe(false)
+    db.delete(workflows).where(eq(workflows.id, w.id)).run()
   })
   it('answers with what the Dock and the sleep setting need', async () => {
     expect((await call('GET', '/app')).json).toEqual({ mac: process.platform === 'darwin', built: expect.any(Boolean), inApp: false, unread: 0, awake: false })

@@ -27,6 +27,29 @@ Read on 2026-12-24. One driver for each way of talking, in `server/ai/providers/
 - **The browser's own dictation** is in Chrome, Edge and Safari, and Chrome sends the sound to Google. Electron has it by name only, and many report that it ends with the error `network`, so the app never uses it. There the Mac's own takes its place: `startDictation:` sent to whatever has the cursor, tried with Electron 44 on macOS 26. Nothing comes back when it is switched off in System Settings, so the box says where to look. Windows has no way to start its own from a program. A result grows while a sentence is said, so `use-dictation.ts` counts words and not results.
 - **Prices** in `server/ai/catalog.ts` are from the companies' own pages, with the day. OpenRouter, xAI and Perplexity say theirs in the list. A model nobody knows the price of counts as much as the dearest one there, so the limit per month stops too early rather than never.
 
+## Perplexity search
+Read on 2026-12-28: [the request](https://docs.perplexity.ai/api-reference/search-post), [prices](https://docs.perplexity.ai/getting-started/pricing). In `server/providers/perplexity.ts`.
+- **It only searches.** `POST /search` answers with pages and pieces of their text, and whichever AI is connected reads them. Its key is kept apart from the one for Perplexity's models.
+- $5 for 1,000 requests, $1 with `search_type: 'fast'`. Up to 5 queries in one request are one request. Refused and failed ones are not billed.
+- At most 20 results, 50 for `people`. How much text comes back for each is set in tokens, not words.
+- Connecting and **Test it** do one real quick search, for a tenth of a cent.
+- No credit can come as a 402, or as a 401, 403 or 429 whose words say credit or quota.
+- [Sign-up credit](https://docs.perplexity.ai/docs/getting-started/projects.md#sign-up-credit) pays for searches and not for the models. A key that searches well is then refused there with a plain 403, so the card says that AI chat needs paid credit.
+
+## Hidden pages in Electron
+Signed-in sites are read in a window that is never shown (`desktop/pages.ts`). Tried with Electron 45 on a Mac and a made-up site, not with the real ones, nor on Windows or Linux.
+- **`window.print()` puts a dialog on the screen all the same**, whatever `disableDialogs` says, and a framed page that printed hung the app. `quiet.cjs` switches it off, in frames too.
+- Popups, downloads, sound, permissions and leaving the site are each switched off by themselves. What a new Electron adds needs the same.
+- A page is read once its text stands still, after 10 seconds at the latest. Loading has 20 seconds, the whole job 40. With several workspaces one may wait for the page of another, so the server waits two minutes for an answer.
+- **Sites lay boxes with messages over ordinary pages.** They are hidden right before a page is read (`CHATS`), so they are in neither the text nor the links: LinkedIn by `msg-overlay` in a class or id, Facebook and Instagram by the `data-pagelet` `ChatTab` and `IGDChatTabsRootContentOffMsys`, X by the `data-testid` `DMDrawer`, `chat-drawer-root` and `xchatEmbedDrawer`, everything else by its role and an English label, and links to a conversation by their address. The names come from extensions that hide these boxes, read on 2026-12-28, and were tried on made-up pages, not on the real sites. A box with another name and a label in another language would be read.
+- After scrolling the end of the page is sent and not its start, or what is new on a long page would never arrive.
+- One page asking to sign in does not mean signed out. The start address of the account is opened once more, and only if that asks too is it believed.
+- LinkedIn, X and Instagram show a part of a profile to people who are signed out, and the start pages of LinkedIn and X ask for no password. So before a page is opened there, `MEMBERS` in `desktop/pages.ts` looks for the cookie each of the four sites keeps during a sign-in. Without it, a page only members can see is opened, and that one decides.
+- A site that moved to another domain, such as twitter.com to x.com, never counts as signed in under its old address. **Use it anyway** saves it under the address where the sign-in ended.
+- The app keeps the computer awake while it works, but a closed lid still puts it to sleep.
+- Node forgets a `Request` nobody holds, and a signal that went through it is never heard then: 0 of 200 cut lines arrived after its memory was cleaned up. So `inside.reach` hands the request to `fetch` itself and does not make a new one of it, or another workspace would believe for a minute that a closed app is still there.
+- Online the app counts as there for about 20 seconds after it was closed. In Cloudflare's runtime an object only hears after 10 seconds that the other side of an open request is gone, and then the usual 10 seconds begin.
+
 ## Google
 - **Which accounts can sign in depends on the type of app** made in the Google Cloud console:
 
@@ -172,7 +195,7 @@ Read on 2026-12-25. The CRM runs there in one [Sandbox](https://vercel.com/docs/
 - **Another workspace costs nothing by itself at Vercel**, because the memory is paid for the machine. It uses another 0.3% of a processor with nobody there, and asks Supabase as often as the first: five of them 1,800 times an hour. Supabase names no limit for that, only the 5 GB that may go out in a month. Every night the pieces of each database come from there once, and the files from the old machine.
 - After everything went home the machine would go on for ever, because the door starts a new one every night. So the computer tells the door (`do=home`), which writes it into the note, and nothing runs until the program is put up again. A machine that was still starting then is deleted, also when the owner stays at home before the first one has come, and one that wakes up late finds in the note that it is not wanted (`fromHome` in `keep.ts`).
 - Nobody there, the CRM uses 0.2% of a processor and asks Supabase 360 times an hour. With a tab open 1,440 times, less than 1 GB a month of the 5 GB in the free plan. A company with 8,000 people and 24,000 emails (125 MB) is back 7 seconds after a new machine was asked for. Measured on a Mac with stand-ins.
-- A request that is passed on may take two minutes. What AI writes can take longer, so that goes through a function, which may take 13. Live updates that are cut go on where they stopped (`missedSince` in `lib/bus.ts`).
+- A request that is passed on may take two minutes. What AI writes and looks up can take longer, so Ask AI and trying a step go through a function, which may take 13. Live updates that are cut go on where they stopped (`missedSince` in `lib/bus.ts`).
 - A function takes 4.5 MB, a request that is only passed on has no limit in the documentation. The free plan of Supabase takes 50 MB at a time, so larger files go there in parts.
 - Vercel's own sign-in stands in front of new projects. It is switched off for this one, or only people of the Vercel team would get in.
 - `affinity: strict` in vercel.json sends the same visitor to the same function. It would make all of this simpler and cheaper. It is marked as unstable and is in no page of the documentation, so it is not used.

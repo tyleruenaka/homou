@@ -12,7 +12,7 @@ import type { ConditionGroup, SettingsPatch, Workflow, WorkflowGraph, WorkflowSe
 export type Input =
   | 'text' | 'longtext' | 'html' | 'number' | 'money' | 'toggle' | 'time' | 'url'
   | 'select' | 'tag' | 'tags' | 'pipeline' | 'stage' | 'calendar' | 'workflow' | 'agent' | 'custom_value' | 'smart_list' | 'step' | 'phone_numbers'
-  | 'duration' | 'days' | 'fields' | 'date_field' | 'field_values' | 'extract_fields' | 'key_values' | 'schedule' | 'conditions' | 'files' | 'wordings' | 'call_results' | 'model'
+  | 'duration' | 'days' | 'fields' | 'date_field' | 'field_values' | 'extract_fields' | 'key_values' | 'schedule' | 'conditions' | 'files' | 'wordings' | 'call_results' | 'model' | 'accounts'
   /** Only with a team. `give`: a Give. `who`: a Who. `person`: a Who that means one. `send_as`: a SendAs. `people`: a list of teammates by id. */
   | 'give' | 'who' | 'person' | 'send_as' | 'people'
 export type ConfigField = {
@@ -29,7 +29,7 @@ export type ConfigField = {
   /** Of files, only pictures, because a text cannot carry anything else. */
   pictures?: boolean
   /** Only show and check this field when another field has one of these values. `undefined` is one that was never set. */
-  when?: { key: string; is: unknown[] }
+  when?: { key: string; is: unknown[] | 'some' }
 }
 /** What the richer inputs store. `tags` and `fields` are lists of ids or paths, `phone_numbers` is a list of your numbers (none is the default one, several take turns), `days` is a DayKey list, `date_field` is a path. */
 export type FieldValue = { field: string; value: string } // 'field_values'. A blank value clears the field.
@@ -132,6 +132,7 @@ export const STEPS: StepDef[] = [
   { type: 'ai_decide', label: 'AI decide', description: 'AI reads the situation and picks a path', group: 'AI', icon: 'split', ai: true, branching: 'described', config: [c('prompt', 'What should it decide?', 'longtext', { merge: true, required: true, placeholder: 'Is this person ready to buy, asking a question, or not interested?' }), c('input', 'Text to look at', 'longtext', { merge: true, default: '{{message.body}}' }), MODEL, ...CONTEXT.slice(0, 2)], outputs: [{ key: 'branch', label: 'Path it picked' }, { key: 'reason', label: 'Why' }] },
   { type: 'ai_extract', label: 'AI extract', description: 'AI pulls out details and can save them to fields', group: 'AI', icon: 'scan-text', ai: true, config: [c('input', 'Text to read', 'longtext', { merge: true, required: true, default: '{{message.body}}' }), c('fields', 'Details to find', 'extract_fields', { required: true, help: 'Each one can be saved to a field, and is available to later steps' }), MODEL, CONTEXT[0]], outputs: [] },
   { type: 'ai_agent', label: 'Run AI agent', description: 'Hand the contact to one of your AI agents', group: 'AI', icon: 'bot', ai: true, config: [c('agentId', 'Agent', 'agent', { required: true }), c('task', 'What should it do this time?', 'longtext', { merge: true })], outputs: [{ key: 'text', label: 'What the agent said' }] },
+  { type: 'ai_research', label: 'AI research', description: 'AI looks things up on the web for later steps', group: 'AI', icon: 'globe', ai: true, config: [c('prompt', 'What should it find out?', 'longtext', { merge: true, required: true, placeholder: 'Look up {{contact.name}} at {{company.name}}. Find recent news, posts and podcasts, and what the company is working on' }), c('output', 'What should it give you?', 'longtext', { merge: true, placeholder: '3 short facts I could open an email with, newest first, each with a link' }), c('accounts', 'Accounts it can use', 'accounts'), c('goOn', 'Go on by itself when your computer is back', 'toggle', { default: true, when: { key: 'accounts', is: 'some' } }), c('depth', 'How deep?', 'select', { default: 'normal', help: 'Quick is one search and opens no public pages. Thorough looks longest and costs most.', options: o(['quick', 'Quick'], ['normal', 'Normal'], ['thorough', 'Thorough']) }), { ...MODEL, default: 'fast' }], outputs: [{ key: 'text', label: 'What it found' }] },
 
   { type: 'add_tag', label: 'Add tag', description: 'Add tags to the contact', group: 'Contact', icon: 'tag', needs: ['contact'], config: [c('tagIds', 'Tags', 'tags', { required: true })] },
   { type: 'remove_tag', label: 'Remove tag', description: 'Take tags off the contact', group: 'Contact', icon: 'tag', needs: ['contact'], config: [c('tagIds', 'Tags', 'tags', { required: true })] },
@@ -392,7 +393,7 @@ export type Fix = { label: string; settings?: SettingsPatch; step?: { id: string
  */
 export type Problem = { message: string; stepId?: string; triggerId?: string; tab?: 'steps' | 'people' | 'settings' | 'mailboxes'; at?: 'tracking' | 'business'; need?: UseKey | NeedKey; link?: string; fix?: Fix }
 const blank = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && 'conditions' in v! && !(v as ConditionGroup).conditions.length) || (typeof v === 'object' && 'amount' in v! && !(Number((v as Duration).amount) > 0)) || (typeof v === 'object' && 'kind' in v! && noOne(v as Give))
-export const visible = (f: ConfigField, config: Record<string, any>) => !f.when || f.when.is.includes(config[f.when.key])
+export const visible = (f: ConfigField, config: Record<string, any>) => !f.when || (f.when.is === 'some' ? !blank(config[f.when.key]) : f.when.is.includes(config[f.when.key]))
 /** Pictures count: some emails are only one. */
 const noText = (html: string) => !/<img/i.test(html) && !html.replace(/<[^>]*>|&nbsp;/g, '').trim()
 /** A condition without a value fits everyone or nobody, depending on its operator. Never what was meant. */

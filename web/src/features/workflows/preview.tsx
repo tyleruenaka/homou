@@ -75,13 +75,13 @@ export function TryIt({ step }: { step: WorkflowStep }) {
     try {
       await draft.flush()
       const { logs, reason } = await api.post<RunDetail>(`/workflows/${workflowId}/test`, { contactId: contact.id, stepId: step.id }), log = logs.at(-1)
-      show(log && log.status !== 'failed' ? { ok: (log.detail ?? '').replace(/^AI wrote: /, '').replace(/^Would save what AI found\. /, '') } : { problem: { code: 'internal', message: log?.detail ?? reason ?? 'It gave no answer' } })
+      show(log && log.status !== 'failed' ? { ok: (log.detail ?? '').replace(/^AI (wrote|found): /, '').replace(/^Would save what AI found\. /, '') } : { problem: { code: 'internal', message: log?.detail ?? reason ?? 'It gave no answer' } })
     } catch (err) { show({ problem: asProblem(err) }) }
   }
   return (
     <section aria-label="Try it" className="space-y-2 rounded-lg border bg-brand-soft/40 p-3">
       <div className="flex items-center justify-between gap-2"><ForWhom label="Try it with" contact={contact} onChoose={id => { choose(id); asked.current = null; setState({}) }} /><Button variant="outline" size="xs" disabled={state.busy || !contact || unready} onClick={() => void run()}>{state.busy ? <Spinner /> : <Sparkles className="text-brand" />}{state.ok ? 'Try again' : 'Try it'}</Button></div>
-      {state.busy && <p className="text-[13px] text-muted-foreground">Thinking. This can take a few seconds.</p>}
+      {state.busy && <p className="text-[13px] text-muted-foreground">{step.type === 'ai_research' ? 'Looking things up. This can take a few minutes.' : 'Thinking. This can take a few seconds.'}</p>}
       {state.ok && <p className="text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap">{state.ok}</p>}
       {state.problem && <AiNotice problem={state.problem} use={`try "${stepDef(step.type)?.label}"`} onRetry={() => void run()} />}
       {!state.busy && !state.ok && !state.problem && <p className="text-xs text-muted-foreground">{unready ? 'Fill in what is needed above, then see what AI would answer.' : 'Shows what AI would answer. Nothing is sent or saved.'}</p>}

@@ -27,9 +27,11 @@ import { useResults } from '@/features/phone/results'
 import { PICTURE, useFiles } from '@/features/files/files'
 import { useCalendars, usePipelines, useTeam, useValues } from '@/lib/queries'
 import { cn } from '@/lib/utils'
+import { AccountsInput } from './accounts-input'
 import { useBuilder } from './context'
 import { useAgents, useConditionFields, useSmartLists, useWorkflows } from './data'
 import { DAY_NAMES, DAYS, stepTitle } from './describe'
+import { find } from './graph'
 import { GiveInput, TextFrom, WhoInput } from './team-inputs'
 
 type Config = Record<string, any>
@@ -56,7 +58,7 @@ export function ConfigInput(props: InputProps) {
   const needed = problems.get(at.stepId ?? at.triggerId ?? '')?.includes(emptyText(f))
   return <Row id={id} label={f.label} needed={needed} optional={!f.required && OPTIONAL.includes(f.input)} help={f.help} action={props.action}><Control {...props} id={id} /></Row>
 }
-const OPTIONAL: ConfigField['input'][] = ['text', 'longtext', 'html', 'url', 'key_values']
+const OPTIONAL: ConfigField['input'][] = ['text', 'longtext', 'html', 'url', 'key_values', 'accounts']
 /** How the catalog words a required setting that is blank. It is shown at the setting itself. */
 export const emptyText = (f: Pick<ConfigField, 'label'>) => `"${f.label}" is empty`
 export function Row({ id, label, needed, optional, help, action, children }: { id?: string; label: ReactNode; needed?: boolean; optional?: boolean; help?: ReactNode; action?: ReactNode; children: ReactNode }) {
@@ -89,7 +91,7 @@ function Control({ field: f, config, set, at, id }: InputProps & { id: string })
     case 'html': return <EmailEditor value={value ?? ''} onChange={type} extraFields={earlier} compact />
     case 'number': case 'money': return <Input id={id} type="number" inputMode="numeric" className="w-28" value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value === '' ? undefined : Number(e.target.value))} />
     case 'time': return <Input id={id} type="time" className="w-36" value={value ?? ''} onChange={e => type(e.target.value)} />
-    case 'model': return <ModelPicker id={id} value={value ?? 'smart'} onChange={pick} use="words" follows={['smart', 'fast']} />
+    case 'model': return <ModelPicker id={id} value={value ?? f.default} onChange={pick} use={find(graph, at.stepId)?.step.type === 'ai_research' ? 'tools' : 'words'} follows={['smart', 'fast']} />
     case 'select': return <Choose id={id} value={value ?? f.default} options={f.options ?? []} onChange={pick} />
     case 'tag': case 'tags': return <TagSelect id={id} value={f.input === 'tag' ? [value].filter(Boolean) : value ?? []} onChange={ids => pick(f.input === 'tag' ? ids.at(-1) : ids)} placeholder={f.required ? 'Choose tags' : 'Any tag'} />
     case 'pipeline': case 'stage': return <PipelineOrStage field={f} config={config} set={set} id={id} />
@@ -103,6 +105,7 @@ function Control({ field: f, config, set, at, id }: InputProps & { id: string })
     case 'schedule': return <ScheduleInput value={value} onChange={type} />
     case 'files': return <Files value={value ?? []} onChange={ids => pick(ids.length ? ids : undefined)} pictures={f.pictures} />
     case 'phone_numbers': return <SendFrom id={id} value={value} onChange={pick} />
+    case 'accounts': return <AccountsInput label={f.label} value={value ?? []} onChange={ids => pick(ids.length ? ids : undefined)} />
     case 'call_results': return <ResultSelect id={id} value={value ?? []} onChange={pick} />
     case 'conditions': return <Conditions value={value} onChange={type} at={at} />
     case 'give': return <GiveInput id={id} value={value} onChange={type} stepId={at.stepId} />

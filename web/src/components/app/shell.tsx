@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ResearchBanner } from '@/features/accounts/banner'
 import { AskButton, AssistantPanel } from '@/features/ai/assistant-panel'
 import { ask, chatModel, chatPath, currentThread, openThread, setDraft, useCurrentThread } from '@/features/chat/store'
 import { CommandPalette } from '@/features/command/command-palette'
@@ -200,6 +201,7 @@ export function Shell() {
           <SetupBar />
           <WayBack />
           <ConnectionBanner />
+          <ResearchBanner />
           {/* The room top bars leave at their right end, for these buttons and for the window's own on Windows and Linux. With the panel beside the screen, they are above the panel instead. */}
           <div data-frame style={{ '--top-buttons': 1 + Number(calls) + Number(asks) } as React.CSSProperties} className={cn('relative flex min-h-0 flex-1 [--top-end:calc(0.75rem+var(--top-buttons)*2rem+var(--room-right))] sm:[--top-end:calc(1.5rem+var(--top-buttons)*2rem+var(--room-right))]', asks && assistantOpen && 'lg:[--top-end:1rem]')}>
             <SidebarInset className="min-w-0 overflow-clip"><Screens /></SidebarInset>

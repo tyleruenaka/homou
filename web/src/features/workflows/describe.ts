@@ -183,7 +183,7 @@ export function stepText(s: WorkflowStep, graph: WorkflowGraph, names: Names): {
     case 'add_comment': return quote(c.body, 'Write the comment')
     case 'add_note': return quote(c.body, 'Write the note')
     case 'create_task': return quote(c.title, 'Name the task')
-    case 'ai_write': case 'ai_decide': return quote(c.prompt, s.type === 'ai_write' ? 'Say what to write' : 'Say what to decide')
+    case 'ai_write': case 'ai_decide': case 'ai_research': return quote(c.prompt, { ai_write: 'Say what to write', ai_decide: 'Say what to decide', ai_research: 'Say what to find out' }[s.type])
     case 'ai_extract': return c.fields?.length ? say(`Finds ${both((c.fields as ExtractField[]).map(f => f.label || f.key || 'a detail'))}`) : todo('Choose what to find')
     case 'ai_agent': return named('agent', c.agentId, 'Choose an agent')
     case 'update_conversation': return say(pick(s, 'action') ?? '')

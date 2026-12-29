@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import type { PageAnswer } from '../../shared/accounts.ts'
 import type { HostKey } from '../../shared/host.ts'
 import { toldBy } from '../host/move.ts'
 import { counted } from '../host/usage.ts'
@@ -7,6 +8,7 @@ import { isInside, PASS, type Uses } from '../lib/inside.ts'
 import { accountIds, inAccount, state } from '../providers/google-auth.ts'
 import { getState } from '../providers/twilio-api.ts'
 import { downloadsWatch, listSites, watchDownloads } from '../services/leads.ts'
+import { answerJob, nextJob } from '../services/pages.ts'
 import { madeForTexts } from '../services/registration.ts'
 import { about, addWorkspace, allIds, appNeeds, begin, listAll, takeAddress, type Beginning } from '../services/workspaces.ts'
 import { follow, workOnThis, type FromFirst } from '../services/sync.ts'
@@ -26,6 +28,8 @@ insideRoutes.post('/notes', async c => c.json(toldBy((await c.req.json<{ host: H
 insideRoutes.post('/usage', c => c.json(counted()))
 insideRoutes.post('/needs', async c => c.json(await appNeeds()))
 insideRoutes.post('/uses', c => c.json({ voice: getState()?.domain ?? null, mail: accountIds().flatMap(id => inAccount(id, state).email ?? []), sites: listSites().map(s => s.id), registration: madeForTexts() } satisfies Uses))
+insideRoutes.post('/pages', async c => c.json(await nextJob(c.req.raw.signal)))
+insideRoutes.post('/page', async c => { const { id, answer } = await c.req.json<{ id: string; answer: PageAnswer }>(); answerJob(id, answer); return c.json(ok) })
 insideRoutes.post('/downloads-off', async c => { if (downloadsWatch().on) await watchDownloads(false); return c.json(ok) })
 insideRoutes.post('/supabase', async c => { await follow(await c.req.json<FromFirst>()); return c.json(ok) })
 insideRoutes.post('/supabase-work', async c => { await workOnThis((await c.req.json<{ here: boolean }>()).here); return c.json(ok) })

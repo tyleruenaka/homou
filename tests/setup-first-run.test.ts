@@ -32,7 +32,7 @@ describe('a brand new copy', () => {
   beforeAll(() => seed())
   it('starts with setup, one pipeline and nothing about anyone', async () => {
     const { body } = await api('GET', '/setup')
-    expect(body).toMatchObject({ pending: true, pipeline: 'sales', connected: { claude: false, supabase: false, google: false, phone: false, cloud: false, github: false } })
+    expect(body).toMatchObject({ pending: true, pipeline: 'sales', connected: { claude: false, supabase: false, google: false, phone: false, cloud: false, github: false, search: false } })
     expect(body.pipelines.map((p: { name: string }) => p.name)).toEqual(['Sales', 'Cold outreach', 'Support', 'Recruiting', 'Blank'])
     expect(listPipelines().map(p => p.name)).toEqual(['Sales'])
     expect((await api('GET', '/account')).body).toMatchObject({ ownerName: '', businessName: '', practiceMode: true, sampleLoaded: false })

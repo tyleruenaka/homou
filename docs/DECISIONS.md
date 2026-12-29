@@ -347,6 +347,21 @@ GoHighLevel is the measure: whatever a team does there with users, assigned cont
 | While a recording is going, Enter ends it and does not send | The words are only there after it stops, so sending would leave them out | Sending what is typed and throwing the recording away |
 | The log of AI use says that somebody dictated and what it cost, not what was said, and the recording is not kept | What was said stands in the box and may never be sent | Keeping the text like for every other call |
 
+## AI research
+| Decision | Why | Alternative |
+|---|---|---|
+| It searches with Perplexity's Search API, on your own key, and the AI you connected does the reading | It works the same with every AI, also a plan or a model on your computer, and a search costs half a cent | The web search of each AI company: each works in its own way, and a model on your computer has none |
+| AI search and AI chat stand in one card for Perplexity, and each keeps its own key | Two cards with the same name and logo got mixed up, and a key can be good for one and refused for the other | Two cards, or one key for both |
+| Signed-in sites are read in hidden pages of the desktop app, and the sign-in never leaves that computer | You sign in as you always do, and neither the online CRM nor the database has anything to sign in with | Keep passwords or cookies where the CRM runs |
+| There AI can only open pages and scroll. The pages for messages, notifications, settings and signing out stay closed, and boxes with chats that a site lays over other pages are left out | A page can try to talk it into something, and without a click or a box to type in there is little it can do | Let it press "Show more" |
+| A public page is only opened when its address came out of a search, a page or the task | A page could otherwise have AI send what it knows inside an address it made up | Open any address |
+| What it read in an account is not kept in the log of the run | Teammates can open those runs, and the pages are the owner's | Keep it like a public page |
+| Every workspace has sign-ins of its own, and the app opens their pages one after another | Two of them may each have a LinkedIn, and one page at a time is easy on the computer and on the site | One list of accounts for all workspaces |
+| Only an owner can turn on or try a step that uses accounts | A teammate could otherwise read the owner's private pages through it | Anybody who may change automations |
+| Without the computer people wait as long as it takes, and go on once it has been there for 90 seconds | A computer that is off is no mistake, and a sleeping Mac wakes for a few seconds many times a day | Give up after 3 days, and a Retry for every person |
+| Waiting for Perplexity or for AI has no last day either, and one person tries for all every 15 minutes, for AI within each step | Waking hundreds of people to find no credit would use up much of the free day at Cloudflare | Everyone tries by themselves |
+| A look-up that breaks off in the middle three times fails, when something was paid each time | What stopped it is likely to stop it again, and every try costs | Trying again without end |
+
 ## Glass
 | Decision | Why | Alternative |
 |---|---|---|

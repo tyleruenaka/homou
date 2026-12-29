@@ -6,6 +6,7 @@ else contextBridge.exposeInMainWorld('crmApp', {
   // Windows can put the desktop behind a window since version 22H2 of 11.
   glass: process.platform === 'darwin' || (process.platform === 'win32' && Number(process.getSystemVersion().split('.')[2]) >= 22621),
   dictates: process.platform === 'darwin',
+  accounts: true,
   send: command => ipcRenderer.invoke('crm', command),
   listen: fn => {
     const hear = (_event, news) => fn(news)

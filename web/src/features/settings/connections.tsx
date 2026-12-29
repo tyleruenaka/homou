@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { useLocation } from 'react-router'
-import { CONNECTIONS, type ConnectionKey } from '@shared/connections'
+import { cardOf, CARDS, type ConnectionKey } from '@shared/connections'
 import { Button } from '@/components/ui/button'
 import { at, here } from '@/lib/place'
 import { useConnectionCards } from '@/lib/queries'
@@ -15,23 +15,24 @@ import { OnlineSettings } from './online'
 import { PhoneSettings } from './phone'
 import { SupabaseSettings } from './supabase'
 import { DataPlace, StoredOnline } from './data-place'
+import { PerplexitySettings } from './perplexity'
 import { VercelSettings } from './vercel'
 
 /** What is inside each card. The opening shows the same. */
-export const INSIDE: Record<ConnectionKey, ComponentType> = { ...AI_INSIDE, supabase: SupabaseSettings, google: GoogleSettings, phone: PhoneSettings, cloud: CloudSettings, vercel: VercelSettings, github: GithubSettings }
+export const INSIDE: Record<ConnectionKey, ComponentType> = { ...AI_INSIDE, supabase: SupabaseSettings, google: GoogleSettings, phone: PhoneSettings, cloud: CloudSettings, vercel: VercelSettings, github: GithubSettings, perplexity: PerplexitySettings, search: PerplexitySettings }
 const SPLIT = '@2xl:grid-cols-[11rem_minmax(0,1fr)] @2xl:gap-x-6 @4xl:grid-cols-[14rem_minmax(0,1fr)] @4xl:gap-x-8'
-const keyIn = (hash: string) => CONNECTIONS.find(k => k === hash.slice(1))
+const keyIn = (hash: string) => CARDS.find(c => c.key === hash.slice(1).replace(/^search$/, 'perplexity'))?.key
 
 export function ConnectionSettings() {
   const { data: cards, error, refetch } = useConnectionCards(), location = useLocation()
   const [open, setOpen] = useState(() => keyIn(location.hash)), [linked, setLinked] = useState<ConnectionKey>()
   const all = useRef<HTMLDivElement>(null), clicked = useRef<{ key: ConnectionKey; top: number }>(undefined)
-  const card = (key: ConnectionKey) => cards?.find(c => c.key === key), known = !!cards || !!error
+  const card = (key: ConnectionKey) => cardOf(cards, key), known = !!cards || !!error
   // A link to a card opens it, also when it is clicked a second time, and it lights up for a moment.
   useEffect(() => {
     const key = keyIn(location.hash)
     if (!known) return
-    requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' }))
+    requestAnimationFrame(() => document.getElementById(key ?? location.hash.slice(1))?.scrollIntoView({ block: 'start' }))
     if (!key) return
     setOpen(key)
     setLinked(key)

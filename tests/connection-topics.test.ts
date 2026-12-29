@@ -4,7 +4,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CARDS, CONNECTIONS, TOPICS, type ConnectionCard } from '../shared/connections.ts'
+import { aboutPart, cardOf, CARDS, CONNECTIONS, TOPICS, type ConnectionCard } from '../shared/connections.ts'
 import { COMPANIES } from '../shared/models.ts'
 import { ConnectionSettings } from '../web/src/features/settings/connections'
 import { SETTINGS_SECTIONS } from '../web/src/features/settings/sections'
@@ -17,6 +17,7 @@ vi.mock('../web/src/features/settings/github', () => ({ GithubSettings: () => 'I
 vi.mock('../web/src/features/settings/google', () => ({ GoogleSettings: () => 'Inside google' }))
 vi.mock('../web/src/features/settings/phone', () => ({ PhoneSettings: () => 'Inside phone' }))
 vi.mock('../web/src/features/settings/supabase', () => ({ SupabaseSettings: () => 'Inside supabase' }))
+vi.mock('../web/src/features/settings/perplexity', () => ({ PerplexitySettings: () => 'Inside both halves' }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const base = { detail: '', costs: null, problem: null, tries: '', accounts: [], test: null }
@@ -51,7 +52,7 @@ describe('the list of connections', () => {
   it('is found by every word people looked for it with', () => {
     const start = (words: string, typed: string) => words.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(typed))
     const found = (typed: string) => CARDS.filter(c => start(`${c.name} settings connect connection ${c.words}`, typed)).map(c => c.key as string)
-    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github' }
+    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github', web: 'perplexity', research: 'perplexity', perplexity: 'perplexity' }
     for (const [typed, key] of Object.entries(BY)) expect(found(typed), typed).toContain(key)
     const page = SETTINGS_SECTIONS.find(s => s.key === 'connections')!
     for (const typed of ['connect', 'integrations']) expect(start(`${page.label} ${page.words}`, typed)).toBe(true)
@@ -108,5 +109,29 @@ describe('the connections page', () => {
     expect(open()).toEqual(['supabase'])
     act(() => go('/settings/connections#email'))
     expect(open()).toEqual(['supabase'])
+  })
+  it('opens the one box of Perplexity from both of its addresses, also while it is folded away', () => {
+    for (const at of ['search', 'perplexity']) {
+      show({}, `/settings/connections#${at}`)
+      expect([open(), names().filter(n => n === 'Perplexity')], at).toEqual([['perplexity'], ['Perplexity']])
+      expect(box.textContent).toContain('Inside both halves')
+      act(() => root.unmount()); root = createRoot(box)
+    }
+    show()
+    act(() => go('/settings/connections#search'))
+    expect(open()).toEqual(['perplexity'])
+    click('Perplexity')
+    expect([open(), location.hash]).toEqual([[], ''])
+  })
+  it('says on that box what is on, and what is wrong with which half', () => {
+    const head = (on: Record<string, object>) => { show(on); const said = box.querySelector('#perplexity')?.textContent; act(() => root.unmount()); root = createRoot(box); return said }
+    const key = { text: aboutPart('search', 'Perplexity does not accept your key. Make a new one there and paste it.'), inside: true, fix: { label: 'Paste a new key' } }, credit = { text: aboutPart('perplexity', 'Your Perplexity account is out of credit. Add some there, or choose another model.'), inside: true, fix: { label: 'See what to do' } }
+    expect(head({ search: {} })).toMatch(/Pay per use.*AI search is onConnected$/)
+    expect(head({ perplexity: { detail: 'API key ending in 1111', costs: '$0.12 this month' } })).toMatch(/Pay per use.*AI chat is onConnected$/)
+    expect(head({ search: {}, perplexity: {} })).toMatch(/AI search and AI chat are onConnected$/)
+    expect(head({ search: { problem: key }, perplexity: {} })).toMatch(/AI chat is onNeeds youSomething is not working\. Perplexity does not accept your key for AI search\. Make a new one there and paste it\.Paste a new key$/)
+    expect(head({ search: { problem: key }, perplexity: { problem: credit } })).toMatch(/Needs you.*for AI search\..*out of credit for AI chat\..*See what to do$/)
+    expect(head({ search: {}, perplexity: { problem: { text: 'Perplexity is very busy right now.', quiet: true } } })).toMatch(/AI search and AI chat are on/)
+    expect([cardOf(cards(), 'perplexity')!.state, cardOf(undefined, 'perplexity')]).toEqual(['off', undefined])
   })
 })

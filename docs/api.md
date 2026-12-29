@@ -73,6 +73,36 @@ Live topics: `workflows` for automations, their people and the never-email list,
 
 **With a team** there are `TEAM_STEPS` (assign, followers), `TEAM_TRIGGERS` (assigned_changed, teammate_answered) and `TEAM_FIELDS` in `shared/workflows.ts`. Of these, alone there is what says whose something is: assign, assigned_changed, and whom a new task or opportunity is for. `fieldsOf(def, team)` gives the settings of a step, for the screen and for AI. `PATCH /workflows/:id` takes `openedAt` with `graph` and answers 409 `stale`. 403 `no_right` when a member has it send from somebody else's own mailbox or number.
 
+### AI research (`server/ai/research.ts`, `server/workflows/steps.ts`)
+The step `ai_research`. `config`: `prompt` (what to find out) and `output` (what to give back), both with merge tags, `accounts` (ids of accounts it may use), `goOn` (missing counts as true), `depth` (`quick`, `normal` when left out, `thorough`) and `model` (`fast` when left out, and it has to be able to use tools). It gives `{{steps.ai_research_1.text}}`, which reaches a later AI step fenced as outside text.
+
+| `depth` | Searches | Public pages | Pages of accounts, scrolling counted |
+|---|---|---|---|
+| `quick` | 1, a `fast` one | 0 | 5 |
+| `normal` | 3 | 3 | 10 |
+| `thorough` | 6 | 8 | 20 |
+
+- On its own AI only hears the name, company, websites and place of the person. Anything else is what `prompt` and `output` put in.
+- Its tools are `search_web`, `find_people` (not at `quick`), `read_page`, `open_account_page` and `scroll_down`. `read_page` only takes an address from a search, a page that was read, `prompt`, `output` or the websites on file.
+- With an account ticked and no Perplexity key it runs with the account pages alone.
+- Search fees count in what AI costs and in the limit per month.
+- The run is in `ai_runs`. Of an account page it keeps the address, the title and how much was read, not the text.
+- One look-up runs at a time, in a line of its own, so other AI steps do not stand behind it.
+- Only an owner may turn on or try a step that uses accounts (`borrowsAccounts` in `check.ts`). Trying it is 403 `no_right` for anybody else.
+- In a test run the searches and pages are real. Without a key and an account it only says what it would do.
+
+**What it waits for.** `state.label` is what the People tab says. When an appointment that was ahead begins while they wait, the step is skipped.
+
+| Label | When | They go on |
+|---|---|---|
+| Waiting for your computer | An account is ticked and the desktop app is not there | Once it has been there for 90 seconds. With `goOn: false` after Resume, and then at once |
+| Waiting for you to sign in to (name) | The account is signed out | Once somebody signed in again |
+| Waiting for Perplexity | No key, a refused one, no credit, or it did not answer a single search | Once it works. One person who can go tries for all every 15 minutes. Without a key, those with an account ticked go on |
+| Waiting for AI | It refused before anything was paid | The same, by step and model. When AI was switched off, everybody as soon as it is on again |
+| none | The CRM just started or is closing | After 15 seconds |
+
+With a team the first two say "the owner's computer" and "an owner". A computer that goes away in the middle of a look-up puts them back to waiting. A look-up that takes over 10 minutes is tried once more, then fails. One that the CRM was closed on three times fails too, and so does one that broke off three times after something was paid, or that Perplexity turned down three times. When the CRM closes or the run is stopped, a look-up ends before its next search or page.
+
 ## Never email (`server/routes/blocklist.ts`)
 | Route | Returns |
 |---|---|
@@ -460,6 +490,7 @@ Fields and numbers for automations, all in `server/services/metric-sources.ts`:
 | `POST /knowledge/github/connect` `{ mode: 'mac' }` or `{ mode: 'token', token }`, `POST /knowledge/github/disconnect` | same |
 | `GET /knowledge/github/repos?search=` | `{ name, private, description, updatedAt }[]` |
 | `GET /knowledge/github/folders?repo=` | `string[]` folders at the top of the repository |
+| `POST /knowledge/search/connect` `{ key }`, `POST /knowledge/search/disconnect` | `ConnectionCard[]`. The Perplexity key that AI research searches with, tried with one quick search and kept encrypted. Owner, with the password again |
 
 A public repository needs no connection: `repo` is `owner/name` or any address on github.com. Of a link with the pages below it, only the newest version and the main language of a page are read. A Google Docs, Sheets or Slides link is read as text when everyone with the link may see it. `error` on a source that is `ready` is a note for the owner, not a failure.
 
@@ -482,6 +513,26 @@ Types are in `shared/leads.ts`.
 | `POST /leads/app/open` | `{ ok: true }`. Opens the `Homou.app` in this folder, or the `CRM.app` from before it had that name |
 
 A file is handed on by address: `/workflows/new?file=<id>` and `/contacts?import=<id>`. `emailStatusOf(row)` reads what its columns say about an address, whatever the platform calls them.
+
+## Accounts and page work (`server/routes/accounts.ts`, `server/routes/leads.ts`)
+Sites the owner is signed in to, for AI research. Types are in `shared/accounts.ts`. The list is the setting `accounts`, the sign-ins stay in the desktop app. The live topic is `accounts`.
+
+| Route | Returns |
+|---|---|
+| `GET /accounts` | `Account[]`, for whoever may do automations. The other `/accounts` routes are for owners |
+| `POST /accounts` `{ id, name, url }` | `Account[]`. `id` is from `newAccountId()`, with the workspace in it for all but the first, and 400 for one of another workspace. `url` is a public https address. Counts as signed in |
+| `POST /accounts/:id/in` | `Account[]`. Signed in again, so who waits for it goes on |
+| `DELETE /accounts/:id` | `Account[]`. The app then empties its sign-in |
+| `GET /accounts/waiting` | `ResearchWaiting \| null`, for the bar at the top. `why` is `signed_out`, `resume`, `away` or `going`, in that order. `going` comes once people really go on, and stays while one of them does, an hour at most. `resume` and `going` only come from the computer that does the work |
+| `POST /accounts/resume` | `{ people }`: who waited with "Go on by itself" off goes on |
+| `GET /leads/app/pages?in=&now` | `PageNews` `{ job, gone, some, others }`, for the desktop app, only at the computer itself, as is the next one. Waits up to 50 seconds for a job, and answers at once without any account or with `now`. `gone`: accounts removed on purpose. `in`: the id of another workspace. Without it it is about the first one, and `others` names the rest. 404 for an id nobody has, 503 `away` while the CRM moves or the online one does not answer |
+| `POST /leads/app/pages/:id?in=` `PageAnswer` | `{ ok: true }` |
+
+- A job is `{ id, run, account: { id, url }, do: 'open', url }` or `do: 'scroll'`. The answer is `{ url, title, text, links, signedOut }` or `{ problem }`.
+- The computer is there while such a request is open or ended under 10 seconds ago, or a job it took has no answer yet. A job nobody took for 60 seconds is a problem, and so is one without an answer for two minutes: the app opens the pages of all workspaces one after another.
+- Each workspace has accounts, a line and people who wait of its own. The app keeps one request open for each. At home the first one passes `in` on (`pages` and `page` under `/inside`).
+- `askPage` (`server/services/pages.ts`) keeps private addresses (`PRIVATE_PATH`) and other sites closed: what is asked for, what comes back and the links in it.
+- The app only asks the server on its own computer. While the CRM is online that one passes both on, to `GET /api/host/pages` and `POST /api/host/pages/:id`, with the workspace in `x-homou-workspace`, and learns from `others` which ones were added there.
 
 ## Workspaces (`server/services/workspaces.ts`, `server/host/front.ts`, `server/host/threads.ts`)
 Each one is the whole CRM once more, with a database, files, team and connections of its own. The first one has the addresses, files and cookies it always had. Any other has an id of 8 characters (`WORKSPACE`), lives under `/w/<id>/` and keeps its data in `workspaces/<id>` of the data folder. The folders are the list.
@@ -518,6 +569,8 @@ There are two. The one people download has everything inside: `npm run app:build
 `npm run app` makes `Homou.app` for the CRM in this folder, `npm run app:dev` runs it without that. It is only a window: `server.ts` starts the usual server with the computer's own node, `sites.ts` holds the lead platforms, each a browser view with its own storage, and `main.ts` holds the window and checks everything a page asks for. The page talks to it through `window.crmApp` (`AppCommand` and `AppNews` in `shared/leads.ts`). `{ do: 'dictate', on }` starts and stops the dictation of the Mac in the box with the cursor, and `dictates` says whether the app can. A platform lies on top of the page, so nothing of the CRM can cover it: `web/src/features/leads/platform-view.tsx` puts a picture in its place while a menu or dialog is open. `CRM_PORT`, `CRM_DATA_DIR` and `CRM_WEB_PORT` (screens from `npm run dev`) work here too.
 
 A link with `target="_blank"` to an address under `/api` opens in a small window of the app, because the normal browser is not signed in when the CRM runs online. It has no `window.crmApp`. `/api/google/` and everything else goes to the normal browser. Electron reports `did-fail-load` with -3 when a page turned out to be a download, and that is no failure.
+
+**Accounts.** `window.crmApp.accounts` says that the app can read signed-in sites. Signing in uses the view of the lead platforms, with an id that starts with `account-` and storage of its own (`persist:<id>`), and a CSV downloaded there is no lead export. Three commands more, also while the CRM is online: `{ do: 'close', id }`, `{ do: 'signed-in', id }`, which answers `{ in, url }`: whether the view is past the sign-in, and the origin it stands at now, and `{ do: 'forget', id }`, which empties a sign-in at once, for a new account that is not saved after all. `pages.ts` asks `/api/leads/app/pages` for work and reads each page in a hidden window, one for each run and account. It only opens and scrolls, never leaves the site of the account, leaves out the boxes with messages, chats and notifications that lie over a page (`CHATS`), and closes 2 minutes after its last job. The computer stays awake from a job until 5 minutes after the last one.
 
 ## Ask AI additions (`server/routes/ai.ts`)
 | Route | Returns |
@@ -563,7 +616,7 @@ What to know when you change something:
 - **A hosted copy** can use the same steps: `bringUpToDate` lets one process update while the others wait, and refuses while an older one has the database open, and in Supabase only the holder of the work does.
 
 ## Connections and their tests (`server/routes/connections.ts`)
-`TOPICS` in `shared/connections.ts` is the list of everything the CRM can be connected to, by what a person wants it for, with the name, what it gives and what it costs. The page, the first-time setup, the checklist on Home, the search and `shared/needs.ts` all read it. Types are there too. `server/services/connection-tests.ts` knows how each connection is doing and what "Test it" does.
+`TOPICS` in `shared/connections.ts` is the list of everything the CRM can be connected to, by what a person wants it for, with the name, what it gives and what it costs. The page, the first-time setup, the checklist on Home, the search and `shared/needs.ts` all read it. Types are there too. `server/services/connection-tests.ts` knows how each connection is doing and what "Test it" does. Perplexity has two connections in one card, `search` and `perplexity` (`PARTS`), each with its own key, problem and test. `cardOf` puts them together for the screens, and `#search` opens the same card.
 
 | Route | Returns |
 |---|---|
@@ -639,7 +692,7 @@ Settings > Connections > Run it online. The CRM moves to the owner's own account
 
 All of it is for owners. Moving, coming back, downloading a copy, changing the memory and connecting Vercel ask for the password again, like connecting any account. All but the memory write one line into the log that only owners see (`moved` or `exported`, `detail.owners`). The line of coming back is written into the database that comes back (`noteReturn`), because the one here is replaced.
 
-What the two sides say to each other goes to the same addresses online, with `Authorization: Bearer <key>`: `GET state` `OnlineState`, `POST take` (`x-part`: `begin`, 1 to n, `end` or `cancel`), `POST open`, `POST pause`, `POST update`, `GET pack?at=`, `POST address`, `POST way-in`. The header `x-homou-workspace` says which workspace is meant, and without it the first one is. Whoever gets a question for another one answers 503, so it is asked again. The first one says `POST new`, `POST drop` and `POST open` to the others the same way, and another one says `POST go-on` to the first, with `x-homou-beside`, so nobody takes it for the computer. Without the right key they answer 401, and a copy without a key of its own is locked altogether.
+What the two sides say to each other goes to the same addresses online, with `Authorization: Bearer <key>`: `GET state` `OnlineState`, `POST take` (`x-part`: `begin`, 1 to n, `end` or `cancel`), `POST open`, `POST pause`, `POST update`, `GET pack?at=`, `POST address`, `POST way-in`, and for page work `GET pages`, `POST pages/:id`. The header `x-homou-workspace` says which workspace is meant, and without it the first one is. Whoever gets a question for another one answers 503, so it is asked again. The first one says `POST new`, `POST drop` and `POST open` to the others the same way, and another one says `POST go-on` to the first, with `x-homou-beside`, so nobody takes it for the computer. Without the right key they answer 401, and a copy without a key of its own is locked altogether.
 
 ## Teams (`server/routes/team.ts`, `server/routes/in.ts`, parts in `server/routes/crm.ts`)
 Types in `shared/team.ts`, what may be sent in `shared/inputs.ts`.

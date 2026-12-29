@@ -4,7 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import type { AppAbout, AppCommand, AppInfo, AppNews, Rect } from '../shared/leads.ts'
 import { homeOf } from './home.ts'
-import { addressOf, cannotWrite, closeOther, hasOwn, isUp, keep, logOf, startServer, stopServer, type Setup, type Trouble } from './server.ts'
+import * as pages from './pages.ts'
+import { addressOf, cannotWrite, closeOther, hasOwn, isOurs, isUp, keep, logOf, startServer, stopServer, type Setup, type Trouble } from './server.ts'
 import * as sites from './sites.ts'
 
 /**
@@ -89,13 +90,14 @@ async function ready() {
     if (window && window !== win && !window.isVisible()) item.once('done', () => { if (!window.isDestroyed()) window.close() })
   })
   sites.startSites({ window: () => win, place: () => placeOf(win!.webContents.getURL()), ask: askPlace, isCrm, tell, outside, menu: contextMenu })
+  pages.startPages({ crm: `${addressOf(setup.port)}/api`, free: () => !booting && !quitting, begins: () => stayAwake(true) })
   Menu.setApplicationMenu(menu())
   openWindow()
   await inside?.start({ data: setup.data!, notes: setup.notes, window: () => win, show, news, close: () => { quitting = true; win?.hide(); return stopServer(setup) }, open: async () => { quitting = false; show(); await boot() } })
   await boot()
   // The Dock and the sleep setting follow what the CRM knows. That it is still there is looked at more often.
   let beat = 0
-  setInterval(async () => { if (++beat % 4 === 0 || !await isUp(setup.port)) void look() }, 5_000)
+  setInterval(async () => { const up = await isUp(setup.port); if (++beat % 4 === 0 || !up) void look(); if (isOurs(setup, up)) pages.askForWork() }, 5_000)
   powerMonitor.on('resume', () => void look())
   // Another program can still stop it from turning off.
   powerMonitor.on('shutdown', () => { turningOff = true; setTimeout(() => { turningOff = false }, 60_000) })
@@ -280,8 +282,11 @@ async function look() {
   }
   missed = 0
   app.setBadgeCount(info.unread)
-  if (info.awake && awake == null) awake = powerSaveBlocker.start('prevent-app-suspension')
-  if (!info.awake && awake != null) { powerSaveBlocker.stop(awake); awake = null }
+  stayAwake(info.awake || pages.atWork())
+}
+function stayAwake(on: boolean) {
+  if (on && awake == null) awake = powerSaveBlocker.start('prevent-app-suspension')
+  if (!on && awake != null) { powerSaveBlocker.stop(awake); awake = null }
 }
 
 // ---- What the pages may ask. Everything is checked here, whatever the page sends. ----
@@ -306,7 +311,7 @@ ipcMain.handle('crm', (event, command: unknown) => {
   if (!isHome(event.senderFrame!.url) && !ANYWHERE.includes((command as { do?: string })?.do ?? '')) throw new Error('That only works while the CRM runs on this computer')
   return obey(command as Record<string, unknown>)
 })
-const ANYWHERE = ['outside', 'about', 'check', 'update', 'with-computer', 'look', 'home', 'open', 'place', 'picture', 'back', 'forward', 'reload', 'stop', 'go', 'zoom', 'find', 'keep', 'reveal', 'dictate', 'show']
+const ANYWHERE = ['outside', 'about', 'check', 'update', 'with-computer', 'look', 'home', 'open', 'place', 'picture', 'back', 'forward', 'reload', 'stop', 'go', 'zoom', 'find', 'keep', 'close', 'signed-in', 'forget', 'reveal', 'dictate', 'show']
 const word = (v: unknown, max = 4000) => { if (typeof v !== 'string' || v.length > max) throw new Error('That is not text'); return v }
 const idOf = (v: unknown) => { if (!/^[\w-]{1,64}$/.test(word(v))) throw new Error('That is not a platform'); return v as string }
 const web = (v: unknown) => { const url = word(v); if (!['http:', 'https:'].includes(URL.parse(url)?.protocol ?? '') || isCrm(url)) throw new Error('That is not a web address'); return url }
@@ -327,6 +332,9 @@ function obey(c: Record<string, unknown>): unknown {
     case 'zoom': return sites.zoom(idOf(c.id), step(c.by))
     case 'find': return sites.find(idOf(c.id), word(c.text, 500), step(c.step))
     case 'keep': if (!Array.isArray(c.ids)) throw new Error('That is not a list'); return sites.closeOthers(c.ids.map(idOf))
+    case 'close': sites.closeSite(idOf(c.id)); return pages.askSoon()
+    case 'signed-in': return pages.signedIn(idOf(c.id))
+    case 'forget': return sites.forget(idOf(c.id))
     case 'outside': return outside(web(c.url))
     case 'show': show(); return win?.webContents.focus()
     case 'about': return inside?.about() ?? null

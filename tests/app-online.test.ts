@@ -7,31 +7,39 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
 // The app whose CRM was put online: its window shows the online address, and the server on this computer has stopped. Without Electron itself.
 const ONLINE = 'https://studio-crm.example.com', place = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-app-online-'))
-const hoisted = vi.hoisted(() => ({ url: '', loaded: [] as string[], told: [] as { on: string }[], sent: [] as { url: string; method?: string; body: string; credentials?: string }[], handlers: new Map<string, (event: unknown, command: unknown) => unknown>(), actions: [] as string[], downloads: [] as ((event: unknown, item: unknown, contents: unknown) => void)[], status: 200, browser: [] as string[], opens: null as unknown as (link: { url: string }) => { action: string; overrideBrowserWindowOptions?: { webPreferences: object } }, saves: null as unknown as (event: unknown, item: unknown, contents: unknown) => void, made: null as unknown as (window: unknown) => void, menu: [] as { submenu: { label?: string; click: () => void }[] | unknown }[], front: null as unknown }))
+const hoisted = vi.hoisted(() => ({ url: '', loaded: [] as string[], told: [] as { on: string }[], sent: [] as { url: string; method?: string; body: string; credentials?: string }[], handlers: new Map<string, (event: unknown, command: unknown) => unknown>(), actions: [] as string[], downloads: [] as ((event: unknown, item: unknown, contents: unknown) => void)[], status: 200, browser: [] as string[], opens: null as unknown as (link: { url: string }) => { action: string; overrideBrowserWindowOptions?: { webPreferences: object } }, saves: null as unknown as (event: unknown, item: unknown, contents: unknown) => void, made: null as unknown as (window: unknown) => void, menu: [] as { submenu: { label?: string; click: () => void }[] | unknown }[], front: null as unknown, awake: [] as string[], cleared: [] as string[] }))
 vi.mock('electron', () => {
   const nothing = new Proxy(function () {} as object, { get: (_t, key) => (key === 'then' || key === Symbol.toPrimitive ? undefined : nothing), apply: () => nothing, construct: () => nothing }) as any
   const contents = (own: object) => new Proxy({ isDestroyed: () => false, getZoomFactor: () => 1, getTitle: () => '', navigationHistory: { canGoBack: () => false, canGoForward: () => false }, ...own } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing })
   const frame = { get url() { return hoisted.url } }, page = contents({ mainFrame: frame, getURL: () => hoisted.url, send: (_channel: string, news: { on: string }) => { hoisted.told.push(news) }, setWindowOpenHandler: (fn: typeof hoisted.opens) => { hoisted.opens = fn }, on: (what: string, fn: never) => { if (what === 'did-create-window') hoisted.made = fn; return nothing } })
-  const win = new Proxy({ webContents: page, loadURL: async (url: string) => { hoisted.url = url }, contentView: { addChildView() {} } } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing })
+  const win = new Proxy({ webContents: page, loadURL: async (url: string) => { hoisted.url = url }, contentView: { addChildView() {}, removeChildView() {} } } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing })
   return {
     app: new Proxy({ isPackaged: false, getVersion: () => '1.0.0', getPath: () => process.env.CRM_DATA_DIR, requestSingleInstanceLock: () => true, whenReady: async () => {} } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing }),
     BrowserWindow: Object.assign(function () { return win }, { fromWebContents: (of: { window?: object }) => of?.window ?? win, getFocusedWindow: () => hoisted.front }),
     WebContentsView: function () { let at = ''; return { webContents: contents({ getURL: () => at, loadURL: async (url: string) => { at = url; hoisted.loaded.push(url) } }), setVisible() {}, setBackgroundColor() {}, getVisible: () => true, setBounds() {} } },
     session: {
       defaultSession: new Proxy({ fetch: async (url: string, init: RequestInit = {}) => { hoisted.sent.push({ url, method: init.method, body: Buffer.from(init.body as Uint8Array).toString(), credentials: init.credentials }); return Response.json({ id: 'file-1' }, { status: hoisted.status }) }, on: (what: string, fn: never) => { if (what === 'will-download') hoisted.saves = fn } } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing }),
-      fromPartition: () => new Proxy({ on: (what: string, fn: never) => { if (what === 'will-download') hoisted.downloads.push(fn) } } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing }),
+      fromPartition: (name: string) => new Proxy({ clearData: async () => { hoisted.cleared.push(name) }, on: (what: string, fn: never) => { if (what === 'will-download') hoisted.downloads.push(fn) } } as Record<string, unknown>, { get: (t, key) => t[key as string] ?? nothing }),
     },
-    ipcMain: { handle: (channel: string, fn: never) => { hoisted.handlers.set(channel, fn) } }, nativeTheme: { shouldUseDarkColors: false }, screen: nothing, Menu: { sendActionToFirstResponder: (action: string) => { hoisted.actions.push(action) }, buildFromTemplate: (items: typeof hoisted.menu) => { hoisted.menu = items }, setApplicationMenu() {} }, clipboard: nothing, dialog: nothing, powerMonitor: nothing, powerSaveBlocker: nothing, shell: { openExternal: async (url: string) => { hoisted.browser.push(url) } }, systemPreferences: nothing, Tray: nothing, nativeImage: nothing,
+    ipcMain: { handle: (channel: string, fn: never) => { hoisted.handlers.set(channel, fn) } }, nativeTheme: { shouldUseDarkColors: false }, screen: nothing, Menu: { sendActionToFirstResponder: (action: string) => { hoisted.actions.push(action) }, buildFromTemplate: (items: typeof hoisted.menu) => { hoisted.menu = items }, setApplicationMenu() {} }, clipboard: nothing, dialog: nothing, powerMonitor: nothing, powerSaveBlocker: { start: (how: string) => { hoisted.awake.push(how); return 7 }, stop: (id: number) => { hoisted.awake.push(`stop ${id}`) } }, shell: { openExternal: async (url: string) => { hoisted.browser.push(url) } }, systemPreferences: nothing, Tray: nothing, nativeImage: nothing,
   }
 })
+const work = { inApp: false, polls: 0, jobs: [] as object[], answers: [] as object[] }
 /** What the CRM on this computer still answers while it is away. */
-const home = http.createServer((q, r) => { const said = q.url === '/api/health' ? { ok: true, app: 'homou-crm', pid: 1 } : q.url === '/api/host' ? { phase: 'away', address: ONLINE } : null; r.writeHead(said ? 200 : 503, { 'content-type': 'application/json' }); r.end(JSON.stringify(said ?? { code: 'away' })) })
+const home = http.createServer((q, r) => {
+  if (q.method === 'POST') { let text = ''; q.on('data', part => { text += part }).on('end', () => { work.answers.push({ to: q.url, crm: q.headers['x-crm'], ...JSON.parse(text) }); r.end('{}') }); return }
+  const asks = !!q.url?.startsWith('/api/leads/app/pages'), job = (asks && work.jobs.shift()) || null
+  if (asks) work.polls++
+  const said = q.url === '/api/health' ? { ok: true, app: 'homou-crm', pid: 1, inApp: work.inApp } : q.url === '/api/host' ? { phase: 'away', address: ONLINE } : q.url === '/api/leads/app' ? { unread: 0, awake: false } : asks ? { job, gone: [], some: !!job } : null
+  r.writeHead(said ? 200 : 503, { 'content-type': 'application/json' }); r.end(JSON.stringify(said ?? { code: 'away' }))
+})
+let beat: () => Promise<void>
 let page: { mainFrame: object }
 const asks = (command: object, url = `${ONLINE}/leads`) => { hoisted.url = url; return hoisted.handlers.get('crm')!({ sender: page, senderFrame: page.mainFrame }, command) }
 beforeAll(async () => {
   await new Promise<void>(done => home.listen(0, '127.0.0.1', done))
   Object.assign(process.env, { CRM_PORT: String((home.address() as AddressInfo).port), CRM_DATA_DIR: place })
-  vi.spyOn(globalThis, 'setInterval').mockImplementation(() => 0 as never)
+  vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: typeof beat) => { beat = fn; return 0 }) as never)
   await import('../desktop/main.ts')
   const { BrowserWindow } = await import('electron')
   page = new BrowserWindow().webContents
@@ -51,6 +59,36 @@ it('still lets nobody else ask, and keeps what is about the data here for the CR
   expect(() => asks({ do: 'dictate', on: true }, 'https://somebody.example.org/')).toThrow('Only the CRM can ask that')
   expect(hoisted.actions).toEqual([])
   expect(() => asks({ do: 'bring' })).toThrow('only works while the CRM runs on this computer')
+})
+it('signs in to an account in the window of the CRM online too, and closes it again', async () => {
+  const id = 'account-made-up-1', { polls } = work
+  expect(asks({ do: 'open', id, url: 'https://social.example.com/' })).toMatchObject({ id })
+  expect(hoisted.loaded.pop()).toBe('https://social.example.com/')
+  await expect(asks({ do: 'signed-in', id })).resolves.toEqual({ in: false, url: 'https://social.example.com' })
+  asks({ do: 'close', id })
+  await expect(async () => asks({ do: 'signed-in', id })).rejects.toThrow('not open')
+  await vi.waitFor(() => expect(work.polls).toBe(polls + 1))
+  await asks({ do: 'forget', id })
+  expect(hoisted.cleared).toEqual([`persist:${id}`])
+})
+it('reads pages for the CRM on this computer from its beat, and keeps the computer awake until five minutes after', async () => {
+  await vi.waitFor(() => expect(beat).toBeTypeOf('function'))
+  work.jobs.push({ id: 'page-1', run: 'run-1', account: { id: 'account-made-up-1', url: 'https://social.example.com' }, do: 'scroll' })
+  expect(hoisted.awake).toEqual([])
+  await beat()
+  await vi.waitFor(() => expect(work.answers).toEqual([{ to: '/api/leads/app/pages/page-1', crm: '1', problem: 'No page of this account is open' }]))
+  expect(hoisted.awake).toEqual(['prevent-app-suspension'])
+  const now = Date.now(), later = vi.spyOn(Date, 'now'), look = async () => { for (let i = 0; i < 4; i++) await beat(); await new Promise(done => setTimeout(done, 200)) }
+  await look()
+  expect(hoisted.awake).toEqual(['prevent-app-suspension'])
+  later.mockReturnValue(now + 301_000); await look()
+  expect(hoisted.awake).toEqual(['prevent-app-suspension', 'stop 7'])
+  const { polls } = work
+  work.inApp = true; later.mockReturnValue(now + 900_000); await look()
+  expect(work.polls).toBe(polls)
+  work.inApp = false; await look()
+  expect(work.polls).toBe(polls + 1)
+  later.mockRestore()
 })
 it('starts and stops the dictation of the Mac for the CRM online too', () => {
   asks({ do: 'dictate', on: true }); asks({ do: 'dictate', on: false })

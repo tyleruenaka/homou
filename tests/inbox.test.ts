@@ -223,6 +223,11 @@ describe('a data folder that is not complete', () => {
     expect(await (await req('GET', '/connections')).json()).toMatchObject({ claude: { connected: false } })
     expect(getSetting('ai')).toMatchObject({ paused: true })
     removeSetting('ai')
+    for (const key of ['search_key', 'search_trouble', 'ai_key_perplexity']) broken(key)
+    forgetLostSecrets()
+    expect(alerts()).toContain('Connect Perplexity again')
+    expect([getSetting('search_key'), getSetting('search_trouble')]).toEqual([null, null])
+    removeSetting('ai_companies')
   })
   it('keeps files it does not know for 30 days, and brings them back with their row', () => {
     const removed = path.join(DATA_DIR, 'files-removed'), old = (file: string, days: number) => { const at = new Date(Date.now() - days * 24 * HOUR); fs.utimesSync(file, at, at) }

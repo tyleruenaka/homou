@@ -12,6 +12,7 @@ import { asCrm, changed, currentActor } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getAccount, getSetting, removeSetting, setSetting } from '../lib/settings.ts'
 import { notify } from '../services/activity.ts'
+import { listAccounts } from '../services/accounts.ts'
 import { listAppointments, listCalendars } from '../services/calendars.ts'
 import { listResults } from '../services/call-results.ts'
 import { statsByWorkflow } from '../services/email-report.ts'
@@ -28,7 +29,7 @@ import { sections } from '../services/step-sections.ts'
 import { listTags } from '../services/tags.ts'
 import { companyFields, contactFields, opportunityFields } from '../../shared/fields.ts'
 import { dealAgain } from './boxes.ts'
-import { checkWorkflow } from './check.ts'
+import { borrowsAccounts, checkWorkflow } from './check.ts'
 import { checkClock } from './clock.ts'
 import { advance, insertRun, stopRuns } from './engine.ts'
 import { locate } from './graph.ts'
@@ -252,7 +253,7 @@ export function deletedThings(g: WorkflowGraph): Problem[] {
   const paths = new Set([...contactFields(all), ...companyFields(all), ...opportunityFields(all)].map(f => f.path))
   const known: Partial<Record<ConfigField['input'], Set<string>>> = {
     tags: ids(tags), pipeline: ids(pipelines), stage: ids(pipelines.flatMap(p => p.stages)), calendar: ids(listCalendars()), workflow: ids(listWorkflows()), agent: ids(db.select({ id: agents.id }).from(agents).all()),
-    smart_list: ids(asCrm(() => listSmartLists('contact'))), files: ids(listFiles()), custom_value: new Set(listValues().map(v => v.key)), date_field: paths, fields: paths, field_values: paths, extract_fields: paths, call_results: ids(listResults().filter(r => !r.gone)),
+    smart_list: ids(asCrm(() => listSmartLists('contact'))), files: ids(listFiles()), custom_value: new Set(listValues().map(v => v.key)), date_field: paths, fields: paths, field_values: paths, extract_fields: paths, call_results: ids(listResults().filter(r => !r.gone)), accounts: ids(listAccounts()),
   }
   const check = (item: WorkflowTrigger | WorkflowStep, name: string, fields: ConfigField[], at: Pick<Problem, 'stepId' | 'triggerId'>) => {
     for (const f of fields) {
@@ -287,9 +288,11 @@ export function startTest(workflowId: string, contactId: string, stepId?: string
   if (!w.draft.steps.length) throw new AppError('Add at least one step first')
   const only = stepId ? locate(w.draft, stepId)?.step : null
   if (stepId && !only) throw notFound('Step')
+  const graph = only ? { ...w.draft, steps: [{ ...only, disabled: false, branches: only.branches?.map(b => ({ ...b, steps: [] })) }] } : w.draft
+  if (borrowsAccounts(graph)) throw new AppError('Only an owner can try an automation that uses signed-in accounts', { status: 403, code: 'no_right' })
   // Version 0 is never live. Old ones go, along with their test runs.
   db.delete(workflowVersions).where(and(eq(workflowVersions.workflowId, workflowId), eq(workflowVersions.version, 0), lt(workflowVersions.createdAt, Date.now() - 86_400_000))).run()
-  const version = db.insert(workflowVersions).values({ workflowId, version: 0, graph: only ? { ...w.draft, steps: [{ ...only, disabled: false, branches: only.branches?.map(b => ({ ...b, steps: [] })) }] } : w.draft, settings: w.settings }).returning().get()
+  const version = db.insert(workflowVersions).values({ workflowId, version: 0, graph, settings: w.settings }).returning().get()
   // Stands in for what the trigger would have brought along.
   const brings = new Set(w.draft.triggers.flatMap(t => triggerDef(t.type)?.scopes ?? []))
   const deals = brings.has('opportunity') ? listOpportunities({ contactId }).sort((a, b) => b.createdAt - a.createdAt) : []

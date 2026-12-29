@@ -102,6 +102,7 @@ export type AppCommand =
   | { do: 'find'; id: string; text: string; step: -1 | 0 | 1 }
   /** The platforms on the list. Any other that is open closes. */
   | { do: 'keep'; ids: string[] }
+  | { do: 'close' | 'signed-in' | 'forget'; id: string }
   /** In the normal browser. */
   | { do: 'outside'; url: string }
   /** Shows a file the app saved in Finder. */
@@ -133,4 +134,4 @@ export type AppNews =
   | { on: 'about'; about: AppAbout }
   | { on: 'go'; to: string }
 /** `window.crmApp`, only there inside the desktop app. */
-export type AppBridge = { /** The window can be see-through. Missing in an app from before there was glass. */ glass?: boolean; dictates?: boolean; send(command: AppCommand): Promise<unknown>; listen(fn: (news: AppNews) => void): () => void }
+export type AppBridge = { /** The window can be see-through. Missing in an app from before there was glass. */ glass?: boolean; dictates?: boolean; accounts?: boolean; send(command: AppCommand): Promise<unknown>; listen(fn: (news: AppNews) => void): () => void }

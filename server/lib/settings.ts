@@ -61,7 +61,7 @@ export function forgetLostSecrets() {
   if (!lost.length) return
   for (const name of lost) removeSetting(name)
   const ais = COMPANIES.filter(c => lost.includes(`ai_key_${c}`) || lost.includes(`ai_plan_${c}`))
-  const what = [lost.includes('phone') && 'Twilio', lost.some(name => name.startsWith('google')) && 'Google', lost.includes('ai_key') && 'Claude', ...ais.map(c => COMPANY[c].name), lost.includes('cloud') && 'Cloudflare', lost.includes('github_token') && 'GitHub'].filter(Boolean)
+  const what = [...new Set([lost.includes('phone') && 'Twilio', lost.some(name => name.startsWith('google')) && 'Google', lost.includes('ai_key') && 'Claude', ...ais.map(c => COMPANY[c].name), lost.includes('cloud') && 'Cloudflare', lost.includes('github_token') && 'GitHub', lost.includes('search_key') && 'Perplexity'].filter(Boolean))]
   // Practice mode would quietly swallow what used to go out for real.
   if (lost.includes('phone') || lost.includes('google_tokens')) setSetting('practice_mode', false)
   if (lost.includes('ai_key')) setSetting('ai', { ...getSetting<object>('ai'), mode: null, keyHint: null })

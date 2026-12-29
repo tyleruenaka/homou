@@ -10,12 +10,14 @@ import type { AppNews, Rect, SiteState } from '../shared/leads.ts'
  * own, so a sign-in lasts and one platform never sees another, or the CRM.
  */
 export type Host = { window: () => BrowserWindow | null; place: () => string; ask: (place: string, path: string, init: RequestInit) => Promise<Response>; isCrm: (url: string) => boolean; tell: (news: AppNews) => void; outside: (url: string) => void; menu: (contents: WebContents) => void }
-type Site = { view: WebContentsView; state: SiteState; looking: string }
+type Site = { view: WebContentsView; home: string; state: SiteState; looking: string }
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
-const sites = new Map<string, Site>(), dressedSessions = new Set<Session>(), saved = new Map<string, string>(), places = new Map<string, string>()
+const sites = new Map<string, Site>(), sessions = new Map<string, Session>(), saved = new Map<string, string>(), places = new Map<string, string>()
 let host: Host, shown: string | null = null
 export const startSites = (h: Host) => { host = h }
+export const quiet = new WeakSet<WebContents>()
+export const isAccount = (id: string) => /^account-[\w-]{8,48}$/.test(id)
 
 const isWeb = (url: string) => ['http:', 'https:'].includes(URL.parse(url)?.protocol ?? '')
 const hostOf = (url: string) => URL.parse(url)?.hostname ?? ''
@@ -47,18 +49,20 @@ const PLAIN: BrowserWindowConstructorOptions = {
   fullscreen: false, simpleFullscreen: false, kiosk: false, enableLargerThanScreen: false, modal: false, parent: undefined, type: undefined, icon: undefined,
 }
 // Whoever opens one dialog after the other can be made to stop.
-const PREFS: WebPreferences = { safeDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
-function sessionOf(id: string): Session {
-  const ses = session.fromPartition(`persist:lead-${id}`)
-  if (dressedSessions.has(ses)) return ses
-  dressedSessions.add(ses)
+export const PREFS: WebPreferences = { safeDialogs: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: true }
+export function sessionOf(id: string): Session {
+  const known = sessions.get(id)
+  if (known) return known
+  const ses = session.fromPartition(isAccount(id) ? `persist:${id}` : `persist:lead-${id}`)
+  sessions.set(id, ses)
   // Copy buttons work. Camera, microphone, location, notifications and the rest are a no, without a question.
-  const may = (permission: string) => permission === 'clipboard-sanitized-write'
-  ses.setPermissionRequestHandler((_contents, permission, answer) => answer(may(permission)))
-  ses.setPermissionCheckHandler((_contents, permission) => may(permission))
-  ses.on('will-download', (_event, item, contents) => {
+  const may = (contents: WebContents | null, permission: string) => permission === 'clipboard-sanitized-write' && !(contents && quiet.has(contents))
+  ses.setPermissionRequestHandler((contents, permission, answer) => answer(may(contents, permission)))
+  ses.setPermissionCheckHandler(may)
+  ses.on('will-download', (event, item, contents) => {
+    if (contents && quiet.has(contents)) return event.preventDefault()
     const window = contents && BrowserWindow.fromWebContents(contents)
-    catchDownload(item, id)
+    catchDownload(item, isAccount(id) ? null : id)
     // It was only opened to start the download.
     if (window && window !== host.window() && !contents.getURL().startsWith('http')) item.once('done', () => { if (!window.isDestroyed()) window.close() })
   })
@@ -155,7 +159,7 @@ export function openSite(id: string, url: string): SiteState {
   shown = id
   if (known) { tell(known); return known.state }
   const view = new WebContentsView({ webPreferences: { ...PREFS, session: sessionOf(id) } }), contents = view.webContents
-  const site: Site = { view, looking: '', state: { id, url, title: '', loading: true, ready: false, back: false, forward: false, zoom: 1, problem: null, found: null } }
+  const site: Site = { view, home: url, looking: '', state: { id, url, title: '', loading: true, ready: false, back: false, forward: false, zoom: 1, problem: null, found: null } }
   sites.set(id, site)
   view.setVisible(false)
   view.setBackgroundColor('#ffffff')
@@ -197,7 +201,7 @@ export async function pictureOfSite(): Promise<string | null> {
   const image = await site.view.webContents.capturePage(undefined, { stayHidden: true }).catch(() => null)
   return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : null
 }
-const of = (id: string) => { const site = sites.get(id); if (!site) throw new Error('That platform is not open'); return site }
+export const of = (id: string) => { const site = sites.get(id); if (!site) throw new Error('That platform is not open'); return site }
 export function move(id: string, way: 'back' | 'forward' | 'reload' | 'stop') {
   const site = of(id), { webContents: c } = site.view
   if (way === 'back') c.navigationHistory.goBack()
@@ -232,10 +236,25 @@ export const siteInUse = (focused: boolean) => { const site = shown ? sites.get(
 export const hideSites = () => { for (const { view } of sites.values()) view.setVisible(false) }
 /** Closes what was taken off the list. */
 export function closeOthers(ids: string[]) {
-  for (const [id, { view }] of sites) if (!ids.includes(id)) { host.window()?.contentView.removeChildView(view); view.webContents.close(); sites.delete(id); if (shown === id) shown = null }
+  for (const id of sites.keys()) if (!ids.includes(id)) closeSite(id)
 }
+export function closeSite(id: string) {
+  const view = sites.get(id)?.view
+  if (!view) return
+  host.window()?.contentView.removeChildView(view)
+  view.webContents.close()
+  sites.delete(id)
+  if (shown === id) shown = null
+}
+const kept = () => path.join(app.getPath('userData'), 'Partitions')
 /** Forgets the sign-ins of platforms that are no longer on the list. Before anything is opened, so Undo still works until the next start. */
 export function sweep(ids: string[]) {
-  const dir = path.join(app.getPath('userData'), 'Partitions')
+  const dir = kept()
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (name.startsWith('lead-') && !ids.includes(name.slice(5))) fs.rmSync(path.join(dir, name), { recursive: true, force: true })
+}
+export async function forget(id: string) {
+  if (!isAccount(id)) return
+  closeSite(id)
+  const ses = sessions.get(id)
+  if (ses) await ses.clearData(); else fs.rmSync(path.join(kept(), id), { recursive: true, force: true })
 }
