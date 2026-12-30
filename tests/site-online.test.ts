@@ -229,7 +229,7 @@ describe('putting a website online', () => {
   it('reads a picture only when Cloudflare asks for it, a few at a time', async () => {
     const many = await siteWith('Gallery', 'Pictures'), add = (n: number, size: number) => uploadTo(many.id, { path: `/media/${n}.png`, data: Buffer.alloc(size, n), mime: 'image/png' }), MB = 1024 * 1024
     for (let n = 1; n < 13; n++) add(n, 2 * MB)
-    const read = vi.spyOn(fs, 'readFileSync'), reads = () => read.mock.calls.filter(([p]) => String(p).includes('/files/')).length, uploads = () => fake.calls.filter(c => c.path.endsWith('/assets/upload')), before = uploads().length
+    const read = vi.spyOn(fs, 'readFileSync'), reads = () => read.mock.calls.filter(([p]) => /[\\/]files[\\/]/.test(String(p))).length, uploads = () => fake.calls.filter(c => c.path.endsWith('/assets/upload')), before = uploads().length
     const { url } = await publishSite(many.id)
     expect(reads()).toBe(12)
     expect(Math.max(...uploads().slice(before).map(c => [...(c.body as FormData)].reduce((sum, [, f]) => sum + (f as File).size, 0)))).toBeLessThan(11.5 * MB)
