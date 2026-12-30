@@ -88,6 +88,8 @@ const person = (on: string, label: string): FieldDef[] => [
 export const assignedFields = (s: FieldSources): FieldDef[] => (others(s) ? person('assigned', 'Assigned person') : [])
 /** The teammate a meeting is with. Only with a team. */
 export const hostFields = (s: FieldSources): FieldDef[] => (others(s) ? person('host', 'Person of the meeting') : [])
+export const knowledgeFields = ({ knowledge = [] }: { knowledge?: { title: string; enabled: boolean; agentIds: string[] | null; tagKeys: string[] }[] }, every = false): FieldDef[] =>
+  knowledge.filter(s => !s.agentIds && (every || s.enabled)).flatMap(s => (every ? s.tagKeys : s.tagKeys.slice(-1)).map(key => ({ path: `knowledge.${key}`, label: s.title, kind: 'text' })))
 export const accountFields: FieldDef[] = [
   f('user.name', 'Your name', 'text', { mergeOnly: true }), f('user.first_name', 'Your first name', 'text', { mergeOnly: true }), f('user.email', 'Your email', 'email', { mergeOnly: true }), f('user.phone', 'Your phone', 'phone', { mergeOnly: true }),
   f('location.name', 'Business name', 'text', { mergeOnly: true }), f('location.website', 'Business website', 'url', { mergeOnly: true }), f('location.address', 'Business address', 'text', { mergeOnly: true }),

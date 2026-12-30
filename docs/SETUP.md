@@ -345,6 +345,8 @@ A step in an automation. Write what to find out and what you want back, and late
 2. Pick the site or type its address.
 3. Sign in on its own page, then click **Done**.
 
+It also looks in your **Company knowledge**, so a prompt can name a file you added there. To point it at exactly one note, link, file or repository, pick it under **Company knowledge** in the { } menu of the prompt.
+
 What to know:
 - AI only opens pages there and scrolls, up to 5, 10 or 20 times by how deep. It never clicks, types, posts or sends, and the pages for messages, notifications and settings stay closed.
 - The sign-in stays in the app on that computer. What AI reads there goes to the company behind your AI.

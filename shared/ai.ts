@@ -43,7 +43,7 @@ export type AgentReport = {
   needsYou: AgentHandOver[]
 }
 /** `progress`: pages or files read so far while it is being read. `total` is null until it is known. */
-export type KnowledgeView = Knowledge & { progress: { done: number; total: number | null } | null }
+export type KnowledgeView = Knowledge & { tagKeys: string[]; progress: { done: number; total: number | null } | null }
 /** One piece of knowledge that fits a question, with the text around it. */
 export type KnowledgeHit = { sourceId: string; source: string; kind: Knowledge['kind']; /** Web address, page of a file or path in a repository. */ path: string; title: string; line: number | null; text: string }
 export type GithubStatus = { connected: boolean; login: string | null; /** Connected through the GitHub tool on this computer, and not with a pasted token. */ viaMac: boolean; /** That tool is signed in, so connecting is one click. */ macAvailable: boolean; tokenUrl: string }

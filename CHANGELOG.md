@@ -1,5 +1,16 @@
 # What changed
 
+## 1.5.0
+
+**AI and what your company knows**
+- **AI uses your Company knowledge everywhere:** AI research, AI write and AI decide in automations, suggested replies, emails, forms and websites. Before, mostly Ask AI and your agents did. Name a file in a prompt and AI finds it.
+- **Every note, link, file and repository has a tag.** Pick it in the { } menu of an AI step, and AI goes by exactly that. They are made by themselves, and all of them stand under Settings, Custom values. A new title does not break an automation.
+- Code is only looked at by Ask AI, your agents and AI research, or where you put its tag. A message to a person cannot hold such a tag, and an automation says so before you turn it on.
+- An AI step of an automation can go without all this: More options, "Give it your business knowledge".
+
+**Automations**
+- **Make the panel beside the steps wider:** drag its edge. It keeps its width, one for emails and one for everything else.
+
 ## 1.4.0
 
 **Websites**

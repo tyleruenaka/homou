@@ -12,10 +12,9 @@ import { neverEmail } from '../services/never-email.ts'
 import { findOpportunity, listOpportunities } from '../services/opportunities.ts'
 import { listNotes, listTasks } from '../services/tasks.ts'
 import { getAccount } from '../lib/settings.ts'
-import { knowledgeFor } from '../services/knowledge.ts'
 import { fence, inline, when } from './voice.ts'
 
-export type ContextParts = { conversation?: boolean; notes?: boolean; knowledge?: boolean }
+export type ContextParts = { conversation?: boolean; notes?: boolean }
 
 export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: getAccount().currency, maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 export const contactLink = (c: { id: string; name: string }) => `[${inline(c.name).replace(/[[\]]/g, '')}](/contacts/${c.id})`
@@ -49,9 +48,9 @@ export function describeContact(ids: ContextIds, parts: ContextParts = {}): stri
     // Notes can come from an import or hold pasted messages, so they count as outside text too.
     c && parts.notes && list('Notes', listNotes({ contactId: c.id }).slice(0, 10).map(n => `${when(n.createdAt)}\n${fence('a note on file', n.body, 1500)}`)),
     c && parts.conversation && `Conversation so far, oldest first:\n${conversationText(listMessages({ contactId: c.id, limit: 30 }), c.name) || 'Nothing yet.'}`,
-    parts.knowledge && knowledgeFor(c ? listMessages({ contactId: c.id, limit: 30 }).findLast(m => m.direction === 'in' && m.channel !== 'call')?.body : ''),
   ].filter(Boolean).join('\n\n')
 }
+export const lastWords = (contactId: string) => listMessages({ contactId, limit: 30 }).findLast(m => m.direction === 'in' && m.channel !== 'call')?.body
 const list = (title: string, lines: string[]) => (lines.length ? `${title}:\n${lines.map(l => `- ${l}`).join('\n')}` : '')
 
 /** Which texts do not go out by themselves. */

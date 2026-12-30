@@ -11,6 +11,7 @@ import { getSetting, removeSetting, setSetting } from '../lib/settings.ts'
 import { every } from '../lib/ticker.ts'
 import { latest, readRepo, repoName } from '../providers/github.ts'
 import { fileName, getRobots, getSitemap, getWeb, sameSite, takeApart, textAddress, webAddress, whyNot, type Robots, type WebReply } from '../providers/web.ts'
+import { slug } from './fields.ts'
 import { getFile, readFile } from './files.ts'
 import { inOrder } from './search.ts'
 
@@ -34,11 +35,11 @@ type Input = z.infer<typeof knowledgeInput>
 
 const get = (id: string) => { const row = db.select().from(knowledge).where(eq(knowledge.id, id)).get(); if (!row) throw notFound('Source'); return row }
 const progress = new Map<string, { done: number; total: number | null }>()
-const view = (k: Knowledge): KnowledgeView => ({ ...k, progress: k.status === 'working' ? progress.get(k.id) ?? { done: 0, total: null } : null })
+const view = (k: Knowledge, tags = tagKeysById()): KnowledgeView => ({ ...k, tagKeys: tags.get(k.id) ?? [], progress: k.status === 'working' ? progress.get(k.id) ?? { done: 0, total: null } : null })
 const removed = (k: Knowledge) => k.agentIds?.length === 0
 const all = () => db.select().from(knowledge).orderBy(inOrder(knowledge.title)).all().filter(k => !removed(k))
 /** With an agent: its own sources and the company's. */
-export const listKnowledge = (agentId?: string): KnowledgeView[] => all().filter(k => !agentId || !k.agentIds || k.agentIds.includes(agentId)).map(view)
+export const listKnowledge = (agentId?: string, tags = tagKeysById()): KnowledgeView[] => all().filter(k => !agentId || !k.agentIds || k.agentIds.includes(agentId)).map(k => view(k, tags))
 export const getKnowledge = (id: string) => view(get(id))
 
 function firstTitle(kind: Knowledge['kind'], { url, fileId, repo }: KnowledgeConfig) {
@@ -52,6 +53,19 @@ function checked(kind: Knowledge['kind'], config: KnowledgeConfig): KnowledgeCon
   if (kind === 'repo') { if (!config.repo) throw new AppError('Choose a repository from the list'); return { repo: repoName(config.repo), folders: config.folders ?? [] } }
   return {}
 }
+type Named = Pick<Knowledge, 'kind' | 'title'>
+function freeKey({ kind, title }: Named, taken: Set<string>) {
+  const name = kind === 'repo' ? title.split('/').at(-1)! : (kind === 'file' ? title.replace(/\.\w+$/, '') : title).replace(/\([^)]*\)/g, ''), base = slug(name) || slug(title) || kind
+  for (let n = 1; ; n++) { const key = n > 1 ? `${base}_${n}` : base; if (!taken.has(key)) return key }
+}
+function tagKeysById() {
+  const rows = db.select().from(knowledge).all().sort((a, b) => (a.id < b.id ? -1 : 1)), taken = new Set(rows.flatMap(k => k.config.tagKeys ?? []))
+  return new Map(rows.map(k => { const keys = k.config.tagKeys ?? [freeKey(k, taken)]; for (const key of keys) taken.add(key); return [k.id, keys] }))
+}
+function keysAfter(named: Named, id?: string) {
+  const all = tagKeysById(), own = id ? all.get(id) ?? [] : [], key = freeKey(named, new Set([...all].flatMap(([of, keys]) => (of === id ? [] : keys))))
+  return [...own.filter(k => k !== key), key]
+}
 export function addKnowledge({ kind = 'note', title, body = '', enabled = true, agentIds = null, config = {} }: Input): KnowledgeView {
   const clean = checked(kind, config), name = title || firstTitle(kind, clean)
   if (kind === 'note' && !title) throw new AppError('Give it a title')
@@ -60,7 +74,7 @@ export function addKnowledge({ kind = 'note', title, body = '', enabled = true, 
   // Reading the same thing twice would only fill the answers with doubles. Whoever may use it is what changes.
   if (same?.status === 'failed') start(same.id)
   if (same) return saveKnowledge(same.id, { enabled: true, agentIds: agentIds && same.agentIds ? [...new Set([...same.agentIds, ...agentIds])] : null })
-  const row = db.insert(knowledge).values({ kind, title: name, body: kind === 'note' ? body : '', enabled, agentIds, config: clean, status: kind === 'note' ? 'ready' : 'working' }).returning().get()
+  const row = db.insert(knowledge).values({ kind, title: name, body: kind === 'note' ? body : '', enabled, agentIds, config: { ...clean, tagKeys: keysAfter({ kind, title: name }) }, status: kind === 'note' ? 'ready' : 'working' }).returning().get()
   if (kind === 'note') saveNote(row); else start(row.id)
   changed('knowledge')
   return getKnowledge(row.id)
@@ -68,7 +82,7 @@ export function addKnowledge({ kind = 'note', title, body = '', enabled = true, 
 export function saveKnowledge(id: string, { title, body, enabled, agentIds, config }: Input): KnowledgeView {
   const before = get(id)
   const next = config && before.kind !== 'note' ? { ...before.config, ...checked(before.kind, { ...before.config, ...config }), commit: undefined } : undefined
-  const row = db.update(knowledge).set({ title, enabled, agentIds, ...(before.kind === 'note' ? { body } : {}), ...(next ? { config: next } : {}) }).where(eq(knowledge.id, id)).returning().get()
+  const row = db.update(knowledge).set({ title, enabled, agentIds, ...(before.kind === 'note' ? { body } : {}), config: title && title !== before.title ? { ...next ?? before.config, tagKeys: keysAfter({ kind: before.kind, title }, id) } : next }).where(eq(knowledge.id, id)).returning().get()
   if (row.kind === 'note' && (title !== undefined || body !== undefined)) saveNote(row)
   // Put back after it was removed halfway.
   if (next || (row.status === 'working' && !going.has(id) && !removed(row))) start(id)
@@ -188,7 +202,8 @@ async function read(id: string) {
   try {
     const job = { id, config: k.config, title: k.title, stop: stop.signal, step }
     const done = await (k.kind === 'link' ? readLink(job) : k.kind === 'file' ? readFileSource(job) : readRepoSource(job))
-    save({ status: 'ready', error: done.note ?? null, itemCount: done.items, syncedAt: Date.now(), ...(done.config ? { config: { ...k.config, ...done.config } } : {}), ...(done.title && get(id).title === firstTitle(k.kind, k.config) ? { title: done.title.slice(0, 300) } : {}) })
+    const now = get(id), title = done.title && now.title === firstTitle(k.kind, k.config) ? done.title.slice(0, 300) : undefined
+    save({ status: 'ready', error: done.note ?? null, itemCount: done.items, syncedAt: Date.now(), title, ...((done.config || title) && { config: { ...now.config, ...done.config, ...(title && { tagKeys: keysAfter({ kind: k.kind, title }, id) }) } }) })
   } catch (err) {
     if (stop.signal.aborted) return
     if (!(err instanceof AppError)) console.error('[knowledge]', err instanceof Error ? err.message : err)
@@ -394,16 +409,17 @@ export function readHere(ids?: string[]) {
 // ---- Finding things ----
 
 const LITTLE = new Set('a an and are as at be but by can could did do does for from get had has have how i if in into is it its me my not of on or our out should so than that the their them then there these they this to us was we were what when where which who why will with would you your'.split(' '))
+const wordsOf = (text: string) => [...new Set(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])]
 /** Any of the words may fit, and a page that has more of them comes first. The start of a word is enough: "cancel" finds "cancellation". */
 function matchFor(question: string) {
-  const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])].slice(0, 40), telling = words.filter(w => !LITTLE.has(w) && (w.length > 1 || /\d/.test(w)))
+  const words = wordsOf(question).slice(0, 40), telling = words.filter(w => !LITTLE.has(w) && (w.length > 1 || /\d/.test(w)))
   const use = telling.length ? telling : words
   // People say "reset password", code says resetPassword or reset_password.
   const joined = use.slice(0, -1).flatMap((w, i) => [`${w}${use[i + 1]}`, `${w}_${use[i + 1]}`])
   return [...use, ...joined].map(w => `"${w}"${w.length > 3 ? '*' : ''}`).join(' OR ')
 }
-type Scope = { /** Only what this agent may know. Left out: everything. */ agentId?: string | null; /** Only what the whole company shares. */ companyOnly?: boolean; only?: 'text' | 'code' }
-const within = ({ agentId, companyOnly, only }: Scope) => all().filter(k => k.enabled && (!k.agentIds || (!companyOnly && (!agentId || k.agentIds.includes(agentId)))) && (!only || (only === 'code') === (k.kind === 'repo')))
+type Scope = { /** Only what this agent may know. Left out: everything. */ agentId?: string | null; /** Only what the whole company shares. */ companyOnly?: boolean; only?: 'text' | 'code'; sourceId?: string }
+const within = ({ agentId, companyOnly, only, sourceId }: Scope) => all().filter(k => k.enabled && (!sourceId || k.id === sourceId) && (!k.agentIds || (!companyOnly && (!agentId || k.agentIds.includes(agentId)))) && (!only || (only === 'code') === (k.kind === 'repo')))
 type Row = { id: number; sourceId: string; path: string; title: string; part: number; line: number | null; text: string }
 const COLUMNS = 'c.id, c.source_id as sourceId, c.path, c.title, c.part, c.line, c.text'
 const MOST = 5
@@ -414,7 +430,9 @@ const BESIDE = /(^|\/)(tests?|__tests__|specs?|fixtures|migrations)\/|\.(test|sp
 export function searchKnowledge(query: string, { limit = 6, ...scope }: Scope & { limit?: number } = {}): KnowledgeHit[] {
   const sources = new Map(within(scope).map(k => [k.id, k])), match = matchFor(query)
   if (!sources.size || !match) return []
-  const found = sqlite.prepare(`select ${COLUMNS} from knowledge_fts f join knowledge_chunks c on c.id = f.rowid where knowledge_fts match ? and c.source_id in (select value from json_each(?)) order by bm25(knowledge_fts, 6.0, 3.0, 1.0) limit 40`).all(match, JSON.stringify([...sources.keys()])) as Row[]
+  const ids = JSON.stringify([...sources.keys()]), { first, last } = sqlite.prepare('select min(id) first, max(id) last from knowledge_chunks where source_id in (select value from json_each(?))').get(ids) as { first: number | null; last: number | null }
+  if (first === null) return []
+  const found = sqlite.prepare(`select ${COLUMNS} from knowledge_fts f join knowledge_chunks c on c.id = f.rowid where knowledge_fts match ? and f.rowid between ? and ? and c.source_id in (select value from json_each(?)) order by bm25(knowledge_fts, 6.0, 3.0, 1.0) limit 40`).all(match, first, last, ids) as Row[]
   const beside = (r: Row) => Number(sources.get(r.sourceId)!.kind === 'repo' && BESIDE.test(r.path))
   found.sort((a, b) => beside(a) - beside(b))
   const taken = new Map<string, Set<number>>(), out: KnowledgeHit[] = []
@@ -457,6 +475,7 @@ export function findPage(name: string, scope: Scope) {
 }
 /** Whether this agent, or anyone, has code to look at. */
 export const hasRepo = (agentId?: string | null) => within({ agentId, only: 'code' }).length > 0
+export const companyHas = (only: 'text' | 'code') => within({ companyOnly: true, only }).length > 0
 /** Whether a text names a file of a repository this agent reads. */
 export function namesCode(text: string, agentId: string) {
   const names = [...new Set(text.split(/[\s"'`<>()[\]{},;:|]+/).map(w => w.replace(/^[./]+|[.!?]+$/g, '')).filter(w => w.length < 300 && /\.[a-z][a-z\d]{0,9}$/i.test(w)))].slice(0, 50)
@@ -496,10 +515,21 @@ export const companyKnowledge = () => textOf('What you know about the business',
 /** Only for this agent. */
 export const agentKnowledge = (agentId: string) => textOf('What you know for this job', all().filter(k => k.enabled && k.agentIds?.includes(agentId)))
 /** For a prompt without tools: the notes, and what fits the question from everything else the company shares. */
-export function knowledgeFor(question = '') {
-  const { full, rest } = split(within({ companyOnly: true, only: 'text' })), looked = new Set(rest.map(k => k.id))
-  const found = question.trim() && looked.size ? searchKnowledge(question.slice(0, 1000), { companyOnly: true, only: 'text', limit: 8 }).filter(h => looked.has(h.sourceId)).slice(0, 4) : []
-  return [full.length && `What you know about the business:\n\n${full.join('\n\n')}`, found.length && `From the business's own pages and files, picked for what they asked:\n${found.map(hitText).join('\n')}`].filter(Boolean).join('\n\n')
+export function knowledgeFor(...questions: (string | undefined)[]) {
+  const { full, rest } = split(within({ companyOnly: true, only: 'text' })), looked = new Set(rest.map(k => k.id)), asked = questions.flatMap(q => (q?.trim() ? [q] : []))
+  const titleWords = new Set(rest.flatMap(k => wordsOf(k.title)).filter(w => !LITTLE.has(w)))
+  const hits = looked.size ? asked.flatMap(q => searchKnowledge([...wordsOf(q).filter(w => titleWords.has(w)), q.slice(0, 1000)].join(' '), { companyOnly: true, only: 'text', limit: 8 }).filter(h => looked.has(h.sourceId)).slice(0, Math.ceil(4 / asked.length))) : []
+  const found = [...new Map(hits.map(h => [h.text, hitText(h)])).values()]
+  return { notes: full.length ? `What you know about the business:\n\n${full.join('\n\n')}` : '', found: found.length ? `From the business's own pages and files, picked because they may help:\n${found.join('\n')}` : '' }
+}
+const WHOLE = 30_000, MOST_PIECES = 100
+export function sourceOfTag(key: string) { const tags = tagKeysById(); return within({ companyOnly: true }).find(k => tags.get(k.id)!.includes(key)) }
+export function taggedKnowledge(key: string, question: string) {
+  const k = sourceOfTag(key)
+  if (!k) return ''
+  const rows = db.select().from(chunks).where(eq(chunks.sourceId, k.id)).limit(MOST_PIECES).all().sort((a, b) => a.id - b.id), text = rows.map((r, i) => `${k.kind === 'repo' && r.path !== rows[i - 1]?.path ? `${r.path}\n` : ''}${r.text}`).join('\n\n')
+  if (rows.length < MOST_PIECES && text.length <= WHOLE) return text && (k.kind === 'note' ? `## ${k.title}\n${text}\n` : fence(k.title, text, WHOLE))
+  return `Parts of "${inline(k.title)}":\n${searchKnowledge(question, { sourceId: k.id, limit: 5 }).map(hitText).join('\n') || '(Nothing in it fits this.)'}\n`
 }
 /** Pages and files can hold words of others, so they are fenced. What the owner wrote down is not. */
 export const hitText = (h: KnowledgeHit) => (h.kind === 'note' ? `## ${h.source}\n${h.text}` : fence(`${h.source === h.title ? '' : `${h.source}, `}${h.title}${h.path && h.path !== h.title ? ` (${h.path}${h.line ? `, from line ${h.line}` : ''})` : ''}`, h.text, 7000))

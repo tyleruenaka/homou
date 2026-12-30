@@ -14,7 +14,7 @@ import { getContact } from '../services/contacts.ts'
 import { listMessages } from '../services/conversations.ts'
 import { acting, alone } from '../services/members.ts'
 import { askJson, askText, assertReady } from './client.ts'
-import { describeContact } from './context.ts'
+import { describeContact, lastWords } from './context.ts'
 import { parseJson } from './models.ts'
 import { getTool, parseArgs, todayText, type Tool } from './all-tools.ts'
 import { useAs } from './use-as.ts'
@@ -64,7 +64,7 @@ function openTimes() {
 export async function draftReply({ contactId, channel, instruction }: { contactId: string; channel: 'sms' | 'email'; instruction?: string }): Promise<ReplyDraft> {
   const contact = getContact(contactId)
   const { data, runId } = await askJson({
-    kind: 'reply', title: `Reply to ${contact.name}`, contactId,
+    kind: 'reply', title: `Reply to ${contact.name}`, contactId, knowledge: [lastWords(contactId), instruction],
     schema: z.object({
       body: z.string().describe('The message, ready to send'), subject: z.string().describe('For a new email. Blank for a text, or when continuing an email thread'),
       notes: z.string().describe('What the owner should check or fill in, in one short sentence. Blank when nothing is missing. The changes you suggest are only buttons, so never say that one was made'),
@@ -79,7 +79,7 @@ export async function draftReply({ contactId, channel, instruction }: { contactI
 
 You can also suggest changes to the CRM:
 ${actionsGuide()}`,
-    prompt: [nowLine(), describeContact({ contactId }, { conversation: true, notes: true, knowledge: true }), openTimes(), `Write the ${channel === 'sms' ? 'text' : 'email'}.${instruction ? ` The owner wants it to say this: ${instruction}` : ''}`].filter(Boolean).join('\n\n'),
+    prompt: [nowLine(), describeContact({ contactId }, { conversation: true, notes: true }), openTimes(), `Write the ${channel === 'sms' ? 'text' : 'email'}.${instruction ? ` The owner wants it to say this: ${instruction}` : ''}`].filter(Boolean).join('\n\n'),
   })
   // The composer fills merge tags. A customer who talks AI into writing one must not get the value.
   return { runId, body: data.body.trim().replace(/\{{2,}/g, '{'), ...(channel === 'email' && data.subject ? { subject: data.subject } : {}), notes: data.notes, actions: usable(contactId, data.actions).slice(0, 3) }
@@ -114,7 +114,7 @@ export async function writeAbout(website: string, text = ''): Promise<{ text: st
   assertReady()
   const site = await readBusiness(website).catch(err => { throw err instanceof AppError ? unreadable(err.message) : err })
   const { data } = await askJson({
-    kind: 'other', title: 'About your business', schema: z.object({ about: z.string().describe('The text. Blank when the pages do not say what the business does') }),
+    kind: 'other', title: 'About your business', knowledge: false, schema: z.object({ about: z.string().describe('The text. Blank when the pages do not say what the business does') }),
     system: `You write down what a business does, from its own website. The owner checks it, and from then on every AI in the CRM reads it before it writes to a customer.
 - 60 to 150 words in plain sentences, from the owner's side: "We ...". What they do, for whom, where, what it costs if the pages say so, and what makes them different.
 - Only facts from the pages. No slogans, no praise, and nothing about the website itself.

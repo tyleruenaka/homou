@@ -14,6 +14,7 @@ import { listCalendars } from '../services/calendars.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
 import { listForms } from '../services/forms.ts'
+import { listKnowledge } from '../services/knowledge.ts'
 import { listSmartLists } from '../services/lists.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { alone, isHere, team } from '../services/members.ts'
@@ -23,12 +24,13 @@ import { listWorkflows } from '../workflows/index.ts'
 import { askText } from './client.ts'
 import { COLD, TAGS, wordingId } from './email-write.ts'
 import { parseJson } from './models.ts'
+import { inline } from './voice.ts'
 
 /** What exists in this account, read once per draft. */
 function account() {
   const sources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars() }, teammates = team().filter(isHere).map(p => ({ id: p.id, name: p.name }))
   return {
-    ...sources, team: teammates, together: !alone(), workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), files: listFiles(), results: listResults().filter(r => !r.gone), accounts: listAccounts(), forms: listForms(),
+    ...sources, team: teammates, together: !alone(), workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), knowledge: listKnowledge().filter(k => k.enabled && !k.agentIds), files: listFiles(), results: listResults().filter(r => !r.gone), accounts: listAccounts(), forms: listForms(),
     fields: [...contactFields(sources), ...companyFields(sources), ...opportunityFields(sources), ...appointmentFields(sources), ...messageFields, ...formFields, ...nowFields],
   }
 }
@@ -87,7 +89,7 @@ function accountText(a: Account) {
   const known = new Map(a.fields.map(f => [f.path, f]))
   return [
     list('Tags', a.tags.map(t => t.name)), list('Pipelines', a.pipelines.map(p => `${p.name} (id ${p.id}), stages ${p.stages.map(s => `${s.name} (id ${s.id})`).join(', ')}`)), list('Calendars', a.calendars.map(c => `${c.name} (id ${c.id})`)),
-    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Forms', a.forms.map(f => `${f.name} (${f.kind}, id ${f.id})${f.ends && f.ends.length > 1 ? `, results ${f.ends.map(e => `${e.title} (id ${e.id})`).join(', ')}` : ''}`)), list('Accounts AI research can use', a.accounts.map(x => x.name)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), ...(a.together ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
+    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Forms', a.forms.map(f => `${f.name} (${f.kind}, id ${f.id})${f.ends && f.ends.length > 1 ? `, results ${f.ends.map(e => `${e.title} (id ${e.id})`).join(', ')}` : ''}`)), list('Accounts AI research can use', a.accounts.map(x => x.name)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), list('Company knowledge. AI steps know what fits by themselves. To point one at a source, put its tag in the prompt. The tags work in no other step', a.knowledge.map(k => `${inline(k.title)} {{knowledge.${k.tagKeys.at(-1)}}}`)), ...(a.together ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
     `Fields: ${[...known.values()].filter(f => !f.path.endsWith('_id') || f.filterOnly).map(f => `${f.path} (${f.kind}${f.options && f.options.length <= 12 && !['contact.tag_ids', 'opportunity.stage_id', 'opportunity.pipeline_id', 'appointment.calendar_id'].includes(f.path) ? `: ${f.options.map(o => o.value).join('|')}` : ''}${f.mergeOnly ? ', merge tag only' : f.filterOnly ? ', filter only' : ''})`).join('; ')}; emails.<step id>.opened, .clicked, .answered, .sent (checkbox, filter only)`,
     `Operators by kind: ${Object.entries(OPERATORS).map(([k, ops]) => `${k}: ${ops.join(', ')}`).join('; ')}. The dates "in_last_days", "not_in_last_days" and "in_next_days" take a number. "between" and "not_between" take {"start": "HH:MM", "end": "HH:MM"}, so after hours is right_now.clock not_between the working hours.`,
   ].join('\n')
@@ -284,7 +286,7 @@ export async function draftWorkflow({ prompt, graph, list: forList, model }: { p
   const a = account(), hidden = graph && hideHeaders(graph)
   const task = `This account has:\n${accountText(a)}\n\n${hidden ? `The automation as it is now${forList ? ', for a list of people' : ''}:\n${JSON.stringify(hidden.shown)}\n\nA value like "(kept private 1)" stands for one you do not get to see. Leave it as it is.\n\nChange it like this, and keep everything else exactly the same, ids included:\n${prompt}` : `Build this automation:\n${prompt}`}`
   const ask = async (text: string) => {
-    const reply = await askText({ kind: 'other', title: graph ? 'Change an automation' : 'Write an automation', system: system(a.together), prompt: text, model })
+    const reply = await askText({ kind: 'other', title: graph ? 'Change an automation' : 'Write an automation', system: system(a.together), prompt: text, model, knowledge: [prompt] })
     const raw = parseJson(reply.text.slice(reply.text.indexOf('{'), reply.text.lastIndexOf('}') + 1))
     if (!raw || typeof raw !== 'object') return { said: reply.text, raw: null, problems: ['The answer was not one valid JSON object'], graph: null, lost: [] }
     const built = build(raw, a, graph)

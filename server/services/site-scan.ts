@@ -208,7 +208,7 @@ async function readByAi(g: Ground): Promise<Verdicts | null> {
   ].filter(Boolean).join('\n'), key = hashOf(prompt)
   if (known.has(key)) return known.get(key)!
   const found = await askJson({
-    kind: 'other', title: 'Check of a website for texting', schema: readShape, timeoutMs: 90_000,
+    kind: 'other', title: 'Check of a website for texting', knowledge: false, schema: readShape, timeoutMs: 90_000,
     system: `You look at the website of a US business the way a carrier's reviewer does before the business may send texts (A2P 10DLC). Say no only when you are sure, and explain it in plain words without jargon. The rules about boxes, links and wording are checked elsewhere, so only judge these:
 - business: does it say what the business sells or does, for a stranger to understand?
 - name: does it belong to the business that will be registered, and not to a software company, a listing or somebody else? Another name customers know is fine.

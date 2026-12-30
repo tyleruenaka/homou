@@ -69,7 +69,7 @@ const every = z.object({
 export async function planForm(ask: string, kind: FormKind): Promise<{ name: string | undefined; content: FormContent }> {
   const { one } = FORM_WORDS[kind], a = getAccount(), prompt = `Business: ${a.businessName || 'not named'}\n\nWrite this ${one}:\n${ask}`
   const go = async (more = '') => {
-    const { data } = await askJson({ kind: 'other', title: `Write a ${one}`, schema: every, system: `You write a ${one} for the website of a small business.\n${FORM_RULES}\nEvery part has to be there: leave text blank and lists empty where they do not fit, max and points 0 and result blank where there are none, and onlyIf with a blank question for what everybody is asked.\n${TRUTH}\nWrite in the language the owner writes in.`, prompt: prompt + more, timeoutMs: 180_000 })
+    const { data } = await askJson({ kind: 'other', title: `Write a ${one}`, knowledge: [ask], schema: every, system: `You write a ${one} for the website of a small business.\n${FORM_RULES}\nEvery part has to be there: leave text blank and lists empty where they do not fit, max and points 0 and result blank where there are none, and onlyIf with a blank question for what everybody is asked.\n${TRUTH}\nWrite in the language the owner writes in.`, prompt: prompt + more, timeoutMs: 180_000 })
     const content = toContent(data, kind)
     return { data, content, problems: problemsOf(content, kind) }
   }

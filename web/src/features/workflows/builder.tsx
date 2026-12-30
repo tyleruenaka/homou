@@ -12,6 +12,7 @@ import { Page } from '@/components/app/page'
 import { TabBar, TabButton } from '@/components/app/tab-bar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { StatsTab } from '@/features/stats/stats-tab'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -55,7 +56,7 @@ const cardButton = (id: string) => document.querySelector<HTMLElement>(`[data-ca
 const focusCard = (id: string) => requestAnimationFrame(() => cardButton(id)?.focus({ preventScroll: true }))
 /** A new step starts with writing, when its first setting is a blank text box. */
 const focusNew = (id: string, card = true) => requestAnimationFrame(() => {
-  const first = document.querySelector('[data-panel] [id^="cfg-"]:not(#cfg-cc)'), blank = (first instanceof HTMLTextAreaElement || (first instanceof HTMLInputElement && first.type === 'text')) && !first.value ? first : document.querySelector<HTMLElement>('[data-panel] .tiptap:has(.is-editor-empty)')
+  const first = document.querySelector('[data-step-panel] [id^="cfg-"]:not(#cfg-cc)'), blank = (first instanceof HTMLTextAreaElement || (first instanceof HTMLInputElement && first.type === 'text')) && !first.value ? first : document.querySelector<HTMLElement>('[data-step-panel] .tiptap:has(.is-editor-empty)')
   ;(blank ?? (card ? cardButton(id) : null))?.focus({ preventScroll: true })
 })
 const TABS = ['people', 'stats', 'settings'] as const
@@ -198,7 +199,7 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
   keys.current = e => {
     const target = e.target as HTMLElement
     if (tab !== 'steps' || document.querySelector('[role=dialog],[role=menu],[role=alertdialog],[role=listbox]')) return
-    const command = e.metaKey || e.ctrlKey, onCanvas = !target.closest('[data-panel]'), box = target.closest('input,textarea,select,[contenteditable=true]')
+    const command = e.metaKey || e.ctrlKey, onCanvas = !target.closest('[data-step-panel]'), box = target.closest('input,textarea,select,[contenteditable=true]')
     const run = (fn: () => void) => { e.preventDefault(); fn() }
     if (box) {
       // Browsers undo these boxes one letter at a time. The email editor has an undo of its own.
@@ -227,6 +228,8 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
   // ---- Screen ----
   const step_ = find(graph, selected)?.step, open = !!selected && (!!step_ || graph.triggers.some(t => t.id === selected)), email = step_?.type === 'send_email' && !test.open
   const side = test.open ? <TestPanel test={test} /> : open ? <ItemPanel /> : null
+  const panel = email ? 'email' : 'step', [widths, setWidths, widthsPending] = usePref<{ step?: number; email?: number }>('automation-panels', {}), columns = useRef<HTMLDivElement>(null)
+  const saveWidth = () => { const width = columns.current?.querySelector(`#automation-${panel}`)?.getBoundingClientRect().width; if (width) setWidths({ ...widths, [panel]: Math.round(width) }) }
   const closeSide = () => (test.open ? test.close() : select(null))
   const openTab = (next: string | null) => { test.close(); setOpen({ id: null, branch: null }); setParam({ tab: next, step: null, w: null, run: null, at: null, show: null, status: null, person: null, q: null, sort: null }, false) }
   const on = state === 'on', pending = state !== 'draft' && state !== 'off' && (save !== 'saved' || workflow.hasUnpublishedChanges)
@@ -284,14 +287,18 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
           {tab === 'people' ? <div className="min-h-0 flex-1"><PeopleTab workflow={workflow} onAdd={addPeople} /></div>
             : tab === 'stats' ? <div className="min-h-0 flex-1 overflow-y-auto"><StatsTab workflow={workflow} /></div>
             : tab === 'settings' ? <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6"><SettingsTab workflow={workflow} /></div> : (
-            <div className="flex min-h-0 flex-1">
-              <div className="@container relative min-w-0 flex-1 overflow-hidden">
-                {lines ? <><Outline people={!!workflow.settings.sending} />{!isMobile && <ListTools />}</> : <Canvas layout={layout} focus={test.now ?? selected} />}
-                {!test.open && <AskAi ai={ai} review={shown} onReview={setReview} />}
-              </div>
-              {isMobile ? (
-                <Sheet open={!!side} onOpenChange={o => { if (!o) closeSide() }}><SheetContent data-panel className={cn('w-full gap-0 [&>button]:hidden', !email && 'sm:max-w-md')} onOpenAutoFocus={e => e.preventDefault()}><SheetTitle className="sr-only">{test.open ? 'Test' : 'Step settings'}</SheetTitle><SheetDescription className="sr-only">Changes save by themselves.</SheetDescription>{side}</SheetContent></Sheet>
-              ) : side && <aside data-panel aria-label={test.open ? 'Test' : 'Step settings'} className={cn('flex shrink-0 flex-col border-l bg-background transition-none', email ? 'w-[57%] max-w-[60rem]' : 'w-96 max-w-[60%]')}>{side}</aside>}
+            <div ref={columns} className="min-h-0 flex-1">
+              <ResizablePanelGroup orientation="horizontal" onLayoutChanged={(_, { isUserInteraction }) => { if (isUserInteraction) requestAnimationFrame(saveWidth) }}>
+                <ResizablePanel id="automation-steps" minSize={280}>
+                  <div className="@container relative h-full overflow-hidden">
+                    {lines ? <><Outline people={!!workflow.settings.sending} />{!isMobile && <ListTools />}</> : <Canvas layout={layout} focus={test.now ?? selected} />}
+                    {!test.open && <AskAi ai={ai} review={shown} onReview={setReview} />}
+                  </div>
+                </ResizablePanel>
+                {!isMobile && side && !widthsPending && <ResizableHandle data-step-panel aria-label="Resize the settings" />}
+                {!isMobile && side && !widthsPending && <ResizablePanel key={panel} id={`automation-${panel}`} defaultSize={widths[panel] ?? (email ? Math.min(960, window.innerWidth / 2) : 384)} minSize={320} groupResizeBehavior="preserve-pixel-size"><aside data-step-panel aria-label={test.open ? 'Test' : 'Step settings'} className="flex h-full flex-col bg-background">{side}</aside></ResizablePanel>}
+              </ResizablePanelGroup>
+              {isMobile && <Sheet open={!!side} onOpenChange={o => { if (!o) closeSide() }}><SheetContent data-step-panel className={cn('w-full gap-0 [&>button]:hidden', !email && 'sm:max-w-md')} onOpenAutoFocus={e => e.preventDefault()}><SheetTitle className="sr-only">{test.open ? 'Test' : 'Step settings'}</SheetTitle><SheetDescription className="sr-only">Changes save by themselves.</SheetDescription>{side}</SheetContent></Sheet>}
             </div>
           )}
         </div>

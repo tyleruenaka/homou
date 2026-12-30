@@ -192,7 +192,7 @@ const verdict = z.object({ ok: z.boolean().describe('False only when a reviewer 
 async function readByClaude(f: RegistrationForm, t: RegistrationTexts, list: RegistrationCheck[], fitAt: number, own: (field: 'description' | 'samples') => Place) {
   if (!claudeReady()) return
   const found = await askJson({
-    kind: 'other', title: 'Check of the text registration', schema: z.object({ samples: verdict, affiliates: verdict, topics: verdict }),
+    kind: 'other', title: 'Check of the text registration', knowledge: false, schema: z.object({ samples: verdict, affiliates: verdict, topics: verdict }),
     system: `You check a US business texting registration (A2P 10DLC) the way a carrier's reviewer does. Say no only when you are sure, and explain it in plain words without jargon.
 - samples: do the sample texts fit the kind of campaign and the description? When a mixed campaign speaks of offers, one is an offer and one a reminder or an answer. Without offers it needs none. Square brackets such as [First name] are fine.
 - affiliates: does the wording suggest that numbers come from or go to affiliates, partners or bought lists? Saying that this does not happen is good.

@@ -6,7 +6,6 @@ import { AppError } from '../lib/errors.ts'
 import { getWorkflow } from '../workflows/runs.ts'
 import { toPlain } from '../services/email-text.ts'
 import { askJson } from './client.ts'
-import { knowledgeText } from './voice.ts'
 
 /** For emails to people who do not know the owner. Also given to whoever writes a whole automation. */
 export const COLD = `They go to people who do not know the owner yet. Each one is written by a person to one person.
@@ -36,8 +35,8 @@ export async function writeEmail({ workflowId, stepId, prompt, model }: { workfl
   const shown = (words: Wording[], thread?: string) => words.filter(x => toPlain(x.html).trim()).map((x, i) => `${words.length > 1 ? `Wording ${wordingLetter(i)}\n` : ''}${thread === 'reply' ? '(a reply in the same thread)' : `Subject: ${x.subject}`}\n${toPlain(x.html).trim()}`).join('\n\n')
   const starts = w.draft.triggers.map(t => triggerDef(t.type)?.description).filter(Boolean), before = earlier.map(e => ({ name: e.name, text: shown(wordingsOf(e.step), threadOf(w.draft, e.step)) })).filter(e => e.text), current = shown(now, reply ? 'reply' : 'new')
   const { data } = await askJson({
-    kind: 'other', title: 'Write an email', schema: answer, effort: 'medium', model,
-    system: ['You write one email of an automation for the owner.', list ? COLD : WARM, `${TAGS}${list ? ` ${ROTATE}` : ''}`, knowledgeText()].filter(Boolean).join('\n\n'),
+    kind: 'other', title: 'Write an email', schema: answer, effort: 'medium', model, knowledge: [prompt],
+    system: ['You write one email of an automation for the owner.', list ? COLD : WARM, `${TAGS}${list ? ` ${ROTATE}` : ''}`].join('\n\n'),
     prompt: [
       `The automation "${w.name}"${list ? ' writes to a list of people' : starts.length ? ` starts by itself: ${starts.join(', or ')}` : ' is for people the owner adds'}. This is email ${here.number} of ${emails.length}.`,
       before.length && `What they got before it:\n\n${before.map(e => `${e.name}\n${e.text}`).join('\n\n---\n\n')}`,

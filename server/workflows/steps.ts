@@ -9,11 +9,11 @@ import { aboutPart } from '../../shared/connections.ts'
 import { lookUp, needOfTag, needText, NEEDS, type NeedKey, type UseKey } from '../../shared/needs.ts'
 import type { Give, SendAs, Speaker, Who } from '../../shared/team.ts'
 import type { AiRun, ConditionGroup, WaitFor, Workflow, WorkflowGraph, WorkflowRun, WorkflowSettings, WorkflowStep } from '../../shared/types.ts'
-import { ANY_VALUE, durationMs, emailsAList, resultsOf, stepDef, type Duration, type ExtractField, type FieldValue, type KeyValue } from '../../shared/workflows.ts'
+import { ANY_VALUE, durationMs, emailsAList, isSwitchedOn, resultsOf, stepDef, type Duration, type ExtractField, type FieldValue, type KeyValue } from '../../shared/workflows.ts'
 import { runAgent } from '../ai/agents.ts'
 import { requestApproval } from '../ai/approvals.ts'
 import { aiInTrouble, aiSettings, askJson, askText, assertReady, claudeReady } from '../ai/client.ts'
-import { describeContact } from '../ai/context.ts'
+import { describeContact, lastWords } from '../ai/context.ts'
 import { research } from '../ai/research.ts'
 import { agents, aiRuns, approvals, appointments, calls, conversations, db, files, messages, opportunities, stages, tags, tasks, workflowPeople, workflowRuns } from '../db/index.ts'
 import { changed, emit } from '../lib/bus.ts'
@@ -306,8 +306,9 @@ async function ask<T>(c: Visit, call: () => Promise<T>): Promise<{ answer: T } |
 }
 const idsOf = (c: Visit) => ({ contactId: c.run.contactId, opportunityId: c.run.opportunityId, appointmentId: c.run.appointmentId, messageId: c.vars.messageId })
 function aiCall(c: Visit, instructions: string) {
-  const about = c.run.contactId ? describeContact(idsOf(c), { conversation: !!c.config.includeConversation, notes: !!c.config.includeNotes, knowledge: !!c.config.includeKnowledge }) : ''
-  return { kind: 'workflow' as const, model: c.config.model, contactId: c.run.contactId, title: `${getWorkflow(c.run.workflowId).name}: ${stepName(c.step)}`, prompt: [about, instructions].filter(Boolean).join('\n\n') }
+  const about = c.run.contactId ? describeContact(idsOf(c), { conversation: !!c.config.includeConversation, notes: !!c.config.includeNotes }) : ''
+  const knowledge = isSwitchedOn(c.config, 'includeKnowledge') && [c.run.contactId ? lastWords(c.run.contactId) : '', String(c.config.prompt ?? '').replace(/\{\{[^}]*\}\}/g, ' ')]
+  return { kind: 'workflow' as const, model: c.config.model, contactId: c.run.contactId, knowledge, title: `${getWorkflow(c.run.workflowId).name}: ${stepName(c.step)}`, prompt: [about, instructions].filter(Boolean).join('\n\n') }
 }
 
 async function aiWrite(c: Visit): Promise<Plan> {
@@ -346,7 +347,7 @@ async function aiExtract(c: Visit): Promise<Plan> {
     const one = kind === 'number' || kind === 'money' ? z.number() : kind === 'checkbox' ? z.boolean() : options?.length ? z.enum(options as [string, ...string[]]) : z.string()
     return [f.key, (kind === 'multiselect' ? z.array(one) : one).nullable().describe([f.label || def?.label || f.key, f.hint, kind === 'date' && 'as YYYY-MM-DD', 'null if it is not there'].filter(Boolean).join(', '))]
   }))
-  const got = await ask(c, () => askJson({ ...aiCall(c, `Find these details. Use only what is really said, and null for anything that is missing or unclear. Never guess.\n\nText to read:\n${renderPrompt(c.config.input, c.ctx)}`), schema: z.object(shape) }))
+  const got = await ask(c, () => askJson({ ...aiCall(c, `Find these details. Use only what is really said, and null for anything that is missing or unclear. Never guess.\n\nText to read:\n${renderPrompt(c.config.input, c.ctx)}`), knowledge: false, schema: z.object(shape) }))
   if ('hold' in got) return got.hold
   const found = Object.fromEntries(Object.entries(got.answer.data as Record<string, unknown>).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)))
   const save = Object.fromEntries(wanted.filter(f => f.saveTo && f.key in found).map(f => [f.saveTo!, found[f.key]]))
@@ -411,7 +412,7 @@ export function lineUp(run: WorkflowRun) {
 
 const CUT_OFF = 3
 async function aiResearch(c: Visit): Promise<Plan> {
-  const { computer: waited, late, broken, tries = 0 } = c.state, { config } = c, ids: string[] = config.accounts ?? [], goOn = config.goOn !== false, model = config.model ?? 'fast'
+  const { computer: waited, late, broken, tries = 0 } = c.state, { config } = c, ids: string[] = config.accounts ?? [], goOn = isSwitchedOn(config, 'goOn'), model = config.model ?? 'fast'
   const begins = beginsOf(c), state: Visit['state'] = { begins, late, broken }, accounts = listAccounts().filter(a => ids.includes(a.id)), key = searchStatus(), line = `${c.w.id} ${c.step.id} ${model}`, noAi = aiTrouble.get(line)
   const chosen = (trouble?: Trouble) => { if (trouble?.runId !== c.run.id) return c.test; trouble.runId = ''; return true }
   const triesSearch = chosen(searchTrouble), triesAi = chosen(noAi), [you, your] = alone() ? ['you', 'your'] : ['an owner', "the owner's"]
@@ -460,7 +461,7 @@ async function aiResearch(c: Visit): Promise<Plan> {
     try {
       assertReady({ background: true, model })
       saveRun(c.run.id, { vars: { ...c.vars, state: { ...state, tries: tries + 1 } } })
-      const { text } = await research({ title: `${c.w.name}: ${stepName(c.step)}`, contactId: c.run.contactId, ctx: c.ctx, prompt, output, accounts, depth: config.depth, model, wanted: () => !duty.closing && getRun(c.run.id)?.status === 'active', onCost: () => { paid = true } })
+      const { text } = await research({ title: `${c.w.name}: ${stepName(c.step)}`, contactId: c.run.contactId, ctx: c.ctx, prompt, output, accounts, depth: config.depth, model, knowledge: isSwitchedOn(config, 'includeKnowledge'), wanted: () => !duty.closing && getRun(c.run.id)?.status === 'active', onCost: () => { paid = true } })
       searchTrouble.why = ''
       if (key && !searchStatus()?.trouble) clearAlert('search')
       return { detail: `AI found: ${text}`, output: { text } }

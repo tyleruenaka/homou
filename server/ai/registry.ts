@@ -12,7 +12,7 @@ import { getAccount } from '../lib/settings.ts'
  */
 export type Args = Record<string, any>
 /** Who is using the tool. Without an agent it is Ask AI, or the owner with a click. */
-export type ToolContext = { agentId: string | null; runId?: string | null }
+export type ToolContext = { agentId: string | null; runId?: string | null; companyOnly?: boolean }
 const OWNER: ToolContext = { agentId: null }
 export type Tool = {
   name: string

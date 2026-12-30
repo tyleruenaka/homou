@@ -19,6 +19,7 @@ import { statsByWorkflow } from '../services/email-report.ts'
 import { getContact, setDnd } from '../services/contacts.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
+import { sourceOfTag } from '../services/knowledge.ts'
 import { listSmartLists } from '../services/lists.ts'
 import { forgiveBounces, listMailboxes } from '../services/mailboxes.ts'
 import { acting, isAdmin, nameOf } from '../services/members.ts'
@@ -40,6 +41,7 @@ import { getVersion, getWorkflow, runWithLogs, setWorkflow, stepName } from './r
 import { PERSON_STATUS, REACHED } from './status.ts'
 import { dripKey } from './steps.ts'
 import { keepers } from './team.ts'
+import { KNOWLEDGE_TAG } from './text.ts'
 
 // ---- What the builder may send ----
 
@@ -267,6 +269,7 @@ export function deletedThings(g: WorkflowGraph): Problem[] {
   }
   for (const t of g.triggers) { const def = triggerDef(t.type); if (def) check(t, def.label, def.config, { triggerId: t.id }) }
   eachStep(g.steps, s => { const def = stepDef(s.type); if (def && !s.disabled) check(s, stepName(s), def.config, { stepId: s.id })
+    if (!s.disabled) for (const [, key] of JSON.stringify(s.config).matchAll(KNOWLEDGE_TAG)) if (!def?.ai) out.push({ stepId: s.id, message: `${stepName(s)}: company knowledge can only be used in AI steps` }); else if (!sourceOfTag(key)) out.push({ stepId: s.id, message: `${stepName(s)} uses something from Company knowledge that was removed or turned off` })
     if (def?.branching === 'results' && !s.disabled) for (const b of s.branches ?? []) if (resultsOf(b).some(r => !known.call_results!.has(r))) out.push({ stepId: s.id, message: `${stepName(s)}: "${b.name}" is for a call result that was removed. Pick another one` }) })
   return out
 }

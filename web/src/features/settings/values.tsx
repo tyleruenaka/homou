@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { Braces, Check, Copy, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { CustomValue } from '@shared/types'
+import { knowledgeFields } from '@shared/fields'
 import { byName } from '@shared/words'
 import { FieldInput } from '@/components/app/field-input'
 import { EmptyState } from '@/components/app/page'
@@ -11,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { NameInput } from '@/features/contacts/name-input'
 import { api, showError } from '@/lib/api'
-import { putBack, queryClient, useValues } from '@/lib/queries'
+import { putBack, queryClient, useKnowledgeList, useValues } from '@/lib/queries'
 
 /** The tag to paste into a message, copied with one click. */
 export function CopyTag({ tag }: { tag: string }) {
@@ -25,7 +27,7 @@ export type UsedBy = { usedBy: string[] }
 export const stillUsed = ({ usedBy: [first, second, ...more] }: UsedBy, undo = true) => first && `Still used in "${first}"${second ? `${more.length ? ', ' : ' and '}"${second}"` : ''}${more.length ? ` and ${more.length} more` : ''}. ${undo ? 'Undo it, or change' : 'Change'} ${second ? 'those' : 'that'} too.`
 
 export function ValueSettings() {
-  const { data: values, isPending } = useValues()
+  const { data: values, isPending } = useValues(), sources = knowledgeFields({ knowledge: useKnowledgeList().data })
   const [name, setName] = useState('')
   const create = useMutation({
     mutationFn: () => api.post<CustomValue>('/values', { name: name.trim(), value: '' }),
@@ -54,6 +56,13 @@ export function ValueSettings() {
           ))}
         </ul>
       ) : <EmptyState icon={Braces} title="No custom values yet" description="Write something once, like your booking link, and use it in every message. Change it here and it changes everywhere." />}
+      {sources.length > 0 && (
+        <section aria-labelledby="from-knowledge" className="space-y-2 pt-4">
+          <h3 id="from-knowledge" className="font-medium">From Company knowledge</h3>
+          <p className="text-[13px] text-pretty text-muted-foreground">Every note, link, file and repository under <Link to="/settings/knowledge" className="font-medium text-foreground underline-offset-4 hover:underline">Company knowledge</Link> gets one by itself. Put it in the prompt of an AI step in an automation, and AI goes by exactly that.</p>
+          <ul className="divide-y rounded-lg border">{sources.map(s => <li key={s.path} className="flex items-center gap-2 px-3 py-1.5"><span className="min-w-0 flex-1 truncate" title={s.label}>{s.label}</span><CopyTag tag={s.path} /></li>)}</ul>
+        </section>
+      )}
     </div>
   )
 }

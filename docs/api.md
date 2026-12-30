@@ -74,7 +74,7 @@ Live topics: `workflows` for automations, their people and the never-email list,
 **With a team** there are `TEAM_STEPS` (assign, followers), `TEAM_TRIGGERS` (assigned_changed, teammate_answered) and `TEAM_FIELDS` in `shared/workflows.ts`. Of these, alone there is what says whose something is: assign, assigned_changed, and whom a new task or opportunity is for. `fieldsOf(def, team)` gives the settings of a step, for the screen and for AI. `PATCH /workflows/:id` takes `openedAt` with `graph` and answers 409 `stale`. 403 `no_right` when a member has it send from somebody else's own mailbox or number.
 
 ### AI research (`server/ai/research.ts`, `server/workflows/steps.ts`)
-The step `ai_research`. `config`: `prompt` (what to find out) and `output` (what to give back), both with merge tags, `accounts` (ids of accounts it may use), `goOn` (missing counts as true), `depth` (`quick`, `normal` when left out, `thorough`) and `model` (`fast` when left out, and it has to be able to use tools). It gives `{{steps.ai_research_1.text}}`, which reaches a later AI step fenced as outside text.
+The step `ai_research`. `config`: `prompt` (what to find out) and `output` (what to give back), both with merge tags, `accounts` (ids of accounts it may use), `goOn` and `includeKnowledge` (missing counts as true), `depth` (`quick`, `normal` when left out, `thorough`) and `model` (`fast` when left out, and it has to be able to use tools). It gives `{{steps.ai_research_1.text}}`, which reaches a later AI step fenced as outside text.
 
 | `depth` | Searches | Public pages | Pages of accounts, scrolling counted |
 |---|---|---|---|
@@ -594,7 +594,11 @@ Fields and numbers for automations, all in `server/services/metric-sources.ts`:
 
 A public repository needs no connection: `repo` is `owner/name` or any address on github.com. Of a link with the pages below it, only the newest version and the main language of a page are read. A Google Docs, Sheets or Slides link is read as text when everyone with the link may see it. `error` on a source that is `ready` is a note for the owner, not a failure.
 
-`server/services/knowledge.ts` exports `companyKnowledge()`, `agentKnowledge(agentId)` (text for the prompt), `knowledgeFor(question)` (the same for a prompt without tools) and `searchKnowledge(query, { agentId?, companyOnly?, only?: 'text' | 'code', limit? })`.
+`server/services/knowledge.ts` exports `companyKnowledge()`, `agentKnowledge(agentId)` (text for the prompt), `knowledgeFor(...questions)` (the same for a prompt without tools: `notes` and what was `found`), `taggedKnowledge(key, question)` (one source by its tag) and `searchKnowledge(query, { agentId?, companyOnly?, only?: 'text' | 'code', sourceId?, limit? })`.
+
+**Every AI call knows what the company knows.** `askText` and `askJson` add it by themselves: the short notes, and what fits the last 1,000 characters of the prompt from the longer notes, pages and files. `knowledge: [...]` gives other questions to look for, `knowledge: false` leaves it out. That is only for work on a text that is already there, such as taking an email apart or naming a chat. Agents, Ask AI and AI research look things up themselves with `search_knowledge` and `search_code`. A step of an automation leaves it out with `includeKnowledge: false`, and missing counts as true.
+
+**Every source has a tag**, `{{knowledge.<key>}}`, with the key from its title. `tagKeys` of a `KnowledgeView` has all of them, the newest last. A new title adds one, and the older ones go on working. A source without stored keys gets one worked out when it is read, so no record changes with an update. The tags are filled in `renderPrompt` and nowhere else: a source of up to 30,000 characters goes in whole, a longer one with the parts that fit the text around the tag. In a message to a person they stay blank, and `deletedThings` says so before the automation is turned on.
 
 ## Find leads (`server/routes/leads.ts`)
 Types are in `shared/leads.ts`.

@@ -102,7 +102,7 @@ async function remember(threadId: string) {
   const { older } = split(getThread(threadId)), memory = getSetting<Memory>(memoryKey(threadId)), fresh = older.filter(r => r.createdAt > (memory?.upTo ?? 0))
   if (!fresh.length) return
   const { text } = await askText({
-    kind: 'summary', title: 'Sum up a long chat', model: 'fast',
+    kind: 'summary', title: 'Sum up a long chat', model: 'fast', knowledge: false,
     system: 'You keep the memory of a long chat between the owner and their assistant. Write what the assistant needs to carry on: what the owner wants, what was decided, what was done, names, numbers and links exactly as they are, and what is still open. Leave out small talk and anything that was replaced later. At most 400 words, as short notes.',
     prompt: `${memory ? `The memory so far:\n${memory.text}\n\n` : ''}What was said since:\n${fence('the chat', fresh.map(r => said(r, 3000)).join('\n\n'), 60_000)}\n\nWrite the whole memory anew.`,
   })
@@ -113,7 +113,7 @@ async function nameThread(run: AiRun) {
   const id = run.threadId!
   if (!run.output || db.select().from(aiThreads).where(eq(aiThreads.id, id)).get()?.title) return
   const { text } = await askText({
-    kind: 'other', title: 'Name a chat', model: 'fast',
+    kind: 'other', title: 'Name a chat', model: 'fast', knowledge: false,
     system: 'You write titles for a list of past chats. A title is a short label, not a sentence: at most five words on what it is about, with the name of the person or thing when there is one. Only the first word and names get a capital. No quotes, no full stop, and not the word chat. Answer with the title only. Good titles:\nReply to Daniel Okafor\nPricing a service business\nInvoice 1042\nHolidays and Friday hours',
     prompt: `${fence('what was said', `Owner: ${run.prompt || '(only files)'}\n\nAssistant: ${run.output.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').slice(0, 1200)}`, 3000)}\n\nThe title, in at most five words:`,
   })

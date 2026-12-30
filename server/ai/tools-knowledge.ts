@@ -14,13 +14,13 @@ const query = z.string().min(2).max(300)
 add({
   ...READ, name: 'search_knowledge', label: 'Look in the knowledge', description: 'Searches what the owner wrote down and their help pages: services, prices, policies, how things work. Ask with the words the answer would use, and try others before you give up.',
   input: z.object({ query }), title: a => `Look up "${a.query}"`,
-  run: ({ query }, { agentId }) => searchKnowledge(query, { agentId, only: 'text' }).map(hitText).join('\n\n') || `Nothing in the knowledge fits "${query}". Try other words. If it is still not there, say that you do not know.`,
+  run: ({ query }, { agentId, companyOnly }) => searchKnowledge(query, { agentId, companyOnly, only: 'text' }).map(hitText).join('\n\n') || `Nothing in the knowledge fits "${query}". Try other words. If it is still not there, say that you do not know.`,
 })
 add({
   ...READ, name: 'read_knowledge_page', label: 'Read a whole page', description: 'The whole text of one page, file or note that search_knowledge found. Use it when the piece you got is cut off.',
   input: z.object({ page: z.string().min(1).max(2000).describe('Its address or its title, copied from the search result') }), title: a => `Read "${a.page}"`,
-  run: ({ page }, { agentId }) => {
-    const found = findPage(page, { agentId, only: 'text' })
+  run: ({ page }, { agentId, companyOnly }) => {
+    const found = findPage(page, { agentId, companyOnly, only: 'text' })
     if (!found) throw new AppError(`There is no page called "${page}". Copy the address or the title from a search result.`)
     return found.source.kind === 'note' ? `## ${found.source.title}\n${found.text}` : fence(`${found.title} (${found.path})`, found.text, 30_000)
   },
@@ -29,16 +29,16 @@ const CODE = { ...READ, available: hasRepo }
 add({
   ...CODE, name: 'search_code', label: 'Look in the code', description: 'Searches the code of the product, to find out how something really works, what a message on screen means or why something goes wrong. Use names that would be in the code, or words from the message people see. What you find is for you: explain it in plain words and never show or name it to a contact.',
   input: z.object({ query }), title: a => `Look in the code for "${a.query}"`,
-  run: ({ query }, { agentId }) => searchKnowledge(query, { agentId, only: 'code' }).map(hitText).join('\n\n') || `Nothing in the code fits "${query}". Try a word from the screen, or a shorter one.`,
+  run: ({ query }, { agentId, companyOnly }) => searchKnowledge(query, { agentId, companyOnly, only: 'code' }).map(hitText).join('\n\n') || `Nothing in the code fits "${query}". Try a word from the screen, or a shorter one.`,
 })
 const MOST_LINES = 400
 add({
   ...CODE, name: 'read_code', label: 'Read a code file', description: 'One file of the code, with line numbers. Give a folder to see which files are in it.',
   input: z.object({ path: z.string().min(1).max(1000).describe('As in the search result, such as src/billing/refund.ts'), from: z.number().int().min(1).optional().describe('First line. Leave out to start at the top') }), title: a => `Read ${a.path}`,
-  run: ({ path, from = 1 }, { agentId }) => {
-    const found = findPage(path, { agentId, only: 'code' })
+  run: ({ path, from = 1 }, { agentId, companyOnly }) => {
+    const found = findPage(path, { agentId, companyOnly, only: 'code' })
     if (!found) {
-      const inside = searchKnowledge(path.replace(/[/.]/g, ' '), { agentId, only: 'code', limit: 1 })[0], folder = `${path.replace(/^\/|\/$/g, '')}/`
+      const inside = searchKnowledge(path.replace(/[/.]/g, ' '), { agentId, companyOnly, only: 'code', limit: 1 })[0], folder = `${path.replace(/^\/|\/$/g, '')}/`
       const files = inside ? listPages(inside.sourceId).filter(p => p.path.startsWith(folder)) : []
       if (files.length) return fence(`files in ${folder}`, files.slice(0, 200).map(f => f.path).join('\n'), 12_000)
       throw new AppError(`There is no file ${path}.${inside ? ` Did you mean ${inside.path}?` : ''}`)

@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
+import type { KnowledgeView } from '@shared/ai'
 import type { MailboxView } from '@shared/campaigns'
 import type { ConnectionCard } from '@shared/connections'
 import type { Me, MemberLite, Whose } from '@shared/team'
@@ -95,6 +96,8 @@ const ACCOUNT = queryOptions({ ...ONCE, queryKey: ['settings', 'account'], query
 export const useAccount = () => useQuery(ACCOUNT)
 export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api.get<(Tag & { contactCount: number })[]>('/tags') })
 export const useFields = () => useQuery({ queryKey: ['fields'], queryFn: () => api.get<CustomField[]>('/fields') })
+export const KNOWLEDGE = ['knowledge', 'list']
+export const useKnowledgeList = () => useQuery({ queryKey: KNOWLEDGE, queryFn: () => api.get<KnowledgeView[]>('/knowledge') })
 export const useValues = () => useQuery({ queryKey: ['values'], queryFn: () => api.get<CustomValue[]>('/values') })
 export const usePipelines = () => useQuery({ queryKey: ['pipelines'], queryFn: () => api.get<PipelineView[]>('/pipelines') })
 export const useCalendars = () => useQuery({ queryKey: ['calendars'], queryFn: () => api.get<Calendar[]>('/calendars') })

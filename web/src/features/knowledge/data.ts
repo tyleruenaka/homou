@@ -11,20 +11,19 @@ import { sendsAlone } from '@/features/ai/agent-text'
 import { optimistic } from '@/features/tasks/optimistic'
 import { api, qs } from '@/lib/api'
 import { ago, plural } from '@/lib/format'
-import { queryClient } from '@/lib/queries'
+import { KNOWLEDGE, queryClient, useKnowledgeList } from '@/lib/queries'
 
-const LIST = ['knowledge', 'list']
 const store = optimistic<KnowledgeView>('knowledge')
 export const { patch: patchSource, remove: removeSource } = store
 /** Everything there is to know. `mine` is what only this agent, or a few agents, use. */
 export function useKnowledge(agentId?: string) {
-  const query = useQuery({ queryKey: LIST, queryFn: () => api.get<KnowledgeView[]>('/knowledge') }), rows = store.useRows(query.data)
+  const query = useKnowledgeList(), rows = store.useRows(query.data)
   return { ...query, all: rows, company: rows?.filter(k => !k.agentIds), mine: rows?.filter(k => k.agentIds?.includes(agentId ?? '')) }
 }
 export type NewSource = { kind: Knowledge['kind']; title?: string; body?: string; config?: KnowledgeConfig; agentIds: string[] | null }
 export async function addSource(input: NewSource) {
   const made = await api.post<KnowledgeView>('/knowledge', input)
-  queryClient.setQueryData<KnowledgeView[]>(LIST, old => old && [...old.filter(k => k.id !== made.id), made].toSorted((a, b) => byName(a.title, b.title)))
+  queryClient.setQueryData<KnowledgeView[]>(KNOWLEDGE, old => old && [...old.filter(k => k.id !== made.id), made].toSorted((a, b) => byName(a.title, b.title)))
   return made
 }
 export const useSearch = (q: string, agentId?: string) => useQuery({ queryKey: ['knowledge', 'search', q, agentId ?? null], queryFn: () => api.get<KnowledgeHit[]>(`/knowledge/search${qs({ q, agentId, company: agentId ? undefined : 1 })}`), enabled: !!q, placeholderData: prev => prev })

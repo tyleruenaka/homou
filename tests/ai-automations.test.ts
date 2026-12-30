@@ -110,7 +110,7 @@ describe('research from a sentence', () => {
     saveAccount(LINKED)
     claude({ name: 'Look up', list: false, notes: '', settings: {}, triggers: [{ type: 'contact_created' }], steps: [{ id: 'ai_research_1', type: 'ai_research', config: { prompt: 'Find out what they do', accounts: ['linkedin', 'Instagram'], depth: 'deepest' } }] })
     const { graph } = await draftWorkflow({ prompt: 'Look up every new contact on LinkedIn and Instagram' })
-    expect(graph.steps[0].config).toEqual({ prompt: 'Find out what they do', accounts: [LINKED.id], goOn: true, depth: 'normal', model: 'fast' })
+    expect(graph.steps[0].config).toEqual({ prompt: 'Find out what they do', accounts: [LINKED.id], goOn: true, depth: 'normal', model: 'fast', includeKnowledge: true })
     expect(asked[1].prompt).toContain('There is no account called "Instagram"')
     expect(asked[0].prompt).toContain('Accounts AI research can use: LinkedIn')
     expect(graphText(graph)).toContain('Accounts it can use: LinkedIn'); expect(graphText(graph)).not.toContain(LINKED.id)

@@ -2,9 +2,9 @@ import { ChevronRight, Paperclip, Plus, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import type { FieldDef } from '@shared/fields'
+import { knowledgeFields, type FieldDef } from '@shared/fields'
 import type { DayKey, Schedule } from '@shared/types'
-import { eachStep, outputsBefore, unfinished, type ConfigField, type Duration, type ExtractField, type FieldValue, type KeyValue } from '@shared/workflows'
+import { eachStep, isSwitchedOn, outputsBefore, stepDef, unfinished, type ConfigField, type Duration, type ExtractField, type FieldValue, type KeyValue } from '@shared/workflows'
 import { FieldSelect, FilterBuilder } from '@/components/app/filter-builder'
 import { MergeField } from '@/components/app/merge-field'
 import { MultiSelect } from '@/components/app/multi-select'
@@ -25,7 +25,7 @@ import { ModelPicker } from '@/features/models/picker'
 import { SendFrom, useCanPick } from '@/features/phone/numbers'
 import { useResults } from '@/features/phone/results'
 import { PICTURE, useFiles } from '@/features/files/files'
-import { useCalendars, usePipelines, useTeam, useValues } from '@/lib/queries'
+import { useCalendars, usePipelines, useTeam, useKnowledgeList, useValues } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { AccountsInput } from './accounts-input'
 import { useBuilder } from './context'
@@ -53,7 +53,7 @@ export function ConfigInput(props: InputProps) {
   if (f.input === 'toggle') return (
     <div className="flex items-start justify-between gap-3">
       <Label htmlFor={id} className="leading-snug font-normal">{f.label}</Label>
-      <Switch id={id} size="sm" className="mt-0.5" checked={value === true} onCheckedChange={v => set({ [f.key]: v })} />
+      <Switch id={id} size="sm" className="mt-0.5" checked={isSwitchedOn(config, f.key)} onCheckedChange={v => set({ [f.key]: v })} />
     </div>
   )
   const needed = problems.get(at.stepId ?? at.triggerId ?? '')?.includes(emptyText(f))
@@ -85,7 +85,8 @@ export function More({ startOpen, children }: { startOpen: boolean; children: Re
 
 function Control({ field: f, config, set, at, id }: InputProps & { id: string }) {
   const { graph } = useBuilder(), value = config[f.key]
-  const earlier = at.stepId ? outputsBefore(graph, at.stepId) : undefined
+  const { data: knowledge } = useKnowledgeList(), isAi = stepDef(find(graph, at.stepId ?? null)?.step.type ?? '')?.ai
+  const earlier = at.stepId ? [...outputsBefore(graph, at.stepId), ...(isAi ? knowledgeFields({ knowledge }) : [])] : undefined
   const type = (v: unknown) => set({ [f.key]: v }, f.key), pick = (v: unknown) => set({ [f.key]: v })
   switch (f.input) {
     case 'longtext': return f.merge ? <MergeField id={id} value={value ?? ''} onChange={type} placeholder={f.placeholder} extra={earlier} className={cn('[&_textarea]:max-h-80', (f.key === 'body' || f.key === 'prompt') && '[&_textarea]:min-h-24')} /> : <Textarea id={id} rows={3} value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value)} />

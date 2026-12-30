@@ -44,7 +44,7 @@ export function KnowledgeSettings() {
   )
   return (
     <div className="space-y-10">
-      <p className="text-pretty text-muted-foreground">Every agent, Ask AI and suggested replies use this. What only one agent needs goes on its own page under Knowledge: <Link to="/agents" className={LINK}>see your agents</Link>. What your business does and how you write is under <Link to="/settings/business#about" className={LINK}>Your business</Link>.</p>
+      <p className="text-pretty text-muted-foreground">AI uses this everywhere: Ask AI, agents, suggested replies, automations, emails and websites. Code is only looked at by Ask AI, agents and AI research, or where you put <Link to="/settings/values" className={LINK}>its tag</Link>. What only one agent needs goes on its own page under Knowledge: <Link to="/agents" className={LINK}>see your agents</Link>. What your business does and how you write is under <Link to="/settings/business#about" className={LINK}>Your business</Link>.</p>
       <NeedNote name="knowledge" />
       <Group title="Notes" description="Facts in your own words. AI has the short ones in mind all the time.">
         {!notes.length ? <div className="space-y-3 rounded-lg border border-dashed p-4"><p className="text-pretty text-muted-foreground">Nothing yet. A few lines on each of these is enough to get useful answers. Pick one to begin.</p>{starters}</div> : (

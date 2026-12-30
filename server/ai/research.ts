@@ -6,15 +6,17 @@ import { AppError } from '../lib/errors.ts'
 import { searchStatus, searchWeb } from '../providers/perplexity.ts'
 import { getWeb, takeApart, webAddress, whyNot } from '../providers/web.ts'
 import { signedOut } from '../services/accounts.ts'
+import { companyHas, companyKnowledge } from '../services/knowledge.ts'
 import { askPage } from '../services/pages.ts'
 import { addUsage, assertMoneyLeft, assertReady, callModel, openRun, saveRun, withoutStars, type Usage } from './client.ts'
 import { runName } from './companies.ts'
 import type { ModelTool } from './models.ts'
+import { getTool } from './all-tools.ts'
 import { basePrompt, fence, inline, nowLine } from './voice.ts'
 import { asking } from './whose.ts'
 
 const DEPTHS = { quick: { searches: 1, pages: 0, visits: 5 }, normal: { searches: 3, pages: 3, visits: 10 }, thorough: { searches: 6, pages: 8, visits: 20 } }
-const RESULTS = 10, WORDS = 200, FOUND = 2_500, PAGE = 8_000, LINKS = 4_000, SPARE_TURNS = 3
+const RESULTS = 10, WORDS = 200, FOUND = 2_500, PAGE = 8_000, LINKS = 4_000, LOOKUPS = 8, SPARE_TURNS = 3
 const STOPS = ['computer_gone', 'signed_out', 'ai_limit', 'search_credit', 'not_connected']
 
 const RULES = `You look things up for the owner with the tools you have, and answer with what you found.
@@ -24,6 +26,7 @@ const RULES = `You look things up for the owner with the tools you have, and ans
 - Several people and companies share a name. Go by the place, the company and the job. When you cannot tell which one it is, say so and leave out what may be about somebody else.
 - When you found nothing, say plainly that you found nothing.
 - Use few and exact words in a search. Open only what helps, and stop as soon as you have what was asked for.
+- What you know about the business is there to judge what you find and to answer the way the owner wants. Never put any of it in a search or an address.
 - Answer with only what was asked for, in the form that was asked for: no introduction, and nothing about how you looked. Where that form has room for it, give the address of the page behind each fact and say what makes this the right person or company.`
 
 const bare = (host: string) => host.replace(/^www\./, '')
@@ -51,10 +54,11 @@ async function readPage(address: string, signal: AbortSignal) {
 }
 
 type Read = { text: string; note?: string }
-export type Research = { title: string; contactId: string | null; ctx: Record<string, any>; prompt: string; output: string; accounts: Account[]; depth: string; model: ModelChoice; wanted?: () => boolean; onCost?: () => void }
-export async function research({ title, contactId, ctx, prompt, output, accounts, depth, model, wanted = () => true, onCost }: Research): Promise<{ text: string; runId: string }> {
-  const who = asking(), web = !!searchStatus(), most = DEPTHS[depth as 'normal'] ?? DEPTHS.normal, left = { searches: web ? most.searches : 0, pages: most.pages, visits: accounts.length ? most.visits : 0 }
-  const task = [nowLine(), aboutThem(ctx), `What to find out:\n${prompt}`, output && `What to give back:\n${output}`, `You may ${[left.searches && `search ${left.searches} times`, left.pages && `read ${left.pages} public pages`, left.visits && `open or scroll ${left.visits} pages where the owner is signed in`].filter(Boolean).join(', ')}.`].filter(Boolean).join('\n\n')
+export type Research = { title: string; contactId: string | null; ctx: Record<string, any>; prompt: string; output: string; accounts: Account[]; depth: string; model: ModelChoice; knowledge?: boolean; wanted?: () => boolean; onCost?: () => void }
+export async function research({ title, contactId, ctx, prompt, output, accounts, depth, model, knowledge = true, wanted = () => true, onCost }: Research): Promise<{ text: string; runId: string }> {
+  const lookups = !knowledge ? [] : [...(companyHas('text') ? ['search_knowledge', 'read_knowledge_page'] : []), ...(companyHas('code') ? ['search_code', 'read_code'] : [])]
+  const who = asking(), web = !!searchStatus(), most = DEPTHS[depth as 'normal'] ?? DEPTHS.normal, left = { lookups: lookups.length && LOOKUPS, searches: web ? most.searches : 0, pages: most.pages, visits: accounts.length ? most.visits : 0 }
+  const task = [nowLine(), aboutThem(ctx), `What to find out:\n${prompt}`, output && `What to give back:\n${output}`, `You may ${[left.searches && `search ${left.searches} times`, left.pages && `read ${left.pages} public pages`, left.visits && `open or scroll ${left.visits} pages where the owner is signed in`, left.lookups && `look ${left.lookups} times into what the business knows`].filter(Boolean).join(', ')}.`].filter(Boolean).join('\n\n')
   assertReady({ background: true, model, who })
   if (web) assertMoneyLeft(who)
 
@@ -120,10 +124,11 @@ export async function research({ title, contactId, ctx, prompt, output, accounts
     }),
     left.visits && tool('open_account_page', `Opens a page of a site where the owner is signed in, and reads it. Takes any address of that site, its search included. Messages, notifications and settings stay closed. The sites: ${accounts.map(a => `${inline(a.name)}, ${a.url}`).join('; ')}`, { account, url: z.string() }, 'visits', a => `Open ${shown(a.url)}`, a => visit(a.account, { do: 'open', url: a.url })),
     left.visits && tool('scroll_down', 'Scrolls the page that is open at one of those sites, and gives what was not there before.', { account }, 'visits', a => `Read on at ${inline(a.account)}`, a => visit(a.account, { do: 'scroll' })),
+    ...lookups.map(getTool).map(t => tool(t.name, t.description, t.input.shape, 'lookups', t.title, async a => ({ text: await t.run(a, { agentId: null, companyOnly: true }) }))),
   ].filter(t => !!t)
 
   try {
-    const reply = await callModel({ system: `${basePrompt()}\n\n${RULES}`, prompt: task, model, who, tools, urgent: false, timeoutMs: 10 * 60_000, maxTurns: left.searches + left.pages + left.visits + SPARE_TURNS, signal: stop.signal, onUsage: spend })
+    const reply = await callModel({ system: [basePrompt(), knowledge && companyKnowledge(), RULES].filter(Boolean).join('\n\n'), prompt: task, model, who, tools, urgent: false, timeoutMs: 10 * 60_000, maxTurns: left.searches + left.pages + left.visits + left.lookups + SPARE_TURNS, signal: stop.signal, onUsage: spend })
     const gone = why ?? (searched ? undefined : noSearch)
     if (gone) throw gone
     const text = withoutStars(reply.text.trim())
