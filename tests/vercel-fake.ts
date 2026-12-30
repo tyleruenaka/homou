@@ -6,11 +6,11 @@ import net, { type AddressInfo } from 'node:net'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
+import { freePort } from './host-world.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const freePort = () => new Promise<number>(done => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as AddressInfo; s.close(() => done(port)) }) })
 type Project = { id: string; name: string; teamId: string; paused: boolean; ssoProtection: unknown; env: Record<string, string>; plain: Record<string, string>; domains: { name: string; redirect: string | null }[] }
-type Box = { name: string; session: string; commands: number; env: Record<string, string>; createdAt: number; status: string; url: string; port: number; child: ChildProcess | null; log: string; dir: string; resources: { vcpus: number; memory: number } }
+type Box = { name: string; session: string; commands: number; env: Record<string, string>; createdAt: number; status: string; url: string; port: number; held: net.Server; child: ChildProcess | null; log: string; dir: string; resources: { vcpus: number; memory: number } }
 type Fetch = (request: Request) => Promise<Response>
 
 /**
@@ -66,7 +66,7 @@ export class FakeVercel {
   logs = () => [...fs.readdirSync(this.dir)].filter(n => n.endsWith('.log')).map(n => `== ${n}\n${fs.readFileSync(path.join(this.dir, n), 'utf8').slice(-4000)}`).join('\n')
   /** The whole machine at once: the program that looks after the other one, and that one. */
   signal(name: string, signal: NodeJS.Signals) { const b = this.box(name); try { process.kill(-b.child!.pid!, signal) } catch { /* gone */ } }
-  private async end(b: Box) { b.status = 'stopped'; const c = b.child; if (c && c.exitCode === null && !c.signalCode) { const gone = new Promise(r => c.once('exit', r)); this.signal(b.name, 'SIGKILL'); await gone } fs.rmSync(b.dir, { recursive: true, force: true }) }
+  private async end(b: Box) { b.status = 'stopped'; b.held.close(); const c = b.child; if (c && c.exitCode === null && !c.signalCode) { const gone = new Promise(r => c.once('exit', r)); this.signal(b.name, 'SIGKILL'); await gone } fs.rmSync(b.dir, { recursive: true, force: true }) }
 
   // ---- api.vercel.com ----
   private async answer(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -141,7 +141,7 @@ export class FakeVercel {
       const { vcpus, memory } = body.resources
       if (body.timeout > 86_400_000 || memory !== vcpus * 2048 || ![1, 2].includes(vcpus) || !/^vcr\.vercel\.com\/vercel\/sandbox\/node:\d+$/.test(body.image)) return no(400, 'bad_request', 'Bad request')
       if (memory > this.most * 1024) return no(403, 'forbidden', 'Your plan does not allow this many vCPUs')
-      const port = await freePort(), b: Box = { name: body.name, session: `sbs_${body.name.replace('-', '')}x${this.history.length}`, commands: 0, env: body.env, createdAt: Date.now(), status: 'running', url: `http://127.0.0.1:${port}`, port, child: null, log: path.join(this.dir, `${body.name}.log`), dir: path.join(this.dir, body.name), resources: { vcpus, memory } }
+      const port = await freePort(), b: Box = { name: body.name, session: `sbs_${body.name.replace('-', '')}x${this.history.length}`, commands: 0, env: body.env, createdAt: Date.now(), status: 'running', url: `http://127.0.0.1:${port}`, port, held: net.createServer(s => s.destroy()).listen(port, '127.0.0.1'), child: null, log: path.join(this.dir, `${body.name}.log`), dir: path.join(this.dir, body.name), resources: { vcpus, memory } }
       this.boxes.set(b.name, b)
       this.history.push(b.name)
       this.sizes[b.name] = memory / 1024
@@ -158,8 +158,8 @@ export class FakeVercel {
     const [url, sum] = b.env.HOMOU_APP.split('#'), file = Buffer.from(await (await fetch(url)).arrayBuffer())
     if (cmd.command !== 'node' || createHash('sha256').update(file).digest('hex') !== sum) throw new Error('The program is not the right one')
     const { PATH, HOME, TMPDIR } = process.env, out = fs.openSync(b.log, 'a'), cwd = this.unpack ? this.unpacked(file, sum) : this.program
-    const go = () => { b.child = spawn(process.execPath, ['host/vercel/main.ts'], { cwd, detached: true, stdio: ['ignore', out, out], env: { PATH, HOME, TMPDIR, TZ: 'UTC', ...b.env, ...cmd.env, ...this.more, CRM_DATA_DIR: b.dir, HOMOU_PORT: String(b.port), HOMOU_LISTEN: '127.0.0.1' } as unknown as NodeJS.ProcessEnv }) }
-    if (this.bootMs) setTimeout(() => { if (this.boxes.get(b.name) === b) go() }, this.bootMs); else go()
+    const go = async () => { await new Promise(r => b.held.close(r)); b.child = spawn(process.execPath, ['host/vercel/main.ts'], { cwd, detached: true, stdio: ['ignore', out, out], env: { PATH, HOME, TMPDIR, TZ: 'UTC', ...b.env, ...cmd.env, ...this.more, CRM_DATA_DIR: b.dir, HOMOU_PORT: String(b.port), HOMOU_LISTEN: '127.0.0.1' } as unknown as NodeJS.ProcessEnv }) }
+    if (this.bootMs) setTimeout(() => { if (this.boxes.get(b.name) === b) void go() }, this.bootMs); else await go()
   }
 
   /** The database in there is for Linux. This computer needs its own. */

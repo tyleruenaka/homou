@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
-import net from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { addressedTo } from '../shared/workspaces.ts'
+import { freePort } from './host-world.ts'
 
 /**
  * Stands in for Cloudflare or Vercel: a company that keeps programs running and passes requests on to them. It has a slow upload, forgets answers, is down for a
@@ -22,7 +22,6 @@ const unlucky = (what: string) => wrong[what] > 0 && !!wrong[what]--
 type Room = { child: ChildProcess | null; port: number }
 const rooms = new Map<string, Room>()
 let made = 0, slow = 0, token = 'good-token'
-const freePort = () => new Promise<number>(done => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as net.AddressInfo; s.close(() => done(port)) }) })
 
 const folderOf = (id: string) => path.join(dir, app!.id, id && `workspaces/${id}`)
 async function start(id: string, room: Room) {
