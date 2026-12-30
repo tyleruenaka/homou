@@ -8,14 +8,14 @@ import { cn } from '@/lib/utils'
 import { bringSite } from './data'
 import { dropped, packed, picked, useful, zipIn, type Found } from './folder'
 
-const MOST = 200_000_000
+const MOST = 40_000_000
 const nameOf = (path: string) => path.split('/')[0].replace(/\.(zip|html?)$/i, '').replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase())
 
 function whole(found: Found[]): Found[] {
   const files = useful(found)
   if (zipIn(files)) return files
   if (!files.some(f => /\.html?$/i.test(f.path))) throw new Error('There is no HTML file in it. A website needs at least one page, such as index.html. If your project has to be built first, take the finished folder, often called "dist" or "out".')
-  if (files.reduce((n, f) => n + f.file.size, 0) > MOST) throw new Error('A website can have up to 200 MB of files')
+  if (files.reduce((n, f) => n + f.file.size, 0) > MOST) throw new Error('A website can have up to 40 MB of files')
   return files
 }
 

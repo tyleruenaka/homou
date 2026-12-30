@@ -115,7 +115,7 @@ export async function removeSite(page: Page, { worker, workerId }: Pick<Home, 'w
 }
 
 export type Zone = { id: string; name: string; status: 'initializing' | 'pending' | 'active' | 'moved'; name_servers?: string[] }
-type Dns = { id: string; type: string; name: string; content?: string; data?: unknown; priority?: number; meta?: { origin_worker_id?: string; read_only?: boolean } }
+type Dns = { id: string; type: string; name: string; content?: string; data?: unknown; priority?: number; ttl?: number; proxied?: boolean; meta?: { origin_worker_id?: string; read_only?: boolean } }
 const byName = (page: Page, name: string) => cloudflare<Zone[] | null>(page.token, 'GET', `/zones?${new URLSearchParams({ 'account.id': page.accountId, name })}`).then(found => found?.find(z => z.name === name) ?? null)
 const ends = (host: string) => { const parts = host.split('.'); return parts.slice(0, -1).map((_, i) => parts.slice(i).join('.')) }
 export const zoneById = (page: Page, id: string) => orNull(cloudflare<Zone>(page.token, 'GET', `/zones/${id}`)).catch(err => { if (err instanceof CloudflareError && err.kind === 'permission') return null; throw err })
@@ -159,6 +159,16 @@ async function inTheWay(page: Page, zone: Zone, host: string) {
   const all = await cloudflare<Dns[]>(page.token, 'GET', `${dns(zone)}?${new URLSearchParams({ name: host, per_page: '100' })}`) ?? []
   return all.filter(r => r.name === host && LEADS.test(r.type) && !r.meta?.origin_worker_id && !r.meta?.read_only)
 }
+export async function keepMail(page: Page, zone: Zone, host: string): Promise<string | null> {
+  const there = await inTheWay(page, zone, host), all = (filter: Record<string, string>) => cloudflare<Dns[]>(page.token, 'GET', `${dns(zone)}?${new URLSearchParams({ ...filter, per_page: '100' })}`).then(found => found ?? [])
+  const led = there.length ? (await all({ content: host })).filter(r => !r.meta?.read_only && (r.type === 'MX' || (r.type === 'CNAME' && r.name !== `www.${host}`))) : []
+  if (!led.length) return null
+  const name = `mail-server.${host}`, had = await all({ name }), same = (a: Dns, b: Dns) => a.type === b.type && a.content === b.content
+  if (had.some(h => !there.some(t => same(t, h)))) throw new AppError(`The email of ${host} runs at the same address as the website that is there, and ${name} is used for something else. Rename that at Cloudflare first, then try again.`, { status: 409, code: 'mail_there' })
+  for (const r of there) if (!had.some(h => same(h, r))) await cloudflare(page.token, 'POST', dns(zone), { type: r.type, name, content: r.content, ttl: 1, proxied: false })
+  for (const { id, type, name: of, priority, ttl = 1, proxied } of led) await cloudflare(page.token, 'PATCH', `${dns(zone)}/${id}`, { type, name: of, content: name, ttl, ...(priority !== undefined && { priority }), ...(type === 'CNAME' && { proxied: !!proxied }) })
+  return name
+}
 const HAS_WORKER = 100116, HAS_RECORDS = 100117
 export async function attach(page: Page, zone: Zone, host: string, service: string, replace: boolean): Promise<string | null> {
   const [had] = await attachedTo(page.token, page.accountId, { hostname: host })
@@ -186,7 +196,7 @@ export async function detach(page: Page, hosts: string[]) {
 }
 export const mayDns = async (page: Page) => {
   try {
-    const [zone] = await cloudflare<Zone[]>(page.token, 'GET', `/zones?${new URLSearchParams({ 'account.id': page.accountId, per_page: '1' })}`) ?? []
+    const [zone] = await cloudflare<Zone[]>(page.token, 'GET', `/zones?${new URLSearchParams({ 'account.id': page.accountId, per_page: '5' })}`) ?? []
     if (zone) await cloudflare(page.token, 'GET', `${dns(zone)}?per_page=1`)
     return true
   } catch (err) { if (err instanceof CloudflareError && (err.kind === 'permission' || err.kind === 'token')) return false; throw err }

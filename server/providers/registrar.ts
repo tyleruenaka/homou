@@ -20,8 +20,8 @@ const WHY: Record<string, string> = {
 }
 const cents = (price: string | undefined) => { const n = Math.round(Number(price) * 100); return price && Number.isFinite(n) ? n : null }
 function offerOf(d: Found): DomainOffer {
-  const years = AT_LEAST[endOf(d.name)] ?? 1, first = cents(d.pricing?.registration_cost), why = ASKS_MORE.includes(endOf(d.name)) && d.registrable ? 'This ending asks for more details. Buy it on the page of Cloudflare, then add it here' : d.tier === 'premium' ? WHY.domain_premium : d.registrable ? undefined : WHY[d.reason ?? ''] ?? WHY.domain_unavailable
-  return { name: d.name, free: !why && first !== null, ...(why && { why }), firstCents: first === null ? null : first * years, renewCents: cents(d.pricing?.renewal_cost), currency: d.pricing?.currency ?? 'USD', ...(years > 1 && { years }) }
+  const years = AT_LEAST[endOf(d.name)] ?? 1, first = cents(d.pricing?.registration_cost), renew = cents(d.pricing?.renewal_cost), why = ASKS_MORE.includes(endOf(d.name)) && d.registrable ? 'This ending asks for more details. Buy it on the page of Cloudflare, then add it here' : d.tier === 'premium' ? WHY.domain_premium : d.registrable ? undefined : WHY[d.reason ?? ''] ?? WHY.domain_unavailable
+  return { name: d.name, free: !why && first !== null, ...(why && { why }), firstCents: first === null ? null : first + (years - 1) * (renew ?? first), renewCents: renew, currency: d.pricing?.currency ?? 'USD', ...(years > 1 && { years }) }
 }
 
 export const findOffers = async (page: Page, q: string) => ((await cloudflare<{ domains?: Found[] }>(page.token, 'GET', `${home(page)}/domain-search?${new URLSearchParams({ q, limit: '30' })}`))?.domains ?? []).map(offerOf)

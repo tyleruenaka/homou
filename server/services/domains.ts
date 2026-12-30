@@ -11,7 +11,7 @@ import { onPush } from '../providers/cloud-hooks.ts'
 import { publicPage, queuePush } from '../providers/cloud.ts'
 import { attachedTo, CloudflareError, TOKEN_URL } from '../providers/cloud-setup.ts'
 import { checkOffers, findOffers, links, mayBuy, orderBody, refusal, register, registration, setAutoRenew, statusOf, type Registration, type Status } from '../providers/registrar.ts'
-import { answersAt, askAgain, attach, detach, dnsThere, forwardsAt, LEADS, makeZone, mayDns, secure, somethingAt, startScan, takeOver, zoneById, zoneOf, type Home, type Page } from '../providers/site-hosting.ts'
+import { answersAt, askAgain, attach, detach, dnsThere, forwardsAt, keepMail, LEADS, makeZone, mayDns, secure, somethingAt, startScan, takeOver, zoneById, zoneOf, type Home, type Page } from '../providers/site-hosting.ts'
 import { notify } from './activity.ts'
 import { splitAddress } from './registration-texts.ts'
 
@@ -142,7 +142,7 @@ async function ahead(given: Row, page: Page, byHand: boolean): Promise<void> {
     else if (byHand) await askAgain(page, zone)
     const left = row.state?.copied ? await takeOver(page, zone) : [], { records, mail } = await dnsThere(page, zone)
     if (row.state?.copied && !records.length && Date.now() - row.state.at < MINUTE) return say({ state: 'nameservers', nameservers: [], text: 'One moment. The settings your domain has now are being copied first, so your email keeps working.' })
-    const copied = left.length ? `These DNS records could not be copied, so add them at Cloudflare yourself first: ${left.join(', ')}.` : mail ? `Its ${records.length} DNS records are there already, the ones for email too.` : `No DNS records for email were found. If you get email at ${zone.name}, compare the records at Cloudflare with the ones you have now before you do this.`
+    const copied = left.length ? `These DNS records could not be copied, so add them at Cloudflare yourself first: ${left.join(', ')}.` : mail ? `${records.length} DNS records were found and copied. Cloudflare only finds the common ones, so compare them with the ones you have now, above all names with _domainkey (they keep your email out of spam) and names such as shop.${zone.name}. Add what is missing at Cloudflare before you change the nameservers.` : `No DNS records for email were found. If you get email at ${zone.name}, compare the records at Cloudflare with the ones you have now before you do this.`
     const taken = !replace && (row.siteId || row.forward) && [main, other].find(host => records.some(r => r.name === host && LEADS.test(r.type)))
     return say({ state: 'nameservers', nameservers: zone.name_servers ?? [], records, inUse: taken ? somethingAt(taken) : null, text: `Sign in where you bought ${zone.name}, and put these names in place of the nameservers there. It takes a few minutes, sometimes up to a day, and goes on here by itself. ${copied}` })
   }
@@ -157,6 +157,8 @@ async function ahead(given: Row, page: Page, byHand: boolean): Promise<void> {
   }
   const blocked: Record<string, string> = {}
   for (const [host, service] of [[main, live ? live.worker : page.workerName], ...(zone.name === row.host ? [[other, page.workerName]] : [])]) {
+    const mail = replace && await keepMail(page, zone, host)
+    if (mail) notify(`Email at ${host} goes on`, { body: `It runs on your old web server, so that server is called ${mail} now. Keep it. If a mail app uses ${host} as its server, change that to ${mail}.`, link: '/sites?tab=domains' })
     const what = await attach(page, zone, host, service, replace)
     if (what) blocked[host] = what
   }

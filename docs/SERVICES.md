@@ -155,7 +155,8 @@ Read on 29 December 2026: [Registrar API](https://developers.cloudflare.com/regi
 - The card and the agreement for domains can only be set up in the dashboard. What Cloudflare answers without them is not written anywhere, so `refusal` goes by the words.
 - Whether the link for the token knows `registrar_domains` is not sure, and one it does not know is dropped without a word. The error says how to add "Registrar Domains" by hand. Permissions can be changed later, and the token stays the same.
 - What a token may do is found out by reading. An old one that may only read zones still does everything else.
-- **New nameservers without the old DNS records stop somebody's email.** A zone made through the API is empty, so the scan runs first and what it finds goes in as it was, not proxied. It does not find unusual names, such as a DKIM key of its own.
+- **New nameservers without the old DNS records stop somebody's email.** A zone made through the API is empty, so the scan runs first and what it finds goes in as it was, not proxied. It does not find unusual names, such as a DKIM key of its own, so the window says to compare the list first.
+- **A mail server is often the old web server.** With cPanel the MX record and `mail.` lead to the domain itself, which a website here takes over, and Cloudflare passes on no email. So `keepMail` first gives the old server the name `mail-server.` in front of the domain and points the email there. Only then does the old record go.
 - A free zone that waits for 28 days is deleted, and gets other nameservers the next time.
 - A domain can only be put on a Worker once its zone is active, and never while an A, AAAA or CNAME record has that name. Those are shown and only deleted when the owner says so.
 - Matching is exact. The main name goes to the website, and the one with or without www to the public page, which sends people on (`forwards`). Each visit there counts as one request.

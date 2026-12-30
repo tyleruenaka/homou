@@ -376,6 +376,21 @@ describe('in the browser', () => {
     await p.pick('pets', 'no')
     expect([p.shown(), p.button()]).toEqual([['mail'], 'Send'])
   })
+  it('leaves the button alone while somebody presses it, or Safari forgets the click', async () => {
+    const p = play(docOf(content([{ id: 's1', fields: [f('name', 'text')] }]))), word = p.document.querySelector('.hf-send')!.firstChild
+    p.type('name', 'Mia')
+    p.box('name').querySelector('input')!.dispatchEvent(new p.document.defaultView!.Event('change', { bubbles: true }))
+    expect(p.document.querySelector('.hf-send')!.firstChild).toBe(word)
+  })
+  it('counts as a new answer when somebody comes back from the thank-you page and sends it again', async () => {
+    const one = content([{ id: 's1', fields: [f('name', 'text')] }]), p = play(docOf({ ...one, ends: [{ ...one.ends[0], id: 'thanks', redirect: '#thanks' }] })), ids = () => p.asked.filter(a => a.path === '/f/form-1').map(a => JSON.parse(a.body).id)
+    p.type('name', 'Mia')
+    await p.go()
+    p.document.defaultView!.dispatchEvent(new p.document.defaultView!.Event('pageshow'))
+    p.type('name', 'Leo')
+    await p.go()
+    expect(new Set(ids()).size).toBe(2)
+  })
   it('is one piece of code that can be put anywhere', () => {
     expect(String(formScript)).toBe(FORM_SCRIPT)
     expect(() => new Function(`return (${FORM_SCRIPT})`)()).not.toThrow()

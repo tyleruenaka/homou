@@ -6,15 +6,15 @@ import { stats, visits, type VisitRules } from './visits.ts'
 import { widget } from './widget.ts'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } })
-const PAGE = 500
+const PAGE = 500, AT_ONCE = 2_000_000
 
 /** Where the CRM leaves what the page shows and collects what happened. */
 async function sync(request: Request, env: Env, url: URL) {
   if (!(await same(request.headers.get('authorization') ?? '', `Bearer ${env.SYNC_KEY}`))) return json({ error: 'Not allowed' }, 401)
   const route = `${request.method} ${url.pathname}`
   if (route === 'GET /sync/pull') {
-    const { results } = await env.DB.prepare('select n, kind, token, at, data from events where n > ? order by n limit ?').bind(Number(url.searchParams.get('after')) || 0, PAGE).all<{ data: string }>()
-    return json({ now: Date.now(), events: results.map(r => ({ ...r, data: JSON.parse(r.data) })), more: results.length === PAGE })
+    const { results } = await env.DB.prepare('select n, kind, token, at, data from (select *, sum(length(data)) over (order by n) as size from (select * from events where n > ? order by n limit ?)) where size - length(data) < ? order by n').bind(Number(url.searchParams.get('after')) || 0, PAGE, AT_ONCE).all<{ data: string }>()
+    return json({ now: Date.now(), events: results.map(r => ({ ...r, data: JSON.parse(r.data) })), more: results.length === PAGE || results.reduce((sum, r) => sum + r.data.length, 0) >= AT_ONCE })
   }
   if (route === 'POST /sync/ack') {
     const body = await readJson<{ ns: number[] }>(request, 1_000_000)

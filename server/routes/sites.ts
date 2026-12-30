@@ -18,8 +18,8 @@ import * as sites from '../services/sites.ts'
 
 export const sitesRoutes = new Hono()
 const ok = { ok: true }, id = (c: Context) => c.req.param('id')!
-const raw = async (c: Context) => {
-  if (Number(c.req.header('content-length') ?? 0) > LIMITS.binary * 2) throw new AppError('This file is too big. Up to 20 MB works.', { status: 413 })
+const raw = async (c: Context, tooBig = 'This file is too big. Up to 20 MB works.') => {
+  if (Number(c.req.header('content-length') ?? 0) > LIMITS.binary * 2) throw new AppError(tooBig, { status: 413 })
   return Buffer.from(await c.req.arrayBuffer())
 }
 
@@ -71,7 +71,7 @@ sitesRoutes.get('/:id/media/*', c => {
   return c.req.header('if-none-match')?.includes(tag) ? c.body(null, 304) : c.body(new Uint8Array(data()))
 })
 
-sitesRoutes.post('/:id/import', async c => c.json(await importZip(id(c), await raw(c))))
+sitesRoutes.post('/:id/import', async c => c.json(await importZip(id(c), await raw(c, 'A website can have up to 40 MB of files'))))
 sitesRoutes.get('/:id/export', async c => { const { name, data } = await siteZip(id(c)); return c.body(new Uint8Array(data), 200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"` }) })
 
 sitesRoutes.get('/:id/versions', c => c.json(sites.listVersions(id(c))))

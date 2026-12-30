@@ -52,7 +52,7 @@ export function Nameservers({ row }: { row: DomainRow }) {
 export function Records({ row }: { row: DomainRow }) {
   if (!row.records?.length || row.state !== 'nameservers') return null
   return (
-    <Collapsible className="max-w-2xl">
+    <Collapsible defaultOpen className="max-w-2xl">
       <CollapsibleTrigger asChild><Button type="button" variant="ghost" size="sm" className="group -ml-2.5 text-muted-foreground"><ChevronDown className="-rotate-90 transition-transform group-data-[state=open]:rotate-0" />See {row.records.length === 1 ? 'the record' : `the ${row.records.length} records`}</Button></CollapsibleTrigger>
       <CollapsibleContent className="pt-2">
         <ul className="divide-y rounded-lg border text-[13px]">{row.records.map((r, i) => <li key={i} className="flex flex-wrap items-baseline gap-x-3 px-3 py-1.5"><span className="w-12 shrink-0 text-muted-foreground">{r.type}</span><span className="min-w-0 wrap-anywhere">{r.name}</span><span className="min-w-0 flex-1 basis-40 text-muted-foreground wrap-anywhere sm:text-right">{r.value}</span></li>)}</ul>

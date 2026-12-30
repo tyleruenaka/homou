@@ -207,7 +207,7 @@ export class FakeCloudflare {
       case 'PATCH workers/workers/:id': return shown(Object.assign(findWorker(), body))
       case 'DELETE workers/workers/:id': {
         const worker = findWorker()
-        if (account.domains.some(d => d.service === worker.name)) throw new Refuse(400, 10035, 'This Worker is still in use')
+        if (account.domains.some(d => d.service === worker.name) || (query.get('force') !== 'true' && [...account.workers.values()].some(w => w.live?.version.bindings?.some((b: any) => b.type === 'service' && b.service === worker.name)))) throw new Refuse(400, 10035, 'This Worker is still in use')
         account.workers.delete(worker.id)
         return null
       }
@@ -298,6 +298,7 @@ export class FakeCloudflare {
   private zonesApi(rights: { accounts: string[] } & Rights, method: string, at: string, query: URLSearchParams, body: any): unknown {
     const [, , id, area, sub, more] = at.split('/'), no = () => new Refuse(403, 10000, 'Authentication error'), zone = id ? this.zones.get(id) : undefined, shown = ({ records: _, found: __, settings: ___, account, ...z }: Zone) => ({ ...z, account: { id: account } })
     if (!(area === 'dns_records' ? rights.dns : area === 'settings' ? rights.settings : rights.zones)) throw no()
+    if (!id && Number(query.get('per_page') ?? 5) < 5) throw new Refuse(400, 6003, 'per_page must be at least 5')
     if (!id && method === 'GET') return [...this.zones.values()].filter(z => rights.accounts.includes(z.account) && z.account === query.get('account.id') && (!query.has('name') || z.name === query.get('name')) && (!query.has('status') || z.status === query.get('status'))).map(shown)
     if (!id && method === 'POST') {
       const account = this.accounts.get(body.account?.id)
@@ -312,7 +313,18 @@ export class FakeCloudflare {
       case 'GET ': return shown(zone)
       case 'PUT activation_check': return { id: zone.id }
       case 'PATCH settings/:id': zone.settings[sub] = body.value; return { id: sub, value: body.value }
-      case 'GET dns_records': return zone.records.filter(r => !query.has('name') || r.name === query.get('name'))
+      case 'GET dns_records': return zone.records.filter(r => (!query.has('name') || r.name === query.get('name')) && (!query.has('content') || r.content === query.get('content')))
+      case 'POST dns_records': {
+        if (zone.records.some(r => r.name === body.name && (r.type === 'CNAME' || body.type === 'CNAME'))) throw new Refuse(400, 81053, 'An A, AAAA, or CNAME record with that host already exists.')
+        const record = { ...body, id: randomUUID().replaceAll('-', '') }
+        zone.records.push(record)
+        return record
+      }
+      case 'PATCH dns_records/:id': {
+        const record = zone.records.find(r => r.id === sub)
+        if (!record || record.meta?.read_only) throw new Refuse(400, 1043, 'This record cannot be changed')
+        return Object.assign(record, body)
+      }
       case 'DELETE dns_records/:id': {
         const record = zone.records.find(r => r.id === sub)
         if (!record || record.meta?.read_only) throw new Refuse(400, 1043, 'This record cannot be deleted')

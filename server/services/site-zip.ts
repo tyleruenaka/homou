@@ -10,16 +10,16 @@ import { isDocument, takeDocument } from './site-html.ts'
 import { exportSite } from './site-preview.ts'
 import { addPage, getSite, pagesOf, saveVersion, siteOf, updatePage } from './sites.ts'
 
-const MOST = 200_000_000
+const MOST = 40_000_000
 const bad = (why: string) => new AppError(why, { code: 'bad_zip' })
 function open(data: Buffer): Map<string, Uint8Array> {
   let size = 0, count = 0
   const all = (() => {
     try {
-      return unzipSync(new Uint8Array(data), { filter: f => {
+      return unzipSync(data, { filter: f => {
         if (f.name.endsWith('/') || /(^|\/)(__MACOSX|\.git|node_modules)\/|(^|\/)(\.DS_Store|Thumbs\.db)$/i.test(f.name)) return false
         size += f.originalSize
-        if (++count > LIMITS.files || size > MOST) throw bad(`A website can have ${LIMITS.files} files, and 200 MB in all`)
+        if (++count > LIMITS.files || size > MOST) throw bad(`A website can have ${LIMITS.files} files, and 40 MB in all`)
         return true
       } })
     } catch (err) { throw err instanceof AppError ? err : bad('This ZIP file could not be opened. Make a new one and try again.') }

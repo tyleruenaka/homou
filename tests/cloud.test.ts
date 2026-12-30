@@ -333,6 +333,15 @@ describe('collecting', () => {
     expect(events(mail.id)).toHaveLength(1_203)
     expect(waiting()).toBe(0)
   })
+  it('collects long answers a few at a time, so that they are never too much for the page', async () => {
+    const DB = store(), add = DB.prepare("insert into events (kind, at, data) values ('long', ?, ?)"), got: number[] = [], pulls = { n: 0 }
+    cloud.onPulled<{ i: number }>('long', async item => { got.push(item.data.i) })
+    for (let i = 0; i < 30; i++) add.run(Date.now(), JSON.stringify({ i, text: 'x'.repeat(190_000) }))
+    fake.trouble = path => { if (path.startsWith('/sync/pull')) pulls.n++; return null }
+    await cloud.checkCloud()
+    fake.trouble = null
+    expect([got, waiting(), pulls.n]).toEqual([Array.from({ length: 30 }, (_, i) => i), 0, 3])
+  })
   it('turns emails off for someone who unsubscribes with one click', async () => {
     const mail = await sent()
     expect(mail.out.headers!['List-Unsubscribe']).toContain(`<${cloud.cloudUrl()}/u/${mail.token}>`)

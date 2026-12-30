@@ -77,7 +77,8 @@ function wire(root: Document | HTMLElement, L: FormLogic) {
         if (head) head.hidden = D.one && here && list.findIndex(x => x.step.id === s.id) !== at
       }
       back.hidden = at === 0
-      button.textContent = sending ? 'Sending' : at === list.length - 1 && !way.end ? D.button : 'Next'
+      const word = sending ? 'Sending' : at === list.length - 1 && !way.end ? D.button : 'Next'
+      if (button.textContent !== word) button.textContent = word
       if (bar) {
         const part = Math.round((at / list.length) * 100)
         bar.hidden = !many
@@ -123,6 +124,7 @@ function wire(root: Document | HTMLElement, L: FormLogic) {
       if (!preview) quietly(() => { if (D.once) localStorage.setItem(`homou-form-${D.id}`, '1') })
       tell('sent', { end, score })
       if (e?.redirect && !preview) {
+        window.addEventListener('pageshow', () => { hidden('id').value = uuid() }, { once: true })
         if (inFrame && D.mode === 'page') { window.parent.postMessage({ homou: { go: new URL(e.redirect, location.href).href } }, '*'); return }
         location.href = e.redirect
         return

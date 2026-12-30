@@ -147,7 +147,7 @@ export const attachedTo = (token: string, account: string, query: { service?: st
 export async function letGo(token: string, account: string, found: Attached[]) { for (const { id } of found) await orNull(cloudflare(token, 'DELETE', `/accounts/${account}/workers/domains/${id}`)) }
 export async function takeDown(token: string, place: Place) {
   await letGo(token, place.accountId, await attachedTo(token, place.accountId, { service: place.workerName }))
-  await orNull(cloudflare(token, 'DELETE', `/accounts/${place.accountId}/workers/workers/${place.workerId}`))
+  await orNull(cloudflare(token, 'DELETE', `/accounts/${place.accountId}/workers/workers/${place.workerId}?force=true`))
   await orNull(cloudflare(token, 'DELETE', `/accounts/${place.accountId}/d1/database/${place.databaseId}`))
 }
 
