@@ -1,5 +1,5 @@
 import type { WorkflowDraft } from '../../shared/ai.ts'
-import { appointmentFields, companyFields, contactFields, messageFields, nowFields, OPERATORS, opportunityFields, type FieldDef } from '../../shared/fields.ts'
+import { appointmentFields, companyFields, contactFields, formFields, messageFields, nowFields, OPERATORS, opportunityFields, type FieldDef } from '../../shared/fields.ts'
 import { settingsPatchInput } from '../../shared/inputs.ts'
 import { isModelChoice, type ModelChoice } from '../../shared/models.ts'
 import type { Condition, ConditionGroup, SettingsPatch, WorkflowBranch, WorkflowGraph, WorkflowStep, WorkflowTrigger } from '../../shared/types.ts'
@@ -13,6 +13,7 @@ import { listResults } from '../services/call-results.ts'
 import { listCalendars } from '../services/calendars.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
+import { listForms } from '../services/forms.ts'
 import { listSmartLists } from '../services/lists.ts'
 import { FIRST_ID } from '../../shared/team.ts'
 import { alone, isHere, team } from '../services/members.ts'
@@ -27,8 +28,8 @@ import { parseJson } from './models.ts'
 function account() {
   const sources = { customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars() }, teammates = team().filter(isHere).map(p => ({ id: p.id, name: p.name }))
   return {
-    ...sources, team: teammates, together: !alone(), workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), files: listFiles(), results: listResults().filter(r => !r.gone), accounts: listAccounts(),
-    fields: [...contactFields(sources), ...companyFields(sources), ...opportunityFields(sources), ...appointmentFields(sources), ...messageFields, ...nowFields],
+    ...sources, team: teammates, together: !alone(), workflows: listWorkflows(), agents: db.select({ id: agents.id, name: agents.name, description: agents.description }).from(agents).all(), lists: listSmartLists('contact'), numbers: myNumbers().map(n => ({ id: n.number, name: n.label ?? formatPhone(n.number) })), values: listValues(), files: listFiles(), results: listResults().filter(r => !r.gone), accounts: listAccounts(), forms: listForms(),
+    fields: [...contactFields(sources), ...companyFields(sources), ...opportunityFields(sources), ...appointmentFields(sources), ...messageFields, ...formFields, ...nowFields],
   }
 }
 type Account = ReturnType<typeof account>
@@ -40,7 +41,7 @@ const SHAPES: Partial<Record<ConfigField['input'], string>> = {
   people: '["teammate id"]', person: '{"kind": "assigned"} for whoever has the contact, or {"kind": "members", "ids": ["teammate id"]}', who: '{"kind": "assigned|deal|host|followers|admins|everyone"} or {"kind": "members", "ids": ["teammate id"]}. "deal" is whoever has the opportunity, "host" whoever has the appointment',
   give: '{"kind": "member", "id": "teammate id"} or {"kind": "shared", "people": "everyone" or [{"id": "teammate id", "share": 1}], "skipAway": true} or {"kind": "nobody"} or {"kind": "field", "path": "call.answered_by"} for whoever took the call. Shares are 1 each, or percent that add up to 100', send_as: '{"kind": "usual"} or {"kind": "assigned", "otherwise": "usual|skip"} or {"kind": "member", "id": "teammate id", "otherwise": "usual|skip"}',
   html: 'simple HTML, <p> and <a> only', toggle: 'true|false', number: 'number', time: '"HH:MM"', days: '["mon","tue"]', schedule: '{"every": "hour|day|week|month", "time": "HH:MM", "day": "mon", "dayOfMonth": 1, "weekdaysOnly": false}', conditions: 'a filter group',
-  fields: '["contact.city"]', date_field: '"contact.date_of_birth"', field_values: '[{"field": "contact.city", "value": "..."}]', extract_fields: '[{"key": "budget", "label": "Budget", "hint": "...", "kind": "text|number|date|checkbox", "saveTo": "contact.<key> (optional)"}]', key_values: '[{"key": "...", "value": "..."}]', custom_value: 'custom value key', files: 'leave out, only the owner can attach files', wordings: '[{"subject": "...", "html": "..."}], only when a test of several wordings is asked for', call_results: '["call result id"]', accounts: '["account name"], only when the owner names a site where they are signed in',
+  fields: '["contact.city"]', date_field: '"contact.date_of_birth"', field_values: '[{"field": "contact.city", "value": "..."}]', extract_fields: '[{"key": "budget", "label": "Budget", "hint": "...", "kind": "text|number|date|checkbox", "saveTo": "contact.<key> (optional)"}]', key_values: '[{"key": "...", "value": "..."}]', custom_value: 'custom value key', files: 'leave out, only the owner can attach files', wordings: '[{"subject": "...", "html": "..."}], only when a test of several wordings is asked for', call_results: '["call result id"]', form: 'form id', form_end: 'id of one of its results', form_score: 'number, only for a quiz', accounts: '["account name"], only when the owner names a site where they are signed in',
 }
 const configText = (fields: ConfigField[]) => fields.map(f => `${f.key}${f.required ? ' (required)' : ''}: ${f.options ? f.options.map(o => o.value).join('|') : SHAPES[f.input] ?? 'text'}${f.merge ? ', merge tags allowed' : ''}${f.default !== undefined ? `, default ${JSON.stringify(f.default)}` : ''}${f.when ? `, only when ${f.when.key} is ${f.when.is === 'some' ? 'not empty' : f.when.is.filter(Boolean).join(' or ')}` : ''}${f.help ? `. ${f.help}` : ''}`).join('; ')
 /** Only a team hears of what is for one. */
@@ -86,7 +87,7 @@ function accountText(a: Account) {
   const known = new Map(a.fields.map(f => [f.path, f]))
   return [
     list('Tags', a.tags.map(t => t.name)), list('Pipelines', a.pipelines.map(p => `${p.name} (id ${p.id}), stages ${p.stages.map(s => `${s.name} (id ${s.id})`).join(', ')}`)), list('Calendars', a.calendars.map(c => `${c.name} (id ${c.id})`)),
-    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Accounts AI research can use', a.accounts.map(x => x.name)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), ...(a.together ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
+    list('Automations', a.workflows.map(w => `${w.name} (id ${w.id})`)), list('AI agents', a.agents.map(x => `${x.name} (id ${x.id}): ${x.description ?? ''}`)), list('Contact lists', a.lists.map(l => `${l.name} (id ${l.id})`)), list('Call results', a.results.map(r => `${r.name} (id ${r.id})`)), list('Forms', a.forms.map(f => `${f.name} (${f.kind}, id ${f.id})${f.ends && f.ends.length > 1 ? `, results ${f.ends.map(e => `${e.title} (id ${e.id})`).join(', ')}` : ''}`)), list('Accounts AI research can use', a.accounts.map(x => x.name)), list('Your phone numbers', a.numbers.map(n => `${n.name} (id ${n.id})`)), list('Custom values, used as {{custom_values.<key>}}', a.values.map(v => v.key)), ...(a.together ? [list('Teammates', a.team.map(p => `${p.name} (id ${p.id})`))] : []),
     `Fields: ${[...known.values()].filter(f => !f.path.endsWith('_id') || f.filterOnly).map(f => `${f.path} (${f.kind}${f.options && f.options.length <= 12 && !['contact.tag_ids', 'opportunity.stage_id', 'opportunity.pipeline_id', 'appointment.calendar_id'].includes(f.path) ? `: ${f.options.map(o => o.value).join('|')}` : ''}${f.mergeOnly ? ', merge tag only' : f.filterOnly ? ', filter only' : ''})`).join('; ')}; emails.<step id>.opened, .clicked, .answered, .sent (checkbox, filter only)`,
     `Operators by kind: ${Object.entries(OPERATORS).map(([k, ops]) => `${k}: ${ops.join(', ')}`).join('; ')}. The dates "in_last_days", "not_in_last_days" and "in_next_days" take a number. "between" and "not_between" take {"start": "HH:MM", "end": "HH:MM"}, so after hours is right_now.clock not_between the working hours.`,
   ].join('\n')
@@ -148,11 +149,11 @@ function build(raw: any, a: Account, before?: WorkflowGraph) {
     for (const f of fields) {
       const v = given?.[f.key]
       if (v === undefined || v === null) continue
-      const value = TEAM_INPUTS.includes(f.input) ? people(f.input, v) : f.input === 'tags' ? tagsOf(v) : f.input === 'tag' ? tagsOf(v)[0] : f.input === 'pipeline' ? pick(v, a.pipelines, 'pipeline') : f.input === 'calendar' ? pick(v, a.calendars, 'calendar') : f.input === 'workflow' ? pick(v, a.workflows, 'workflow')
+      const value = TEAM_INPUTS.includes(f.input) ? people(f.input, v) : f.input === 'tags' ? tagsOf(v) : f.input === 'tag' ? tagsOf(v)[0] : f.input === 'pipeline' ? pick(v, a.pipelines, 'pipeline') : f.input === 'calendar' ? pick(v, a.calendars, 'calendar') : f.input === 'form' ? pick(v, a.forms, 'form') : f.input === 'form_end' ? pick(v, a.forms.flatMap(x => x.ends ?? []).map(e => ({ id: e.id, name: e.title })), 'result') : f.input === 'workflow' ? pick(v, a.workflows, 'workflow')
         : f.input === 'agent' ? pick(v, a.agents, 'agent') : f.input === 'smart_list' ? pick(v, a.lists, 'contact list') : f.input === 'phone_numbers' ? [v].flat().flatMap(x => pick(x, a.numbers, 'phone number') ?? []) : f.input === 'call_results' ? [v].flat().flatMap(x => pick(x, a.results, 'call result') ?? []) : f.input === 'accounts' ? [v].flat().flatMap(x => pick(x, a.accounts, 'account') ?? []) : f.input === 'stage' ? pick(v, a.pipelines.find(p => p.id === given.pipelineId || same(given.pipelineId, p.name))?.stages ?? allStages, 'stage')
           : f.input === 'conditions' ? filters(v) : (f.input === 'select' && !f.options!.some(o => o.value === v)) || (f.input === 'model' && !isModelChoice(v)) ? undefined
             : f.input === 'field_values' ? [v].flat().filter(x => field(x?.field) || (lost.push(`"${x?.field}" is not a field`), false)) : f.input === 'fields' ? [v].flat().filter(x => field(x))
-              : f.input === 'date_field' ? (field(v)?.kind === 'date' ? v : undefined) : f.input === 'extract_fields' ? [v].flat().filter(x => x?.key).map(x => ({ ...x, label: x.label || x.key, ...(x.saveTo && !field(x.saveTo) ? { saveTo: undefined } : {}) })) : f.input === 'files' ? [v].flat().filter(x => a.files.some(file => file.id === x)) : f.input === 'wordings' ? [v].flat().filter(x => String(x?.html ?? '').trim()).map(x => ({ id: String(x.id || wordingId()), subject: String(x.subject ?? ''), html: String(x.html) })) : f.input === 'number' ? Number(v) : v
+              : f.input === 'date_field' ? (field(v)?.kind === 'date' ? v : undefined) : f.input === 'extract_fields' ? [v].flat().filter(x => x?.key).map(x => ({ ...x, label: x.label || x.key, ...(x.saveTo && !field(x.saveTo) ? { saveTo: undefined } : {}) })) : f.input === 'files' ? [v].flat().filter(x => a.files.some(file => file.id === x)) : f.input === 'wordings' ? [v].flat().filter(x => String(x?.html ?? '').trim()).map(x => ({ id: String(x.id || wordingId()), subject: String(x.subject ?? ''), html: String(x.html) })) : f.input === 'number' || f.input === 'form_score' ? Number(v) : v
       if (value !== undefined) out[f.key] = value
     }
     // A stage belongs to one pipeline, so naming the stage is enough.

@@ -9,7 +9,7 @@ export type EventType =
   | 'opportunity.created' | 'opportunity.updated' | 'opportunity.stage_changed' | 'opportunity.status_changed'
   | 'appointment.booked' | 'appointment.updated' | 'appointment.status_changed'
   | 'message.received' | 'message.sent' | 'message.failed' | 'call.completed' | 'call.result'
-  | 'approval.decided'
+  | 'approval.decided' | 'form.submitted'
   | 'email.opened' | 'email.clicked' | 'email.replied' | 'email.bounced' | 'email.unsubscribed' | 'campaign.started' | 'campaign.labelled' | 'campaign.finished'
 
 export type CrmEvent = {

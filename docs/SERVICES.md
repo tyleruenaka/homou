@@ -127,11 +127,45 @@ Signed-in sites are read in a window that is never shown (`desktop/pages.ts`). T
 - A new `workers.dev` address takes a few minutes until it works everywhere.
 - The Worker's logs stay off. They would keep the addresses of people who open an email.
 - It never reaches into the CRM. The CRM pushes what the page shows and collects what happened there.
+- **Its database may write 100,000 rows and read 5 million a day, and hold 500 MB.** Used up, nobody can unsubscribe or book until midnight UTC, and a full one stays full. So everything strangers can send has its share of the day, and each address a part of that (`SHARE` in `cloud/share.ts`): forms and visits together 62,000 rows, so the rest is left for unsubscribing, bookings and the CRM. A row counts once more for each index it is in, for `autoincrement`, and when it is deleted.
+- Files from forms stop at a database of 300 MB, answers at 400 MB. That goes by `size_after`, which D1 says after each question.
+- What is asked on every visit must not go through a whole table. `events` alone can have 20,000 rows. Visits of a day that is over are added up (`addUp` in `cloud/visits.ts`): 30 days of a website with 10,000 page views a day were 1.5 million rows for each look at the numbers, and are 61,000 now.
+- Measured in Cloudflare's runtime on 29 December 2026: a day with 10,000 page views, 300 answers and 50 files writes 43,000 rows. 100,000 requests of one stranger write 20,000, of one with a hundred addresses 70,000.
+- Nothing in our code helps against 100,000 requests a day themselves. After those Cloudflare answers by itself, and only the pages of the websites go on.
+
+### Websites (`cloud/site.ts`, `server/providers/site-hosting.ts`, `server/services/site-publish.ts`)
+Read on 29 December 2026: [static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [upload](https://developers.cloudflare.com/workers/static-assets/direct-upload/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/). Tried against the stand-in only, not on a real account yet.
+- One Worker for each website, with its files as static assets. Files are free and without a limit, and only what runs code counts towards the 100,000 requests a day. So `run_worker_first` names `/_homou/*` alone, and leaves out the files that lie there. Never turn on Workers Caching: its hits are billed, files included.
+- The Worker passes `/_homou/*` on to the public page through a service binding. When the requests of the day are used up, the pages go on and only forms and numbers stop.
+- The public page believes `x-homou-visitor` (country, city, address) only with `x-homou-key`, which is the id of the website signed with `SIGN_KEY`. Each website has its own.
+- Every upload lists all files, and Cloudflare asks for the ones it does not have. A file has 25 MB at most, a website 20,000 files.
+- `_headers` is a module of its own with the type `text/plain`. Rules that fit the same file are joined, so `/*` must not say `Cache-Control`.
+- Files come without code, so plain http is not sent on to https by us. `always_use_https` does it, on domains that were bought or added here. On a domain that was there before nothing is changed, and `Strict-Transport-Security` helps from the second visit on.
+- `/_homou/here` answers with a mark of what is online. Publishing waits for it, and nothing is sent when it is the same.
+- A change of the phone number, the address or a form sends the version again that is online, never the draft.
+- The public page cannot be taken down while a website is online, because its forms need it.
+- Fonts are fetched by the CRM from [Fontsource](https://fontsource.org/) at jsDelivr and put on the website as files. Visitors never ask anybody else for them. Without internet the preview shows the fonts of the computer.
+
+### Domains (`server/providers/registrar.ts`, `server/services/domains.ts`)
+Read on 29 December 2026: [Registrar API](https://developers.cloudflare.com/registrar/registrar-api/) (beta), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [records scan](https://developers.cloudflare.com/dns/zone-setups/reference/dns-quick-scan/).
+- **A purchase cannot be given back**, so nothing but a click of the owner buys. The price is asked for again right before, and the order is written down before it is sent. After that only the status is asked for, until Cloudflare says that it failed or knows nothing of it.
+- `auto_renew` is off when it is left out. We always say it.
+- Phone numbers have a dot after the country code (`+1.4155550123`), and all details have to be ASCII. Prices are texts, for each year. `.ai` is sold for two years at least. `.us`, `.uk` and `.ca` want more details, so those are bought on Cloudflare's own page.
+- `action_required` never ends by itself: the owner has to click the link in an email. We look again rarely then.
+- The card and the agreement for domains can only be set up in the dashboard. What Cloudflare answers without them is not written anywhere, so `refusal` goes by the words.
+- Whether the link for the token knows `registrar_domains` is not sure, and one it does not know is dropped without a word. The error says how to add "Registrar Domains" by hand. Permissions can be changed later, and the token stays the same.
+- What a token may do is found out by reading. An old one that may only read zones still does everything else.
+- **New nameservers without the old DNS records stop somebody's email.** A zone made through the API is empty, so the scan runs first and what it finds goes in as it was, not proxied. It does not find unusual names, such as a DKIM key of its own.
+- A free zone that waits for 28 days is deleted, and gets other nameservers the next time.
+- A domain can only be put on a Worker once its zone is active, and never while an A, AAAA or CNAME record has that name. Those are shown and only deleted when the owner says so.
+- Matching is exact. The main name goes to the website, and the one with or without www to the public page, which sends people on (`forwards`). Each visit there counts as one request.
+- The certificate takes minutes, sometimes hours. Nothing says when it is ready, so the CRM asks the address itself.
 
 ### The whole CRM there (`host/cloudflare/`, `server/host/cloudflare.ts`)
 Read on 25 December 2026: [limits](https://developers.cloudflare.com/durable-objects/platform/limits/), [prices](https://developers.cloudflare.com/durable-objects/platform/pricing/), [updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
 - It is one Durable Object for each workspace with its database inside, and there is only ever one of each. That is why nothing is sent twice. The first one is called `crm`, the others by their id. An object that was replaced can go on for a moment, so everything that is not only a question saves a line first and leaves when that is safe (`outside.ts`).
 - `scripts/build-cloudflare.mjs` puts the server into a few files and swaps what a computer has for what stands in for it: `sqlite.ts`, `disk.ts`, `shelf.ts`, `update.ts`, `backup.ts`, `date.ts` and so on. The server itself does not know. The downloaded app contains the result.
+- A package that tries another one and goes on without it still has its name in the program, and there nothing starts then: linkedom asks for `canvas`. It needs a stand-in in `PACKAGES`, and `tests/host-cloudflare-standins.test.ts` finds the next one.
 - **The check of foreign keys** can only be switched while nothing waits to be saved. Later it does nothing, without a word, and a table made anew then deletes everything that belongs to it. So it is off before the first write of a start, and on again before the CRM opens its data (`worker.ts`). To put everything from Supabase in the place of what is there, the CRM waits until all is saved, then switches it off, and on again after that (`withoutChecks` in `host/cloudflare/update.ts`).
 - Its SQLite knows no functions of ours, no `median`, no temporary tables, no `begin` or `savepoint`, at most 100 values, 100 KB, 5 selects joined with `union` and 50 characters in a `like`. `sqlite.ts` takes care of most of it. A pattern that somebody typed goes through `instr`.
 - **Every row that is read is counted**: 5 million a day on the free plan, 100,000 written, and one more for each index a row is in. What is asked every few seconds needs an index. Sorting without one counts twice. `sqlite.ts` keeps small answers until something is written to their tables. A delete makes it forget all of them, because other rows may go along, except in `settings`. So ask the same question with the same values: a time in it that changes with every call is always a new question.

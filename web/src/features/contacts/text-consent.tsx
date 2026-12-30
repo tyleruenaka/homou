@@ -19,7 +19,7 @@ function say(c: Pick<Consent, 'state' | 'at' | 'how' | 'page' | 'note'>) {
   const day = dayLabel(c.at).replace(/^(Today|Yesterday)$/, d => d.toLowerCase()), on = /^(today|yesterday)$/.test(day) ? day : `on ${day}`
   if (c.state === 'stopped') return `Texted ${c.note ?? 'STOP'} ${on}`
   if (c.state === 'no') return `Did not agree to texts ${on}`
-  return `Agreed to texts ${on}${c.how === 'text' ? ' by texting START' : c.how === 'you' ? ', noted by you' : c.how === 'booking' ? ' when booking' : ` on ${host(c.page)}`}`
+  return `Agreed to texts ${on}${c.how === 'text' ? ' by texting START' : c.how === 'you' ? ', noted by you' : c.how === 'booking' ? ' when booking' : c.how === 'form' ? ` in a form on ${host(c.page)}` : ` on ${host(c.page)}`}`
 }
 const useConsent = (contactId: string, enabled: boolean) => useQuery({ queryKey: ['activities', 'consent', contactId], queryFn: () => api.get<Consent | null>(`/widget/consent/${contactId}`), enabled })
 

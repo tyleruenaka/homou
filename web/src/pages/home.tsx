@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format, isBefore, set, startOfDay, startOfToday, startOfTomorrow } from 'date-fns'
-import { ArrowUpRight, Building2, CalendarClock, Check, CheckCheck, ChevronRight, Circle, CircleCheck, FlaskConical, Globe, Mail, MessageSquare, MoreHorizontal, Phone, Sparkles, Users, Video, X, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarClock, Check, CheckCheck, ChevronRight, Circle, CircleCheck, FlaskConical, Globe, Mail, MessageSquare, MoreHorizontal, PanelsTopLeft, Phone, Sparkles, Users, Video, X, type LucideIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -149,9 +149,9 @@ function PracticeNotice() {
 
 // ---- First run ----
 
-const TODO: Record<string, string> = { about: 'Write it', contacts: 'Add contacts', online: 'Set up' }
+const TODO: Record<string, string> = { about: 'Write it', contacts: 'Add contacts', site: 'Make it', online: 'Set up' }
 /** For the steps that are not about one connection, which has a logo. */
-const STEP_ICONS: Record<string, LucideIcon> = { about: Building2, contacts: Users, ai: Sparkles, online: Globe }
+const STEP_ICONS: Record<string, LucideIcon> = { about: Building2, contacts: Users, site: PanelsTopLeft, ai: Sparkles, online: Globe }
 const toolsFor = (step: string) => TOPICS.find(t => t.key === step)?.cards.filter(c => !c.more && c.key !== 'vercel') ?? []
 const logosFor = (step: string) => toolsFor(step).map(c => <BrandLogo key={c.key} brand={CONNECTION_BRAND[c.key]} name={c.name} className="size-4" />)
 function StepIcon({ step }: { step: string }) {

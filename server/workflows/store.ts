@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { and, count, countDistinct, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, count, countDistinct, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { boxesOf, DEFAULT_EMAIL, DEFAULT_SENDING, LIST_EMAIL, openTo, sendsAs, type EmailStats } from '../../shared/campaigns.ts'
 import { conditionGroup, settingsPatchInput } from '../../shared/inputs.ts'
@@ -7,7 +7,7 @@ import type { SettingsPatch, Workflow, WorkflowGraph, WorkflowSettings, Workflow
 import { FIRST_ID, type Stale } from '../../shared/team.ts'
 import type { WorkflowSummary } from '../../shared/views.ts'
 import { DEFAULT_WORKFLOW_SETTINGS, eachStep, emailsAList, resultsOf, stepDef, triggerDef, visible, type ConfigField, type ExtractField, type FieldValue, type Problem } from '../../shared/workflows.ts'
-import { agents, blocklist, contacts, db, smartLists, turns, workflowLogs, workflowPeople, workflowRuns, workflows, workflowVersions, withDeleted } from '../db/index.ts'
+import { agents, blocklist, contacts, db, forms, smartLists, turns, workflowLogs, workflowPeople, workflowRuns, workflows, workflowVersions, withDeleted } from '../db/index.ts'
 import { asCrm, changed, currentActor } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getAccount, getSetting, removeSetting, setSetting } from '../lib/settings.ts'
@@ -251,9 +251,11 @@ export function deletedThings(g: WorkflowGraph): Problem[] {
   const all = { customFields: listFields(), tags, pipelines }
   const ids = (rows: { id: string }[]) => new Set(rows.map(r => r.id))
   const paths = new Set([...contactFields(all), ...companyFields(all), ...opportunityFields(all)].map(f => f.path))
+  const allForms = db.select({ id: forms.id, content: forms.content, live: forms.live }).from(forms).where(isNull(forms.deletedAt)).all()
   const known: Partial<Record<ConfigField['input'], Set<string>>> = {
     tags: ids(tags), pipeline: ids(pipelines), stage: ids(pipelines.flatMap(p => p.stages)), calendar: ids(listCalendars()), workflow: ids(listWorkflows()), agent: ids(db.select({ id: agents.id }).from(agents).all()),
     smart_list: ids(asCrm(() => listSmartLists('contact'))), files: ids(listFiles()), custom_value: new Set(listValues().map(v => v.key)), date_field: paths, fields: paths, field_values: paths, extract_fields: paths, call_results: ids(listResults().filter(r => !r.gone)), accounts: ids(listAccounts()),
+    form: ids(allForms), form_end: ids(allForms.flatMap(f => [...f.content.ends, ...f.live?.content.ends ?? []])),
   }
   const check = (item: WorkflowTrigger | WorkflowStep, name: string, fields: ConfigField[], at: Pick<Problem, 'stepId' | 'triggerId'>) => {
     for (const f of fields) {

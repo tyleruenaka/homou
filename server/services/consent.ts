@@ -73,7 +73,7 @@ export function heldBackAmong<T extends { id: string; sample: boolean }>(people:
   return people.filter(p => (known.has(p.id) ? heldBack(p.id, undefined, { offer, really }) != null : really && !p.sample))
 }
 
-const FORMS: ConsentRecord['how'][] = ['website', 'join', 'booking']
+const FORMS: ConsentRecord['how'][] = ['website', 'join', 'booking', 'form']
 /** When somebody first ticked a box for texts on one of our forms, or null. */
 export const agreedOnForm = (contactId: string, phone: string): number | null => consentFor(contactId, phone)?.records.findLast(r => (r.info || r.marketing) && FORMS.includes(r.how))?.at ?? null
 const agreed: ((contactId: string, phone: string) => void)[] = []
@@ -97,7 +97,7 @@ const place = (page: string | undefined) => (page && URL.canParse(page) ? new UR
 /** Writes down that somebody was asked, and what they said. */
 export function noteConsent(contactId: string, record: Omit<ConsentRecord, 'at'> & { at?: number }) {
   const { at = Date.now(), ...meta } = record, yes = record.info || record.marketing
-  logActivity({ type: TYPE, title: record.how === 'text' ? `Texted ${record.note}` : !yes ? 'Gave a phone number without agreeing to texts' : record.how === 'you' ? `Agreed to texts, written down by ${acting()?.name || 'you'}` : record.how === 'booking' ? 'Agreed to texts when booking' : `Agreed to texts on ${place(record.page)}`, contactId, createdAt: at, meta })
+  logActivity({ type: TYPE, title: record.how === 'text' ? `Texted ${record.note}` : !yes ? 'Gave a phone number without agreeing to texts' : record.how === 'you' ? `Agreed to texts, written down by ${acting()?.name || 'you'}` : record.how === 'booking' ? 'Agreed to texts when booking' : record.how === 'form' ? `Agreed to texts in a form on ${place(record.page)}` : `Agreed to texts on ${place(record.page)}`, contactId, createdAt: at, meta })
   refreshConsent(contactId)
   if (yes && FORMS.includes(record.how)) for (const fn of agreed) fn(contactId, record.phone)
 }

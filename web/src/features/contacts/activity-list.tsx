@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { startOfDay } from 'date-fns'
-import { ArrowRight, BellOff, Building2, CalendarDays, CalendarPlus, ChevronDown, CircleCheckBig, CircleDot, CirclePlus, KanbanSquare, Mail, Merge, MessageSquare, Pencil, Phone, PhoneForwarded, ShieldCheck, StickyNote, Tag, Trophy, Undo2, UserPlus, UserRoundCheck, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BellOff, Building2, CalendarDays, CalendarPlus, ChevronDown, CircleCheckBig, CircleDot, CirclePlus, ClipboardList, KanbanSquare, Mail, Merge, MessageSquare, Pencil, Phone, PhoneForwarded, ShieldCheck, StickyNote, Tag, Trophy, Undo2, UserPlus, UserRoundCheck, type LucideIcon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { companyFields, contactFields, opportunityFields } from '@shared/fields'
@@ -23,7 +23,7 @@ import { valueText } from './data'
 
 const ICONS: Record<string, LucideIcon> = {
   contact_created: UserPlus, contact_updated: Pencil, contact_merged: Merge, contact_back: Undo2, assigned: UserRoundCheck, company_created: Building2, company_updated: Pencil, tag_added: Tag, tag_removed: Tag, dnd: BellOff,
-  sms_sent: MessageSquare, sms_received: MessageSquare, email_sent: Mail, email_received: Mail, website_message: MessageSquare, text_consent: ShieldCheck, call: Phone, note_created: StickyNote, handover: PhoneForwarded, task_created: CirclePlus, task_completed: CircleCheckBig,
+  sms_sent: MessageSquare, sms_received: MessageSquare, email_sent: Mail, email_received: Mail, website_message: MessageSquare, form_answer: ClipboardList, text_consent: ShieldCheck, call: Phone, note_created: StickyNote, handover: PhoneForwarded, task_created: CirclePlus, task_completed: CircleCheckBig,
   opportunity_created: KanbanSquare, opportunity_updated: Pencil, opportunity_deleted: KanbanSquare, stage_changed: ArrowRight, status_changed: Trophy, appointment_booked: CalendarPlus, appointment_moved: CalendarDays, appointment_status: CalendarDays,
 }
 const WHO: Record<ActivityView['actor'], string | null> = { me: 'You', workflow: 'An automation', agent: 'An AI agent', sync: 'Automatic', contact: null, campaign: 'An automation' }
@@ -76,6 +76,7 @@ function Entry({ activity: a, showContact, inDeal }: { activity: ActivityView; s
 }
 export function linkOf(a: ActivityView, inDeal = false) {
   if (!inDeal && a.opportunityId && /^(opportunity_created|opportunity_updated|stage_changed|status_changed)$/.test(a.type)) return `/opportunities?deal=${a.opportunityId}`
+  if (a.type === 'form_answer') return `/forms/${a.meta.formId}?tab=answers&answer=${a.meta.answerId}`
   if (a.type.startsWith('appointment_') && a.meta.appointmentId) return `/calendar?appointment=${a.meta.appointmentId}`
   return null
 }
@@ -95,8 +96,9 @@ export function useChanges() {
 }
 export function useDetail(a: ActivityView): ReactNode {
   const changes = useChanges()(a), resultName = useResultName()
-  const meta = a.meta as { preview?: string; durationSec?: number; status?: string; startAt?: number; to?: number; source?: string; pipeline?: string; stage?: string; lostReason?: string; result?: string }
+  const meta = a.meta as { answers?: { label: string; value: string }[]; preview?: string; durationSec?: number; status?: string; startAt?: number; to?: number; source?: string; pipeline?: string; stage?: string; lostReason?: string; result?: string }
   if (changes.length) return <ul>{changes.slice(0, 6).map(c => <li key={c.label} className="truncate">{c.label}: {c.from && <><span className="line-through opacity-70">{c.from}</span> </>}<span className="text-foreground">{c.to || 'cleared'}</span></li>)}{changes.length > 6 && <li>and {changes.length - 6} more</li>}</ul>
+  if (a.type === 'form_answer' && meta.answers) return <dl className="mt-1 space-y-1.5">{meta.result && <div className="text-foreground">{meta.result}</div>}{meta.answers.map((x, i) => <div key={i}><dt>{x.label}</dt><dd className="line-clamp-4 break-words whitespace-pre-line text-foreground">{x.value}</dd></div>)}</dl>
   if (a.type === 'call') return [resultName(meta.result), meta.durationSec && duration(meta.durationSec)].filter(Boolean).join(', ')
   if (a.type === 'appointment_booked' && meta.startAt) return dateTime(meta.startAt)
   if (a.type === 'appointment_moved' && meta.to) return `Now ${dateTime(meta.to)}`

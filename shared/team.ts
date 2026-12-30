@@ -15,7 +15,7 @@ export type Eyes = { id: string; sees: Sees; guest?: true; admin?: true }
 export const RIGHTS = {
   write: 'Write and change things', calls: 'Call people', ai: 'Use AI', reports: 'See reports', give: 'Give things to teammates',
   // Off for members. One that is added later starts off as well, and admins get a notice that it is there.
-  delete: 'Delete and merge', export: 'Export', import: 'Import', bulk: 'Write to many people at once', automations: 'Automations and AI agents', setup: 'Pipelines, fields, templates, calendars and website chat', leads: 'Find leads',
+  delete: 'Delete and merge', export: 'Export', import: 'Import', bulk: 'Write to many people at once', automations: 'Automations and AI agents', setup: 'Pipelines, fields, templates, calendars, websites and forms', leads: 'Find leads',
 } as const
 export type Right = keyof typeof RIGHTS
 export const MOST_WITHOUT_BULK = 25

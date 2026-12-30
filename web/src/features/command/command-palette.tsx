@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { addDays, format, nextMonday, set } from 'date-fns'
-import { ArrowLeft, BookOpen, Bot, Building2, CalendarDays, CalendarPlus, ChartNoAxesColumn, CircleCheckBig, FileText, FolderClosed, History, House, Inbox, KanbanSquare, Link2, ListPlus, Mail, MailX, MessageSquare, MessagesSquare, Phone, ScanSearch, Send, Settings, Sparkles, StickyNote, SunMoon, UserRoundPlus, Users, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Building2, CalendarDays, CalendarPlus, ChartNoAxesColumn, CircleCheckBig, ClipboardList, FileText, FolderClosed, Globe, History, House, Inbox, KanbanSquare, Link2, ListPlus, Mail, MailX, MessageSquare, MessagesSquare, Phone, ScanSearch, Send, Settings, Sparkles, StickyNote, SunMoon, UserRoundPlus, Users, Zap, type LucideIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -40,6 +40,7 @@ const KINDS: Record<HitType, { heading: string; icon: LucideIcon }> = {
 }
 const PAGES: [label: string, to: string, icon: LucideIcon, words?: string][] = [
   ['Home', '/', House], ['Ask AI', '/chat', Sparkles, 'chat assistant claude'], ['Conversations', '/conversations', MessagesSquare], ['Contacts', '/contacts', Users], ['Companies', '/companies', Building2], ['Opportunities', '/opportunities', KanbanSquare], ['Calendar', '/calendar', CalendarDays], ['Tasks', '/tasks', CircleCheckBig],
+  ['Websites', '/sites', Globe, 'website pages builder landing page site'], ['Domains', '/sites?tab=domains', Globe, 'domain address buy forward redirect'], ['Forms', '/forms', ClipboardList, 'survey quiz questionnaire lead form'],
   ['Find leads', '/leads', ScanSearch], ['Email stats', '/workflows?tab=email-stats', Send], ['Mailboxes', '/workflows?tab=mailboxes', Mail], ['Never email', '/workflows?tab=never-email', MailX, 'blocklist unsubscribed'],
   ['Automations', '/workflows', Zap, 'workflows campaigns outreach'], ['AI Agents', '/agents', Bot], ['For review', '/review', Inbox], ['Reports', '/reports', ChartNoAxesColumn, 'leaderboard top users agents statistics'], ['Files', '/files', FolderClosed],
 ]
@@ -152,6 +153,7 @@ function Palette({ close, onBook, onJoin }: { close: () => void; onBook: () => v
   const places: Action[] = [
     ...PAGES.filter(([, to]) => RIGHTS.every(([fits, right]) => !fits.test(to) || may(right))).map(([label, to, icon, words = '']) => ({ label, words: `go open ${words}`, icon, run: () => go(to === '/chat' ? chatPath() : to) })),
     ...sectionsFor(me).map(s => ({ label: `Settings: ${s.label}`, words: s.words, icon: Settings, run: () => go(`/settings/${s.key}`) })),
+    ...(may('setup') ? [{ label: 'Check a website for texting', words: 'texting approval check a2p 10dlc sms carriers phone companies registration scan', icon: ScanSearch, run: () => go('/sites?check=texting') }] : []),
     ...(states?.ai === 'off' && owner ? [{ label: NEEDS.ai.action, words: 'assistant models key', icon: Settings, run: () => go(NEEDS.ai.to) }] : []),
     ...(owner ? CARDS : []).map(c => ({ label: (states as Record<string, string> | undefined)?.[c.key] === 'off' ? `Connect ${c.name}` : `${c.name} settings`, words: `connect connection ${c.words}`, icon: Settings, run: () => go(cardLink(c.key)) })),
   ]

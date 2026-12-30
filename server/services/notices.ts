@@ -1,9 +1,10 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { and, desc, eq, gt, inArray, isNull, like, lte, or, sql } from 'drizzle-orm'
+import { sayAnswer } from '../../shared/form-kit/rules.ts'
 import { formatValue, type Dashboard, type DataColumn, type WidgetData } from '../../shared/metrics.ts'
 import { FIRST_ID } from '../../shared/team.ts'
-import { contacts, conversations, db, notifications, sessions } from '../db/index.ts'
+import { contacts, conversations, db, formAnswers, forms, notifications, sessions } from '../db/index.ts'
 import { teamAddress } from '../lib/address.ts'
 import { changed, runAs, tabsOpen } from '../lib/bus.ts'
 import { startOf } from '../lib/day.ts'
@@ -45,12 +46,12 @@ const mark = (rows: News[], mail: News['mail']) => { db.update(notifications).se
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : '')
 /** Names and words from outside are in here, so all of it is text. The way in is only there when the CRM can be opened from somewhere else. */
-export function mailOf(rows: Pick<News, 'title' | 'body' | 'link'>[]) {
+export function mailOf(rows: Pick<News, 'title' | 'body' | 'link'>[], where = 'Settings, My profile, Notices') {
   const home = teamAddress(), at = (n: Pick<News, 'link'>) => (home && n.link?.startsWith('/') ? `${home}${n.link}` : null), lines = (n: Pick<News, 'body'>) => n.body?.split(LINE) ?? []
   return {
     subject: `${rows[0].title}${more(rows.length)}`.replace(/\s+/g, ' ').slice(0, 200),
     body: rows.map(n => [n.title, ...lines(n), at(n)].filter(Boolean).join('\n')).join('\n\n'),
-    html: rows.map(n => `<p>${at(n) ? `<a href="${escape(at(n)!)}">${escape(n.title)}</a>` : `<b>${escape(n.title)}</b>`}${lines(n).map(l => `<br>${escape(l)}`).join('')}</p>`).join('') + `<p style="color:#6b7280;font-size:12px">From ${escape(getAccount().businessName || 'your CRM')}. What you get by email is up to you: Settings, My profile, Notices.</p>`,
+    html: rows.map(n => `<p>${at(n) ? `<a href="${escape(at(n)!)}">${escape(n.title)}</a>` : `<b>${escape(n.title)}</b>`}${lines(n).map(l => `<br>${escape(l)}`).join('')}</p>`).join('') + `<p style="color:#6b7280;font-size:12px">From ${escape(getAccount().businessName || 'your CRM')}. What you get by email is up to you: ${escape(where)}.</p>`,
   }
 }
 /** Between the parts of a summary. */
@@ -73,6 +74,28 @@ async function byEmail(p: Person, now: number) {
   try { await from.send({ ...blank(now), channel: 'email', subject, body, html, fromAddress: null, toAddress: p.email, threadId: '', provider: from.name, mailboxId: box === 'main' ? null : box, headers: { 'Auto-Submitted': 'auto-generated' } }) } catch (err) {
     // Without a connection it never left, so it goes with the next one.
     mark(rows, Object.values(WAITING).includes((err as Error).message) ? 'due' : 'failed')
+  }
+}
+
+const ANSWERS = 'answers_to_mail', waiting = () => getSetting<string[]>(ANSWERS) ?? []
+export const mailsAnswers = (on: boolean | undefined) => on ?? mailSender(everyday()).connected()
+export function mailAnswer(id: string, link: string) {
+  setSetting(ANSWERS, [...waiting(), id].slice(-100))
+  db.update(notifications).set({ mail: null }).where(and(eq(notifications.link, link), eq(notifications.memberId, FIRST_ID), eq(notifications.mail, 'due'))).run()
+}
+async function mailAnswers(now: number) {
+  const ids = waiting(), { email } = firstPerson(), box = everyday(), from = mailSender(box)
+  if (!ids.length || !email || !from.connected()) return
+  setSetting(ANSWERS, [])
+  const rows = db.select({ id: formAnswers.id, formId: forms.id, form: forms.name, answers: formAnswers.answers, result: formAnswers.result, score: formAnswers.score }).from(formAnswers).innerJoin(forms, eq(forms.id, formAnswers.formId)).where(inArray(formAnswers.id, ids)).orderBy(formAnswers.createdAt).all()
+  if (!rows.length) return
+  const { subject, body, html } = mailOf(rows.map(r => {
+    const said = (...types: string[]) => r.answers.filter(a => types.includes(a.type)).map(sayAnswer).join(' ')
+    return { title: `${said('name', 'first_name', 'last_name') || said('email') || said('phone') || 'Somebody'} filled in "${r.form}"`, body: [...r.answers.map(a => `${a.label.replace(/[:?]+$/, '')}: ${sayAnswer(a) || 'left empty'}`), r.result && `Result: ${r.result}`, r.score !== null && `Points: ${r.score}`].filter(Boolean).join(LINE), link: `/forms/${r.formId}?tab=answers&answer=${r.id}` }
+  }), 'Forms, the settings of the form')
+  try { await from.send({ ...blank(now), channel: 'email', subject, body, html, fromAddress: null, toAddress: email, threadId: '', provider: from.name, mailboxId: box === 'main' ? null : box, headers: { 'Auto-Submitted': 'auto-generated' } }) } catch (err) {
+    if (Object.values(WAITING).includes((err as Error).message)) setSetting(ANSWERS, [...ids, ...waiting()])
+    else console.error('[answers by email]', (err as Error).message)
   }
 }
 /** Up to when somebody was texted. After a restart one may be missing, and none comes twice. */
@@ -159,6 +182,7 @@ async function mailReports(p: Person, now: number) {
 /** Once a minute. Alone there is nobody to write to, only the reports somebody asked for. */
 export async function sendNotices(now = Date.now()) {
   for (const p of alone() ? [firstPerson()] : team().filter(p => p.status === 'active')) await mailReports(p, now)
+  await mailAnswers(now)
   if (alone()) return
   const since = texted ?? now
   texted = now

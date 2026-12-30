@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { modeOf } from './agent-text'
 import { useTools } from './data'
 
-const ORDER = ['Reach people', 'Contacts', 'Notes and tasks', 'Opportunities', 'Calendar', 'Conversations', 'Automations', 'Settings', 'Look up', 'Cannot be undone']
+const ORDER = ['Reach people', 'Contacts', 'Notes and tasks', 'Opportunities', 'Calendar', 'Conversations', 'Automations', 'Websites', 'Settings', 'Look up', 'Cannot be undone']
 const NAMES: Record<string, string> = { 'Look up': 'Look things up', 'Cannot be undone': 'Delete things', Settings: 'Custom values' }
 const MODES: { value: ToolMode; label: string; on: string }[] = [{ value: 'auto', label: 'Do it', on: 'bg-foreground text-background' }, { value: 'ask', label: 'Ask me', on: 'bg-brand text-brand-foreground' }, { value: 'off', label: 'Off', on: 'bg-muted-foreground/20 text-foreground' }]
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { strToU8, zipSync } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TOOLS } from '../server/ai/all-tools.ts'
 import { saveAiSettings, spentThisMonth, useFakeModel } from '../server/ai/client.ts'
@@ -12,9 +13,11 @@ import { idsIn, RULES } from '../server/db/eyes.ts'
 import { sqlite } from '../server/db/index.ts'
 import { asCrm, eventsSettled, runAs } from '../server/lib/bus.ts'
 import { ruleOf, TOOL_RIGHTS, TOOLS_THAT_LOOK } from '../server/lib/rights.ts'
+import { takeForm } from '../server/services/forms.ts'
 import { HOLDS } from '../server/services/leave.ts'
 import { eyesOf, memberOf } from '../server/services/members.ts'
 import { catalogInfo } from '../server/services/metrics.ts'
+import { START } from '../shared/form-kit/templates.ts'
 import { FIRST_ID, type Eyes, type Sees } from '../shared/team.ts'
 import { ADA, ALL, ask, changedRows, changeKim, DAY, hiddenFromKim, HOUR, KIM, kimsEyes, makeTeam, NOW, put, putFiles, SAM, SETS, SHARED, snapshot, WORD, type Set as Records, signIn } from './team-world.ts'
 
@@ -37,7 +40,7 @@ const MEANT: Record<string, string> = {
 /** Tells on purpose that there is somebody and whose contact it is, without a name and an id: "A contact of Sam's" is calling. The words of it are in tests/team-c.test.ts. */
 const SAYS_WHOSE = ['/phone/caller?']
 /** Taking a list away as a file stands in the log of the team, and nothing else is written down by it. */
-const LOGS: Record<string, RegExp> = { 'POST /contacts/pick': /^audit \S+$/ }
+const LOGS: Record<string, RegExp> = { 'POST /contacts/pick': /^audit \S+$/, 'GET /forms/:id/answers.csv': /^audit \S+$/ }
 /** A look that writes something down. */
 const WRITES: Record<string, Gap> = {}
 /** Tools that tell Kim something of Sam's. */
@@ -55,6 +58,7 @@ const NOT_REACHED: Record<string, string> = {
   'POST /contacts/message/going/:id': 'Needs a send that is under way, see below', 'POST /contacts/:id/merge': 'Needs a second person of hers', 'DELETE /pipelines/:id': 'It is the only one', 'DELETE /calendars/:id': 'It is the only one',
   'POST /conversations/left-out/person': 'Needs an email in her mailbox', 'POST /conversations/:id/not-a-contact': 'Needs somebody who wrote and is not a contact yet', 'DELETE /conversations/:id/not-a-contact': 'The same', 'POST /messages/:id/retry': 'None of hers failed', 'PATCH /messages/:id': 'Only for a comment, see tests/team-fix.test.ts', 'DELETE /messages/:id': 'The same',
   'POST /workflows/runs/:runId/retry': 'None of hers failed', 'POST /workflows/:id/test-email': 'Needs Google', 'POST /mailboxes/:id/inbox-check': 'Needs Google', 'POST /ai/threads/:id/restore': 'Only right after it was deleted', 'POST /widget/check': 'Looks on the internet',
+  'GET /sites/fonts/:file': 'Fetches the font from the internet', 'GET /sites/:id/stats': 'Needs the public page', 'POST /sites/scan': 'Looks on the internet', 'POST /sites/:id/publish': 'Needs the public page, see tests/site-online.test.ts', 'GET /domains/search': 'Needs the public page', 'POST /forms/:id/publish': 'The same, see tests/forms.test.ts', site_stats: 'Needs the public page',
   read_knowledge_page: 'Needs a website that was read', read_code: 'Needs GitHub', share: 'An agent needs something to share', get_booking_link: 'Needs the public page',
 }
 
@@ -69,18 +73,21 @@ const PARAMS: [RegExp, (s: Records) => string][] = [
   [/^\/(contacts\/:id|ai\/brief|ai\/updates|widget\/consent|workflows\/contact)/, s => s.contact], [/^\/companies/, s => s.company], [/^\/opportunities|^\/workflows\/source/, s => s.deal], [/^\/tasks/, s => s.task],
   [/^\/notes/, s => s.note], [/^\/leads\/files/, s => s.export], [/^\/files/, s => s.file], [/^\/conversations/, s => s.conversation], [/^\/messages\/:id\/scheduled/, s => s.planned], [/^\/messages/, s => s.text], [/^\/appointments/, s => s.meeting],
   [/^\/ai\/runs/, s => s.agentRun], [/^\/ai\/threads/, s => s.thread], [/^\/ai\/approvals/, s => s.question], [/^\/phone\/(calls|recordings)/, s => s.call], [/^\/phone\/greetings/, s => s.member], [/^\/lists/, s => s.list], [/^\/dashboards/, s => s.dashboard], [/^\/templates/, s => s.template],
-  [/^\/workflows\/runs/, s => s.run], [/^\/mailboxes/, s => s.box], [/^\/calendars\/google/, s => encodeURIComponent(s.googleCalendar)], [/^\/team/, s => s.member],
+  [/^\/workflows\/runs/, s => s.run], [/^\/mailboxes/, s => s.box], [/^\/calendars\/google/, s => encodeURIComponent(s.googleCalendar)], [/^\/team/, s => s.member], [/^\/forms\/:id\/answers\/:/, s => s.answer],
 ]
 const OURS: [RegExp, string][] = [
   [/^\/calendars/, SHARED.calendar], [/^\/pipelines/, SHARED.pipeline], [/^\/stages/, SHARED.stage], [/^\/workflows/, SHARED.workflow], [/^\/ai\/agents/, SHARED.agent], [/^\/tags/, SHARED.tag], [/^\/fields/, SHARED.field], [/^\/values/, SHARED.value], [/^\/knowledge/, SHARED.knowledge],
+  [/^\/sites\/pic/, 'house.svg'], [/^\/sites/, SHARED.site], [/^\/domains/, SHARED.domain], [/^\/forms/, SHARED.form],
 ]
+const INSIDE: Record<string, string> = { ':pageId': SHARED.page, ':versionId': SHARED.siteVersion }
 const personal = (path: string) => PARAMS.find(([fits]) => fits.test(path))?.[1]
 /** The address with the records of this person in it. */
 function addressOf(path: string, s: Records) {
   const own = personal(path), ours = OURS.find(([fits]) => fits.test(path))?.[1]
   // A follower is somebody of a contact.
   if (path.includes('/followers/')) return path.replace(':id', s.contact).replace(':memberId', s.member)
-  return path.replace(/:\w+/g, () => own?.(s) ?? ours ?? 'nothing')
+  if (path.includes('/answers/:')) return path.replace(':id', SHARED.form).replace(':answerId', s.answer)
+  return path.replace(/\/\*$/, '/styles.css').replace(/:\w+/g, name => INSIDE[name] ?? own?.(s) ?? ours ?? 'nothing')
 }
 /** What a screen asks along with it, and what somebody curious would try. `who`: whose records are named in it. */
 const QUERIES: Record<string, (s: Records, word: string) => string[]> = {
@@ -93,6 +100,7 @@ const QUERIES: Record<string, (s: Records, word: string) => string[]> = {
   '/ai/agents/:id/report': () => ['days=30'], '/phone/caller': () => ['phone=%2B14155550120', 'phone=%2B14155550110', 'phone=%2B14155550120&line=%2B14155550100'], '/phone/calls': (s, w) => [`contactId=${s.contact}`, 'since=1', 'who=me', `who=${s.member}`, `search=${w}`, 'search=555-0120', 'missed=1&limit=900', 'number=%2B14155550100'], '/phone/from': s => [`contactId=${s.contact}`, `contactId=${s.contact}&for=call`], '/phone/list': () => ['tab=a'], '/mailboxes/from': s => [`contactId=${s.contact}`], '/speaker': s => [`contactId=${s.contact}&channel=sms`, `contactId=${s.contact}&channel=email`],
   '/reports/today': s => ['who=me', 'who=none', `who=${s.member}`], '/reports/overview': s => ['range=30d', 'range=30d&who=me', 'range=30d&who=both', `range=30d&who=${s.member}`], '/dashboards/work': s => ['call', 'sms', 'email', 'answer', 'task', 'meeting', 'won'].map(what => `member=${s.member}&what=${what}&range=all`), '/dashboards/:id/data': s => ['range=30d', `range=30d&who=${s.member}`], '/workflows/:id/people': (s, w) => ['show=answered', `search=${w}`, `ids=${s.person}`], '/workflows/:id/activity': s => [`personId=${s.person}`], '/workflows/:id/runs': () => ['status=waiting', `stepId=${SHARED.step}`], '/workflows/:id/stats': () => ['range=30d'], '/workflows/email-stats': () => ['kind=all&range=30d'],
   '/trash': (_, w) => [`search=${w}`], '/knowledge/search': () => ['q=price'], '/widget/preview': () => ['show=page'],
+  '/sites/icons': () => ['q=phone', 'names=phone'], '/sites/:id/file': () => ['path=/styles.css'], '/domains/search': () => ['q=acme'], '/forms/:id/answers': (_, w) => [`search=${w}`], '/forms/:id/stats': () => ['range=all'], '/forms/:id/preview': () => ['theme=dark'],
 }
 /** The same for whoever asks, whatever they see: a time that somebody has is not free. They only ever tell times, and "Busy". */
 const FOR_EVERYBODY = /^\/calendars\/[^/]+\/(slots|why)|^free_times /
@@ -106,6 +114,7 @@ const LOOKS: Record<string, (s: Records, word: string) => unknown[]> = {
   '/contacts/pick': s => [{ ids: [s.contact], consent: true }], '/contacts/many/check': s => [{ ids: [s.contact], values: { 'contact.city': null } }], '/opportunities/many/check': s => [{ ids: [s.deal], values: { 'opportunity.status': 'won' } }], '/companies/query': (_, w) => [{}, { search: w }, { sort: 'openValueCents', dir: 'desc' }], '/opportunities/query': (s, w) => [{}, { search: w }, { contactId: s.contact }, { who: 'none' }], '/opportunities/counts': () => [{}, { status: 'open' }],
   '/messages/fill': s => [{ contactId: s.contact, texts: ['Hello {{contact.first_name}}, {{contact.budget}}, {{appointment.title}}'] }], '/contacts/message/check': s => [{ ids: [s.contact], channel: 'sms', body: 'Hello {{contact.first_name}}' }], '/phone/list/check': s => [{ ids: [s.contact] }], '/assign/check': s => [{ what: 'contacts', ids: [s.contact], to: { kind: 'nobody' } }],
   '/dashboards/run': s => [...REPORTS().map(query => ({ type: 'table', query, range: 'all' })), ...PER_PERSON().map(query => ({ type: 'table', query, range: 'all' })), ...REPORTS().map(query => ({ type: 'table', query, range: 'all', who: s.member }))], '/workflows/:id/preview': s => [{ stepId: SHARED.step, wordingId: 'a' }, { stepId: SHARED.step, wordingId: 'a', personId: s.person }],
+  '/sites/:id/embed': () => [{ kind: 'form', attrs: { id: SHARED.form } }, { kind: 'menu' }],
 }
 
 // ---- What a change sends ----
@@ -134,10 +143,14 @@ const BODIES: Record<string, (s: Records) => unknown> = {
   'POST /values': () => ({ name: 'New' }), 'PATCH /values/:id': () => ({ value: 'Other' }), 'POST /calendars': () => ({ name: 'New' }), 'PATCH /calendars/:id': () => ({ name: 'Other' }), 'PATCH /calendars/google/:id': () => ({ on: false }), 'PATCH /calendars/rules': () => ({ daysOff: [] }), 'PATCH /mailboxes/:id': () => ({ name: 'Kim' }), 'PATCH /widget': () => ({}), 'PATCH /phone/results': () => ({ results: [{ id: 'answered', name: 'Answered', then: 'done' }] }),
   'POST /widget/consent/:contactId': () => ({ how: 'On the phone', marketing: false }), 'POST /contacts/message/going/:id': () => ({ do: 'pause' }), 'POST /workflows/write': () => ({ workflowId: SHARED.workflow, stepId: SHARED.step, prompt: 'Shorter' }), 'PUT /leads/sites': () => ({ sites: [] }),
   'POST /ai/agents': () => ({ name: 'New', instructions: 'Help', trigger: { type: 'manual' } }), 'POST /ai/agents/draft': () => ({ prompt: 'Answers everybody' }), 'POST /ai/agents/:id/missed': () => ({ look: false }), 'POST /knowledge': () => ({ title: 'New', body: 'Words' }), 'PATCH /knowledge/:id': () => ({ title: 'Other' }),
+  'POST /sites': () => ({ name: 'New' }), 'POST /sites/:id/pages/back': () => ({ page: { id: 'gone', path: '/gone', name: 'Gone', html: '', settings: {}, position: 9 } }), 'PATCH /sites/:id': () => ({ name: 'Other', settings: { chat: false } }), 'POST /sites/:id/pages': () => ({ name: 'Prices' }), 'PATCH /sites/:id/pages/:pageId': () => ({ name: 'Us', path: '/us' }), 'POST /sites/:id/pages/order': () => ({ ids: [SHARED.page, SHARED.home] }), 'PUT /sites/:id/file': () => ({ path: '/styles.css', text: 'h1 { color: blue }' }), 'POST /sites/:id/file/move': () => ({ from: '/styles.css', to: '/look.css' }),
+  'POST /sites/:id/upload': () => new TextEncoder().encode('hello'), 'POST /sites/:id/import': () => zipSync({ 'team.html': strToU8('<!doctype html><title>Team</title><h1>Team</h1>') }), 'POST /sites/:id/versions': () => ({ name: 'Mine' }), 'POST /sites/:id/scan/fix': () => ({ key: 'all' }),
+  'POST /sites/write': () => ({ name: 'Acme', about: 'We repair roofs', place: 'Reno', goal: 'call', services: ['Repairs'], from: '', template: 'blank' }), 'POST /sites/:id/write': () => ({ pageId: SHARED.page, html: '<section data-section="text"><p>Hi</p></section>', ask: 'Shorter' }),
+  'POST /forms': () => ({ kind: 'form' }), 'PATCH /forms/:id': () => ({ name: 'Other' }), 'POST /forms/write': () => ({ ask: 'Ask for a quote', kind: 'form' }),
 }
 /** A second body for the ones where leaving something out means all of it. */
 const ALL_OF: Record<string, unknown> = { 'POST /notifications/read': {} }
-const QUERY_OF: Record<string, (s: Records) => string> = { 'POST /files': s => `?name=a.txt&contactId=${s.contact}`, 'POST /leads/files': () => '?name=a.csv' }
+const QUERY_OF: Record<string, (s: Records) => string> = { 'POST /files': s => `?name=a.txt&contactId=${s.contact}`, 'POST /leads/files': () => '?name=a.csv', 'POST /sites/:id/upload': () => '?name=notes.txt', 'DELETE /sites/:id/file': () => '?path=/styles.css' }
 
 // ---- Walking ----
 
@@ -197,7 +210,7 @@ describe('looking', () => {
     const seen: string[] = []
     for (const route of looks) for (const [address, body] of waysToLook(route, SETS.sam, WORD.sam)) if (sams.test(await (await ask(FIRST_ID, methodOf(route), address, body)).text())) { seen.push(pathOf(route)); break }
     for (const needed of ['/contacts/query', '/contacts/:id', '/contacts/pick', '/contacts/existing', '/companies/query', '/companies/:id', '/opportunities', '/opportunities/query', '/opportunities/:id', '/opportunities/lost-reasons', '/tasks', '/notes', '/files', '/files/:id/content', '/activities', '/conversations', '/conversations/:id', '/messages', '/messages/:id',
-      '/messages/scheduled', '/messages/fill', '/appointments', '/appointments/:id', '/search', '/reports/today', '/phone/calls', '/phone/caller', '/phone/list', '/ai/runs', '/ai/runs/:id', '/ai/approvals', '/workflows/:id/people', '/workflows/:id/runs', '/workflows/:id/activity', '/workflows/runs/:runId', '/workflows/:id/preview', '/leads/files', '/trash', '/dashboards/run']) expect.soft(seen, needed).toContain(needed)
+      '/messages/scheduled', '/messages/fill', '/appointments', '/appointments/:id', '/search', '/reports/today', '/phone/calls', '/phone/caller', '/phone/list', '/ai/runs', '/ai/runs/:id', '/ai/approvals', '/workflows/:id/people', '/workflows/:id/runs', '/workflows/:id/activity', '/workflows/runs/:runId', '/workflows/:id/preview', '/leads/files', '/trash', '/dashboards/run', '/forms/:id/answers', '/forms/:id/answers.csv']) expect.soft(seen, needed).toContain(needed)
   })
   for (const sees of ['own', 'open'] as Sees[]) it(`gives Kim nothing of Sam's, seeing "${sees}"`, async () => {
     changeKim({ sees })
@@ -388,7 +401,7 @@ const ARGS: Record<string, (s: Records, word: string) => Record<string, unknown>
   get_report: () => [{ from: day(-400), to: day(30) }], list_notes: (s, w) => [{}, { contactId: s.contact }, { search: w }], find_files: (_, w) => [{}, { search: w }], read_file: s => [{ fileId: s.file }], get_activity: s => [{}, { contactId: s.contact, days: 30 }], find_scheduled: s => [{}, { contactId: s.contact }], get_agents: () => [{}, { agentId: SHARED.agent }],
   open_screen: s => [{ path: '/contacts' }, { path: `/contacts/${s.contact}` }], get_workflow: () => [{ workflowId: SHARED.workflow }], workflow_stats: () => [{ workflowId: SHARED.workflow }, {}], get_booking_link: s => [{ calendarId: SHARED.calendar, contactId: s.contact }], run_report: () => REPORTS().map(q => ({ ...q, range: 'all' })), list_dashboards: s => [{}, { dashboardId: s.dashboard }],
   search_knowledge: () => [{ query: 'price' }], read_knowledge_page: () => [{ page: 'Prices' }], search_code: () => [{ query: 'price' }], read_code: () => [{ path: 'src' }], share: () => [{ title: 'Prices' }], list_metrics: () => [{}, { source: 'contacts' }],
-  list_team: s => [{}, { person: s.member }],
+  list_team: s => [{}, { person: s.member }], get_site: () => [{ siteId: SHARED.site }], read_site_file: () => [{ siteId: SHARED.site, path: 'header' }], get_site_guide: () => [{}, { forms: true }], site_stats: () => [{ siteId: SHARED.site }], list_forms: () => [{}, { formId: SHARED.form }],
 }
 const useTool = async (t: (typeof TOOLS)[number], args: Record<string, unknown>, who: string) => {
   const parsed = t.input.safeParse(args), person = memberOf(who)!
@@ -431,7 +444,7 @@ describe('AI tools', () => {
     expect(changedRows(before, snapshot(), true)).toEqual([])
     // With her own things they do something. What they say about it names nobody else, and nobody else is touched.
     const s = SETS.kim, all = { match: 'any', conditions: [{ field: 'contact.first_name', op: 'contains', value: 'marker' }] }
-    const own = { contactId: s.contact, contactIds: [s.contact], companyId: s.company, opportunityId: s.deal, taskId: s.task, appointmentId: s.meeting, messageId: s.planned, workflowId: SHARED.workflow, agentId: SHARED.agent, body: 'Hello', title: 'New', name: 'New', tag: 'cold', add: ['cold'], channel: 'sms', object: 'contact', type: 'note', id: s.note, filters: all }
+    const own = { contactId: s.contact, contactIds: [s.contact], companyId: s.company, opportunityId: s.deal, taskId: s.task, appointmentId: s.meeting, messageId: s.planned, workflowId: SHARED.workflow, agentId: SHARED.agent, siteId: SHARED.site, formId: SHARED.form, body: 'Hello', title: 'New', name: 'New', tag: 'cold', add: ['cold'], channel: 'sms', object: 'contact', type: 'note', id: s.note, filters: all }
     let did = 0
     for (const t of TOOLS.filter(t => t.risk !== 'read')) for (const left of [[], ['filters'], ['contactIds']]) await andBack(async () => {
       const seen = snapshot(true), said = await useTool(t, Object.fromEntries(Object.entries(own).filter(([k]) => k in t.input.shape && !left.includes(k))), KIM)
@@ -489,6 +502,24 @@ describe('AI tools', () => {
     expect(prompts.length).toBeGreaterThan(0)
     expect(prompts.filter(p => sams.test(p)).map(p => p.slice(p.search(sams) - 100, p.search(sams) + 60))).toEqual([])
   }, 60_000)
+})
+
+describe('answers to a form', () => {
+  const send = async (email: string) => { await takeForm({ id: crypto.randomUUID(), formId: SHARED.form, answers: { name: 'New Person', ...(email && { email }) }, files: [], score: null, end: START.form.ends[0].id, agreed: null, timezone: '', visit: null }, NOW) }
+  const told = (since: number) => (sqlite.prepare('select member_id from notifications where rowid > ?').pluck().all(since) as (string | null)[]).map(id => id ?? FIRST_ID).sort(), last = () => sqlite.prepare('select max(rowid) from notifications').pluck().get() as number
+  it.each([['of Kim\'s contact', `${WORD.kim}@example.com`, [KIM]], ['of Sam\'s contact', `${WORD.sam}@example.com`, [SAM]], ['of somebody new', 'somebody.new@example.com', [ADA, FIRST_ID]], ['without an address', '', [ADA, FIRST_ID]]])('are only news for whoever sees them: %s', (_, email, who) => andBack(async () => {
+    const before = last()
+    await send(email)
+    expect(told(before)).toEqual([...who].sort())
+  }))
+  it('are counted the same for Kim before and after she changes the form', () => andBack(async () => {
+    const said = async (method: string, body?: unknown) => ((await (await ask(KIM, method, `/forms/${SHARED.form}`, body)).json()) as { answers: number }).answers
+    expect([await said('GET'), await said('PATCH', { name: 'Other' })]).toEqual([1, 1])
+  }))
+  it('are written down in the log when somebody takes them away as a file', () => andBack(async () => {
+    await ask(KIM, 'GET', `/forms/${SHARED.form}/answers.csv`)
+    expect(sqlite.prepare("select member_id, json_extract(detail, '$.text') text from main.audit where what = 'exported' order by at desc").get()).toEqual({ member_id: KIM, text: 'the answers to "Quote"' })
+  }))
 })
 
 // ---- Around the filters ----

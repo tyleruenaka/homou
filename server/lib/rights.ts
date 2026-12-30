@@ -108,6 +108,23 @@ GET /knowledge* any
 * /knowledge* setup
 * /widget/consent/* any
 * /widget* setup
+GET /sites* any
+POST /sites/:id/embed any look
+POST /sites/:id/preview any look
+POST /sites/scan setup
+POST /sites/write setup asks
+POST /sites/:id/write setup asks
+POST /sites/:id/upload setup raw
+POST /sites/:id/import setup raw
+* /sites* setup
+GET /domains* any
+POST /domains/buy owner
+* /domains* admin
+DELETE /forms/:id/answers/:answerId delete
+GET /forms/:id/answers.csv export
+GET /forms* any
+POST /forms/write setup asks
+* /forms* setup
 GET /trash delete
 POST /trash/back delete
 POST /trash/erase admin
@@ -325,6 +342,9 @@ tag_people message_people add_people_to_workflow add_to_workflow: bulk
 delete_record merge_contacts: delete
 set_custom_value save_tag save_pipeline save_field save_calendar set_days_off delete_setup: setup
 update_business: admin
+list_sites get_site read_site_file get_site_guide site_stats list_forms: any look
+scan_website: setup look
+create_site write_site_page change_site_file add_site_section change_site_look publish_site take_site_offline build_form change_form put_form_online: setup
 get_agents list_workflows get_workflow workflow_stats: automations look
 create_agent change_agent run_agent draft_workflow change_workflow write_emails set_workflow_settings switch_workflow remove_from_workflow label_answer: automations`
 export const TOOL_RIGHTS: Record<string, Right | 'admin' | 'any'> = Object.fromEntries(TOOL_LINES.trim().split('\n').flatMap(line => { const [names, right] = line.split(': '); return names.split(' ').map(n => [n, right.split(' ')[0] as Right]) }))

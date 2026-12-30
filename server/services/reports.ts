@@ -1,12 +1,12 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { MACHINE } from '../../shared/calls.ts'
 import { cardLink, MY_ACCOUNT, TOPICS } from '../../shared/connections.ts'
 import type { HomeView } from '../../shared/metrics.ts'
 import { FIRST_ID, type Todo, type Whose } from '../../shared/team.ts'
 import type { OverviewReport, TodayView } from '../../shared/views.ts'
-import { contacts, conversations, db } from '../db/index.ts'
+import { contacts, conversations, db, sites } from '../db/index.ts'
 import { asCrm, currentActor } from '../lib/bus.ts'
 import { startOf } from '../lib/day.ts'
 import { AppError } from '../lib/errors.ts'
@@ -83,13 +83,14 @@ function setupSteps(): TodayView['setup'] {
   const steps = [
     { key: 'about', label: 'Tell AI what your business does', done: !!getAccount().aboutBusiness.trim(), link: '/settings/business#about' },
     { key: 'contacts', label: 'Add your first contacts', done: !!db.select({ id: contacts.id }).from(contacts).where(eq(contacts.sample, false)).limit(1).get(), link: '/contacts' },
+    { key: 'site', label: 'Make your website', done: !!db.select({ id: sites.id }).from(sites).where(isNull(sites.deletedAt)).limit(1).get(), link: '/sites/new' },
     // One of a topic is enough. Code is for the few who sell software, so nobody is asked about it here.
     ...TOPICS.filter(t => t.key !== 'knowledge' && !(t.key === 'data' && (online === 'cloudflare' || (WORKSPACE && me && me.id !== FIRST_ID)))).map(t => (t.key === 'website'
-      ? { key: t.key, label: 'Booking links and website chat', done: has.cloud, link: cardLink('cloud') }
+      ? { key: t.key, label: 'Websites, forms, booking links and chat', done: has.cloud, link: cardLink('cloud') }
       : { key: t.key, label: t.name, done: t.cards.some(c => has[c.key]), link: t.cards.length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
     { key: 'online', label: 'Run it online', done: !!online, link: '/settings/connections#online' },
   ]
-  return steps.every(s => s.done || s.key === 'online') ? [] : steps
+  return steps.every(s => s.done || ['online', 'site'].includes(s.key)) ? [] : steps
 }
 
 /**

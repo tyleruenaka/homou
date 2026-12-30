@@ -1,4 +1,4 @@
-import type { FieldRule, WidgetDoc } from '../shared/widget.ts'
+import { inkOn, type FieldRule, type WidgetDoc } from '../shared/widget.ts'
 import { escape, ICON } from './store.ts'
 
 export type Links = { privacy: string; terms: string }
@@ -117,9 +117,10 @@ export function formOf(h: H, D: FormData) {
 }
 
 /** Runs on somebody's website, or on /join. It is turned into text too. */
-export function client(D: FormData, make: typeof formOf, css: string) {
-  const own = D.mode === 'page', w = window as unknown as Record<string, unknown>
+export function client(D: FormData, make: typeof formOf, css: string, readable?: typeof inkOn) {
+  const own = D.mode === 'page', w = window as unknown as Record<string, unknown>, given = /^#?([\da-f]{6})$/i.exec(document.currentScript?.dataset.color ?? '')?.[1]
   if (!own) { if (w.__crmChat) return; w.__crmChat = true }
+  if (given && readable) { D.color = `#${given}`; D.ink = readable(D.color) }
   const h = (tag: string, props: Record<string, unknown> = {}, ...kids: unknown[]): HTMLElement => {
     const el = document.createElement(tag)
     for (const [k, v] of Object.entries(props)) if (typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener); else if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : String(v))
@@ -274,7 +275,7 @@ export function client(D: FormData, make: typeof formOf, css: string) {
 
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')
 /** What a website loads. Nothing is loaded after it but the picture. */
-export const chatScript = (d: FormData) => `(${client.toString()})(${inScript(d)},${formOf.toString()},${inScript(THEMES + FORM + CHAT)});`
+export const chatScript = (d: FormData) => `(${client.toString()})(${inScript(d)},${formOf.toString()},${inScript(THEMES + FORM + CHAT)},${inkOn.toString()});`
 
 const VOID = ['input', 'br', 'img']
 class Html { text: string; constructor(text: string) { this.text = text } }

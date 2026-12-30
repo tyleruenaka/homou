@@ -53,6 +53,7 @@ const GROUPS = {
   sign_ups: { say: (n: number) => `${n} people signed up for texts`, link: '/contacts' },
   bookings: { say: (n: number) => `${n} changes to your bookings`, link: '/calendar' },
   calls: { say: (n: number) => `${n} missed calls`, link: '/conversations?view=all&channel=call' },
+  forms: { say: (n: number) => `${n} answers to your forms`, link: '/forms' },
   sign_in: { say: (n: number) => `${n} accounts need you to sign in again`, link: '/workflows?tab=mailboxes' },
 }
 type GroupName = keyof typeof GROUPS

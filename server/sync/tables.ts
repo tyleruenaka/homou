@@ -163,6 +163,7 @@ const TOPICS: Record<string, string[]> = {
   // Everything that shows people, companies or deals: what is deleted disappears there, and what is brought back is there again.
   trash: ['trash', 'contacts', 'companies', 'opportunities', 'conversations', 'messages', 'calls', 'notes', 'files', 'tasks', 'appointments', 'activities', 'tags', 'workflows', 'workflow-runs', 'agents', 'approvals', 'ai-runs', 'notifications'], silenced: [],
   members: ['team', 'me'], contact_followers: ['contacts'], conversation_marks: ['conversations'], numbers: ['phone', 'team'], turns: [],
+  site_pages: ['sites'], site_files: ['sites'], site_versions: ['sites'], form_answers: ['form-answers', 'forms'],
   workflow_people: ['workflows'], email_sends: ['emails', 'workflows'], email_events: ['emails', 'workflows'], blocklist: ['workflows'], sync_conflicts: ['supabase'], waiting_events: [], forgotten: [],
 }
 export const topicsOf = (table: string) => TOPICS[table] ?? [table]

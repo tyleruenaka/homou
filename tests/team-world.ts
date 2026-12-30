@@ -7,6 +7,10 @@ import { FILES_DIR } from '../server/lib/paths.ts'
 import { setSecret, setSetting } from '../server/lib/settings.ts'
 import { eyesOf, memberOf } from '../server/services/members.ts'
 import { newSession } from '../server/services/sign-in.ts'
+import { DEFAULT_FORM_SETTINGS } from '../shared/forms.ts'
+import { START } from '../shared/form-kit/templates.ts'
+import { DEFAULT_THEME } from '../shared/site-kit/theme.ts'
+import { DEFAULT_PAGE_SETTINGS, DEFAULT_SITE_SETTINGS } from '../shared/sites.ts'
 import { FIRST_ID, RIGHTS, type Eyes, type Sees } from '../shared/team.ts'
 
 /**
@@ -36,18 +40,20 @@ export function put(t: string, row: Row): string {
 }
 
 /** What everybody has together. */
-export const SHARED = { pipeline: uuid(100), stage: uuid(101), later: uuid(102), calendar: uuid(103), workflow: uuid(104), version: uuid(105), agent: uuid(106), tag: uuid(107), otherTag: uuid(111), field: uuid(108), value: uuid(109), knowledge: uuid(110), box: 'main', step: 'email', wait: 'wait' }
+export const SHARED = { pipeline: uuid(100), stage: uuid(101), later: uuid(102), calendar: uuid(103), workflow: uuid(104), version: uuid(105), agent: uuid(106), tag: uuid(107), otherTag: uuid(111), field: uuid(108), value: uuid(109), knowledge: uuid(110), site: uuid(112), home: uuid(113), page: uuid(114), siteFile: uuid(115), siteVersion: uuid(116), domain: uuid(117), form: uuid(118), box: 'main', step: 'email', wait: 'wait' }
 /** The ids of one full set, by what they are. */
-export type Set = Record<'contact' | 'company' | 'deal' | 'task' | 'loose' | 'meeting' | 'conversation' | 'text' | 'email' | 'planned' | 'call' | 'note' | 'file' | 'export' | 'shown' | 'run' | 'person' | 'thread' | 'chat' | 'brief' | 'agentRun' | 'question' | 'notice' | 'list' | 'dashboard' | 'template' | 'box' | 'googleCalendar' | 'deleted' | 'member', string>
+export type Set = Record<'contact' | 'company' | 'deal' | 'task' | 'loose' | 'meeting' | 'conversation' | 'text' | 'email' | 'planned' | 'call' | 'note' | 'file' | 'export' | 'shown' | 'run' | 'person' | 'thread' | 'chat' | 'brief' | 'agentRun' | 'question' | 'notice' | 'list' | 'dashboard' | 'template' | 'box' | 'googleCalendar' | 'answer' | 'deleted' | 'member', string>
 export const SETS = {} as Record<Owner, Set>
 
 const GRAPH = { triggers: [], steps: [{ id: 'email', type: 'send_email', config: { thread: 'new', subject: 'Hello {{contact.first_name}}', html: '<p>Hello {{contact.name}}</p>', wordingId: 'a' } }, { id: 'wait', type: 'wait', config: { mode: 'duration', duration: { amount: 1, unit: 'days' } } }] }
+
+const answered = (id: string, word: string, contact: string | null) => put('form_answers', { id, form_id: SHARED.form, contact_id: contact, answers: [{ field: 'name', label: 'Your name', type: 'name', value: `${word} Person` }, { field: 'message', label: 'How can we help?', type: 'longtext', value: `${word} needs a roof` }], score: 7, result: `${word} result`, visit: { page: `https://example.com/${word}`, source: `${word} ad`, seconds: 40 }, created_at: NOW - HOUR })
 
 function fillFor(who: Owner, at: number): Set {
   const word = WORD[who], member = WHO[who], mail = `${word.toLowerCase()}@example.com`, meets = { kim: 2, sam: 8, nobody: 12 }[who] * HOUR, id = (n: number) => uuid(at + n)
   const s: Set = {
     contact: id(1), company: id(2), deal: id(3), task: id(4), loose: id(5), meeting: id(6), conversation: id(7), text: id(8), email: id(9), planned: id(10), call: id(11), note: id(12), file: id(13), export: id(14), shown: id(15), run: id(16), person: id(17),
-    thread: id(18), chat: id(19), brief: id(20), agentRun: id(21), question: id(22), notice: id(23), list: id(24), dashboard: id(25), template: id(26), box: who === 'nobody' ? 'main' : id(27), googleCalendar: `${who === 'nobody' ? 'main' : id(27)}/primary`, deleted: id(28), member: member ?? FIRST_ID,
+    thread: id(18), chat: id(19), brief: id(20), agentRun: id(21), question: id(22), notice: id(23), list: id(24), dashboard: id(25), template: id(26), box: who === 'nobody' ? 'main' : id(27), googleCalendar: `${who === 'nobody' ? 'main' : id(27)}/primary`, answer: id(29), deleted: id(28), member: member ?? FIRST_ID,
   }
   // Theirs alone, also for whoever sees everything.
   const secret = `${word}private`
@@ -87,6 +93,7 @@ function fillFor(who: Owner, at: number): Set {
   put('dashboards', { id: s.dashboard, name: `${secret} numbers`, widgets: [], member_id: member })
   put('templates', { id: s.template, name: `${secret} template`, channel: 'sms', body: `${secret} words`, member_id: member })
   if (member) { put('mailboxes', { id: s.box, email: `${who}@example.com`, name: who, member_id: member }); put('google_calendars', { id: s.googleCalendar, account_id: s.box, calendar_id: 'primary', name: `${who}@example.com`, on: true }) }
+  answered(s.answer, word, s.contact)
   put('google_events', { id: `${s.googleCalendar}/event`, title: who === 'nobody' ? 'Team day' : `${secret} doctor`, link: `https://example.com/${secret}`, attendees: [mail], start_at: NOW + 5 * HOUR, end_at: NOW + 6 * HOUR, calendar_id: s.googleCalendar })
   // Somebody they deleted, and who can still come back.
   put('contacts', { id: s.deleted, first_name: `${word}deleted`, email: `gone.${mail}`, assigned_id: member })
@@ -132,7 +139,13 @@ export function makeTeam(sees: Sees = 'own') {
     put('workflows', { id: SHARED.workflow, name: 'Follow up', status: 'published', draft: GRAPH, settings: { allowReentry: false, stopOnResponse: true }, version_id: SHARED.version, launched_at: NOW - DAY })
     put('workflow_versions', { id: SHARED.version, workflow_id: SHARED.workflow, version: 1, graph: GRAPH, settings: {} })
     put('agents', { id: SHARED.agent, name: 'Helper', instructions: 'Help', trigger: { type: 'manual' }, enabled: true })
+    const settings = DEFAULT_SITE_SETTINGS, page = { path: '/about', name: 'About', html: `<section data-section="text" data-look="plain" class="section-space"><div class="wrap"><h1 data-slot="title">About us</h1><div data-homou="form" data-id="${SHARED.form}"></div></div></section>`, settings: DEFAULT_PAGE_SETTINGS }, home = { ...page, path: '/', name: 'Home' }, look = { theme: DEFAULT_THEME, header: '<header data-part="header"><nav data-homou="menu"></nav></header>', footer: '<footer data-part="footer"></footer>', settings }
+    put('sites', { id: SHARED.site, name: 'Acme online', ...look })
+    put('site_pages', { id: SHARED.home, site_id: SHARED.site, ...home }); put('site_pages', { id: SHARED.page, site_id: SHARED.site, ...page, position: 1 }); put('site_files', { id: SHARED.siteFile, site_id: SHARED.site, path: '/styles.css', mime: 'text/css', text: 'h1 { color: red }', size: 17 })
+    put('site_versions', { id: SHARED.siteVersion, site_id: SHARED.site, why: 'hand', name: 'Before', content: { ...look, pages: [{ id: SHARED.home, ...home, position: 0 }], files: [] } }); put('domains', { id: SHARED.domain, host: 'acme.example.com', site_id: SHARED.site })
+    put('forms', { id: SHARED.form, name: 'Quote', kind: 'form', content: START.form, live: { at: NOW - DAY, content: START.form }, settings: DEFAULT_FORM_SETTINGS })
     SETS.kim = fillFor('kim', 1000); SETS.sam = fillFor('sam', 2000); SETS.nobody = fillFor('nobody', 3000)
+    answered(uuid(119), WORD.sam, null); put('files', { id: uuid(120), name: `${WORD.sam} roof.jpg`, mime: 'image/jpeg', size: 60, path: uuid(120), folder: 'Form answers' })
     putFiles()
     // Settings hold a few things about people too.
     put('settings', { key: 'phone_transcripts', value: Object.fromEntries(Object.values(SETS).map(s => [s.call, { callId: s.call, at: NOW, parts: [{ recording: 'RE1', seconds: 9, us: 2 }], failed: 'It failed' }])) })

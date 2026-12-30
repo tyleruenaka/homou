@@ -11,6 +11,9 @@ You can use the CRM right away. Everything below is optional, in any order. The 
 - [Vercel](#vercel)
 - [Booking links](#booking-links)
 - [Website chat](#website-chat)
+- [Websites](#websites)
+- [Domains](#domains)
+- [Forms](#forms)
 - [Automations and cold email](#automations-and-cold-email)
 - [Twilio](#twilio)
 - [Phone numbers](#phone-numbers)
@@ -33,7 +36,9 @@ You can use the CRM right away. Everything below is optional, in any order. The 
 | Automations and planned messages | right here as [practice](#practice-mode). For real once what they send with is connected, and while this computer is on |
 | Email, Google Calendar, Meet links, invitations | with [Google](#google-with-one-or-many-inboxes) |
 | Texts, calls in the CRM, voicemail | with [Twilio](#twilio) and a phone number. Texts to US phones also need a registration, which takes a few days |
-| Booking links, website chat, unsubscribe links, who opened or clicked | with [Cloudflare](#cloudflare). It puts one small page online, and the CRM stays on your computer |
+| Building websites and forms, and looking at them | right here, with nothing connected |
+| Putting them online, booking links, website chat, unsubscribe links, who opened or clicked | with [Cloudflare](#cloudflare). It puts small pages online, and the CRM stays on your computer |
+| A domain of your own | with [Cloudflare](#cloudflare), and a card on your account there if you buy it, see [Domains](#domains) |
 | Suggested replies, Ask AI, agents, everything AI writes | with an [AI](#claude) |
 | AI that searches the web | with an [AI](#claude) and [Perplexity](#perplexity) |
 | AI that reads a site you are signed in to, such as LinkedIn | with an [AI](#claude) and the Homou app, see [AI research](#ai-research) |
@@ -149,13 +154,19 @@ It brings in the last 90 days of email with people who are already in your conta
 
 ## Cloudflare
 
-Puts your booking links, website chat and email open tracking online. Customers cannot reach your computer, so these, and unsubscribe links, need a small place on the internet. It runs in your own Cloudflare account, on the free plan, and the CRM sets it up.
+Puts your websites, forms, booking links, website chat and email open tracking online. Customers cannot reach your computer, so these, and unsubscribe links, need a small place on the internet. It runs in your own Cloudflare account, on the free plan, and the CRM sets it up.
 
 1. Go to **Settings > Connections > Cloudflare** and click **Open Cloudflare**. Everything on that page is filled in. No account yet? Make one there first and confirm your email address.
 2. Choose **Continue to summary**, then **Create token**, and copy it.
 3. Paste it into the CRM and click **Connect**. It takes about a minute. A new address needs a few minutes more until it works everywhere.
 
 What runs there cannot reach into your CRM. It knows your booking times and random codes for links. What people book or write there waits until the CRM collects it.
+
+**Connected it a while ago?** Everything goes on, and you can put websites online with the token you have. Only domains need more than an older token allows. The CRM says so when you get there, with a list of what to add:
+
+1. Open [your tokens at Cloudflare](https://dash.cloudflare.com/profile/api-tokens), find the one for the CRM, open the menu next to it and choose **Edit**.
+2. To use a domain, add **Zone, Zone, Edit**, then **Zone, DNS, Edit** and **Zone, Zone Settings, Edit**. To buy one as well, add **Account, Registrar Domains, Admin**.
+3. Choose **Continue to summary**, then **Update token**. The token stays the same, so there is nothing to paste.
 
 **Right times while the computer is off:** click **Allow** on the same card, and your booking page looks at Google Calendar by itself.
 
@@ -193,6 +204,53 @@ A button on your website where people write to you. Their messages land in **Con
 4. Click **Check my website**. It looks for what phone companies want to see before you may text, and says what to add.
 
 The privacy policy and the terms are written for you from your business details. If your website has its own, enter their addresses instead.
+
+## Websites
+
+You build one without knowing anything about it, and it only needs Cloudflare once it goes online.
+
+1. Go to **Websites > New website** and choose **Help me make one**. Four short steps: your business, what visitors should do, what you offer, and a look. With an [AI](#claude) connected the texts are written for you. Without one you get a finished layout with your details in it.
+2. Click any text or picture to change it. **Add** has ready-made sections, **Look** changes colors and fonts everywhere at once. Everything is saved by itself, and nobody sees it yet.
+3. Click **Publish**. It says first what is missing, such as a link that leads nowhere, and takes you there. Prices, reviews and hours you did not fill in yet are not shown to anybody until you do. The first time takes about a minute.
+
+It then has a free address that ends in `workers.dev`, and you choose how it begins. Views cost nothing, however many there are. What you change later shows up after **Publish changes**. **Take offline** is in the same window. On a domain of your own, visitors then read "We will be back soon" with your phone number and email.
+
+**History**, in the menu of a website, has how it was: each time you published, before AI changed something, and before the first change of each day. You can go back to any of them.
+
+**You have a website already?** Bring in its files as a folder, a ZIP or one HTML file. **Code** shows every page as code, and Ask AI can change it when you say what you want.
+
+**Visitors** counts who comes, from where, and who called, wrote or booked. It sets no cookies, so it needs no notice. If you add Google Analytics or a Meta pixel, a notice shows up by itself.
+
+**Texting approval:** phone companies look at your website before you may text people in the US. **Texting approval check**, in the menu of a website, says what they would turn down and puts most of it right. It works for a website you have somewhere else too, and there you get the words to copy.
+
+## Domains
+
+A name like example.com for your website. Go to **Websites > Domains**.
+
+**Buy one.** Cloudflare sells it at the price it pays itself, and it belongs to your account there.
+
+1. Add a card to your Cloudflare account. The CRM has the link. Cloudflare may also want you to agree to its terms for domains once, on its own page.
+2. The token needs the permission **Registrar Domains**, see [Cloudflare](#cloudflare).
+3. Search for a name, look at the price for the first year and the years after, and click **Buy**. Only an owner can, and it cannot be given back.
+4. Cloudflare may send an email to confirm your address. Click the link in it, or the domain stops working after some days.
+
+**Use one you have.** Type it in, and the CRM shows two nameservers. Enter them where you bought it, in place of the ones that are there. Your DNS records are copied first, so your email goes on. Look through them before you change over. It can take a day. If there is a website at that domain now, yours takes its place.
+
+**Forward it.** A domain can also just lead to another address.
+
+The certificate for https comes by itself, mostly within minutes.
+
+## Forms
+
+Go to **Forms** and click **New form**: a form, a survey or a quiz, from a ready-made one or from nothing. With an AI you can describe it instead.
+
+1. Click a question to change it. Under it you choose where the answer goes in your CRM, and when the question shows.
+2. Try it out next to it, then click **Publish**. On one of your websites it goes online together with the page.
+3. **Share** has the link, a QR code, and the line of code for any other website.
+
+Whoever sends it becomes a contact when they leave an email or a phone number. Answers stand on their page and under **Answers**, and a file of all of them is one click away. An automation can start with it, also only for a certain result.
+
+A form that asks for a phone number also has two empty boxes to agree to texts, once Twilio is connected.
 
 ## Automations and cold email
 

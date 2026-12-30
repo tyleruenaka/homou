@@ -31,11 +31,12 @@ describe('what goes along with a question', () => {
     // Only for agents: Ask AI has nothing of its own to share.
     expect(all.filter(n => !placed().has(n))).toEqual(['share'])
   })
-  it('stays small, also when a question is about several things', async () => {
+  const WEBSITES_AND_FORMS = 7_000
+  it('stays small, also when a question is about several things, with room for the tools of websites and forms', async () => {
     const plain = sizeOf((await given('Hi')).r), much = sizeOf((await given('Compare the reply rate of my campaigns this month in a chart and book a call with everyone who answered')).r)
     expect(plain).toBeLessThan(18_000)
     expect(much).toBeLessThan(32_000)
-    expect(TOOLS.reduce((n, t) => n + t.description.length + JSON.stringify(leanSchema(t.input)).length, 0)).toBeLessThan(44_000)
+    expect(TOOLS.reduce((n, t) => n + t.description.length + JSON.stringify(leanSchema(t.input)).length, 0)).toBeLessThan(44_000 + WEBSITES_AND_FORMS)
   })
   it('says what filters look like once, and every op there is', async () => {
     const { r } = await given('Text everyone tagged warm lead')
@@ -66,7 +67,7 @@ describe('which tools come along', () => {
       ['How many new leads came in this week?', 'run_report'], ['Which campaign gets the most replies?', 'workflow_stats'], ['Write a cold email campaign for dentists', 'write_emails'], ['Build me a dashboard about sales', 'build_dashboard'],
       ['Write an automation that welcomes new leads', 'draft_workflow'], ['Pause the outreach to dentists', 'switch_workflow'], ['Send 60% from the first mailbox', 'set_workflow_settings'], ['When someone books, text them the address', 'draft_workflow'], ['Make an agent that answers new leads', 'create_agent'], ['When am I free on Thursday?', 'free_times'], ['Move the appointment with Maya to 3 pm', 'update_appointment'],
       ['Tag everyone in Austin as local', 'tag_people'], ['Delete this contact', 'delete_record'], ['Add a stage before Won', 'save_pipeline'], ['Rename the tag vip to gold', 'save_tag'], ['Read the contract from Acme', 'read_file'], ['What happened with Maya last month?', 'get_activity'],
-      ['Snooze this until Monday', 'update_conversation'], ['Which companies have gone quiet?', 'find_companies'], ['Send Maya my booking link', 'get_booking_link'], ['Take next Friday off', 'set_days_off'], ['Merge these two contacts', 'merge_contacts'], ['Do not text Tom any more', 'set_do_not_disturb'],
+      ['Snooze this until Monday', 'update_conversation'], ['Which companies have gone quiet?', 'find_companies'], ['Send Maya my booking link', 'get_booking_link'], ['Take next Friday off', 'set_days_off'], ['Merge these two contacts', 'merge_contacts'], ['Build a website for my bakery', 'create_site'], ['Make the home page friendlier', 'change_site_file'], ['Add a form for quote requests', 'build_form'], ['Is my site ready for A2P?', 'scan_website'], ['Do not text Tom any more', 'set_do_not_disturb'],
     ]
     const missed = wants.filter(([q, name]) => !inReach(about(q))({ name })).map(([q, name]) => `${q}: ${name}`)
     expect(missed).toEqual([])

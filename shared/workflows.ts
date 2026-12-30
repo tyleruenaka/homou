@@ -1,5 +1,5 @@
 import { NO_VALUE_OPERATORS } from './conditions.ts'
-import type { FieldDef, FieldKind } from './fields.ts'
+import { formFields, type FieldDef, type FieldKind } from './fields.ts'
 import type { Wording } from './campaigns.ts'
 import type { NeedKey, UseKey } from './needs.ts'
 import { FIRST_ID, type Give, type SendAs, type Who } from './team.ts'
@@ -12,7 +12,7 @@ import type { ConditionGroup, SettingsPatch, Workflow, WorkflowGraph, WorkflowSe
 export type Input =
   | 'text' | 'longtext' | 'html' | 'number' | 'money' | 'toggle' | 'time' | 'url'
   | 'select' | 'tag' | 'tags' | 'pipeline' | 'stage' | 'calendar' | 'workflow' | 'agent' | 'custom_value' | 'smart_list' | 'step' | 'phone_numbers'
-  | 'duration' | 'days' | 'fields' | 'date_field' | 'field_values' | 'extract_fields' | 'key_values' | 'schedule' | 'conditions' | 'files' | 'wordings' | 'call_results' | 'model' | 'accounts'
+  | 'duration' | 'days' | 'fields' | 'date_field' | 'field_values' | 'extract_fields' | 'key_values' | 'schedule' | 'conditions' | 'files' | 'wordings' | 'call_results' | 'model' | 'accounts' | 'form' | 'form_end' | 'form_score'
   /** Only with a team. `give`: a Give. `who`: a Who. `person`: a Who that means one. `send_as`: a SendAs. `people`: a list of teammates by id. */
   | 'give' | 'who' | 'person' | 'send_as' | 'people'
 export type ConfigField = {
@@ -38,7 +38,7 @@ export type KeyValue = { key: string; value: string } // 'key_values'
 /** 'wordings' is a list of Wording: B, C and so on of an email. Wording A stays in the fields `subject` and `html`. */
 export type ExtractField = { key: string; label: string; hint?: string; kind?: Extract<FieldKind, 'text' | 'number' | 'date' | 'checkbox'>; saveTo?: string }
 export type Needs = 'contact' | 'opportunity' | 'appointment'
-export type FilterScope = 'contact' | 'company' | 'opportunity' | 'appointment' | 'message'
+export type FilterScope = 'contact' | 'company' | 'opportunity' | 'appointment' | 'message' | 'form'
 
 export type TriggerDef = {
   type: string; label: string; description: string; group: string; icon: string
@@ -88,6 +88,11 @@ export const TRIGGERS: TriggerDef[] = [
   { type: 'customer_replied', label: 'Customer replied', description: 'When a contact texts or emails you, or writes in the chat on your website', group: 'Conversations', icon: 'message-square-reply', config: [c('channel', 'Channel', 'select', { options: CHANNELS, default: ANY }), c('contains', 'Message contains', 'text', { placeholder: 'price, demo, call me', help: 'Any of these words or phrases, separated by commas. Leave empty for any message' })], scopes: ['contact', 'company', 'message'] },
   { type: 'call_ended', label: 'Call ended', description: 'After a call, a missed call or a voicemail', group: 'Conversations', icon: 'phone', config: [c('direction', 'Direction', 'select', { options: o([ANY, 'In or out'], ['in', 'Incoming'], ['out', 'Outgoing']), default: ANY }), c('status', 'Result', 'select', { options: o([ANY, 'Any result'], ['completed', 'Answered'], ['missed', 'Missed or voicemail'], ['voicemail', 'Voicemail left'], ['no_answer', 'They did not answer'], ['picked', 'How you say it went']), default: ANY }), c('results', 'Any of these results', 'call_results', { required: true, when: { key: 'status', is: ['picked'] }, help: 'It starts a few seconds after you pick one, and once for each call' })], scopes: ['contact', 'company'] },
   { type: 'message_failed', label: 'Message failed', description: 'When a text or email could not be delivered', group: 'Conversations', icon: 'message-square-warning', config: [c('channel', 'Channel', 'select', { options: CHANNELS, default: ANY })], scopes: ['contact', 'company', 'message'] },
+
+  { type: 'form_submitted', label: 'Form filled in', description: 'When someone sends one of your forms, surveys or quizzes', group: 'Websites', icon: 'clipboard-list', config: [
+    c('formId', 'Form', 'form', { help: 'Leave empty for any form' }), c('endId', 'Result', 'form_end', { when: { key: 'formId', is: 'some' } }),
+    c('scoreFrom', 'Score of at least', 'form_score', { when: { key: 'formId', is: 'some' } }), c('scoreTo', 'Score of at most', 'form_score', { when: { key: 'formId', is: 'some' } }),
+  ], scopes: ['contact', 'company', 'form'] },
 
   { type: 'automation_event', label: 'Something in an automation', description: 'When someone in an automation gets the first email, opens, clicks, replies, is interested and more', group: 'Automations', icon: 'zap', config: [
     c('workflowId', 'Automation', 'workflow', { help: 'Leave empty for any other automation' }),
@@ -261,7 +266,7 @@ export const newTrigger = (type: string): WorkflowTrigger => ({ id: `t_${crypto.
 
 /** Outputs of the steps that run before `stepId`, as merge tag fields. */
 export function outputsBefore(graph: WorkflowGraph, stepId: string): FieldDef[] {
-  const out: FieldDef[] = []
+  const out: FieldDef[] = graph.triggers.some(t => triggerDef(t.type)?.scopes.includes('form')) ? [...formFields] : []
   let done = false
   eachStep(graph.steps, s => {
     if (s.id === stepId) done = true

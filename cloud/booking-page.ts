@@ -1,5 +1,5 @@
 import { CALL, MEET, whereOf, type BookingDoc, type BookingField, type PublicCalendar } from '../shared/booking.ts'
-import type { ConsentTexts } from '../shared/widget.ts'
+import { inkOn, type ConsentTexts } from '../shared/widget.ts'
 import { escape, ICON, SCHEME, type Theme } from './store.ts'
 import type { Links } from './widget-page.ts'
 
@@ -34,6 +34,7 @@ export type PageData = {
   /** The two boxes for texts. `phone`: the question they belong to. `seal` proves that the words next to them came from us. */
   consent?: { phone: string; legal: string; texts: ConsentTexts; links: Links; seal: string }
   embed?: Theme
+  color?: string
   /** Where a preview starts. */
   show?: 'pick' | 'form' | 'done'
 }
@@ -206,7 +207,7 @@ function client() {
     known = new Set(); until = Date.now(); chosen = 0; sort(); pick()
   })
 
-  const tell = (what: { height: number; show?: number } | { go: string }) => parent.postMessage({ homou: what }, '*')
+  const tell = (what: { height: number; show?: number } | { go: string } | { booked: true }) => parent.postMessage({ homou: what }, '*')
   const height = () => Math.ceil(document.body.getBoundingClientRect().height)
   if (D.embed) new ResizeObserver(() => tell({ height: height() })).observe(document.body)
   const lookAt = (el: HTMLElement) => tell({ height: height(), show: el.getBoundingClientRect().top + scrollY })
@@ -371,6 +372,7 @@ function client() {
         if (!D.embed) history.replaceState(null, '', `/m/${booking.token}`)
         D.api = `/m/${booking.token}`; until = Date.now(); known = new Set()
         done('booked')
+        if (D.embed) tell({ booked: true })
         if (/^https?:\/\//i.test(D.redirectUrl)) { if (D.embed) tell({ go: D.redirectUrl }); else location.href = D.redirectUrl }
       } else if (r.code === 'stale' && again < 3) { ticket = r.ticket; await new Promise(go => setTimeout(go, 2100)); return submit(again + 1) }
       else if (r.code === 'taken') { learn(r, true); id = uuid(); pick(r.error) }
@@ -409,7 +411,7 @@ function client() {
       D.mode === 'preview' ? h('p', { class: 'lead' }, 'This is a preview, so nothing was booked.') : null, facts(b, undefined, !off),
       !off && !b.waiting ? calendars(b) : null,
       b.canMove || b.canCancel ? h('div', { class: 'row' }, b.canMove && h('button', { type: 'button', class: 'btn plain', onclick: () => { moving = true; if (!known.size && until < NEVER) until = Date.now(); chosen = 0; pick() } }, 'Move it'), b.canCancel && h('button', { type: 'button', class: 'btn plain', onclick: cancel }, 'Cancel it')) : null,
-      off && b.again ? h('div', { class: 'row' }, h('a', { class: 'btn main', href: D.embed ? `${b.again}?embed=${D.embed}` : b.again }, 'Book a new time')) : null])
+      off && b.again ? h('div', { class: 'row' }, h('a', { class: 'btn main', href: D.embed ? `${b.again}?embed=${D.embed}${D.color ? `&color=${D.color.slice(1)}` : ''}` : b.again }, 'Book a new time')) : null])
     document.title = `${title}: ${D.name}`
   }
   function sure() {
@@ -475,6 +477,8 @@ const PLACES = {
 const lengthWords = (min: number) => (min < 60 ? `${min} minutes` : min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : min === 60 ? '1 hour' : `${min / 60} hours`)
 
 /** The whole page in one file: nothing else is loaded, so it is there at once. */
+const light = (color: string) => [0.2126, 0.7152, 0.0722].reduce((sum, part, i) => sum + part * (parseInt(color.slice(1 + i * 2, 3 + i * 2), 16) / 255) ** 2.2, 0.05)
+const canBeSeen = (color: string, on: Theme = 'auto') => [...(on === 'dark' ? [] : ['#ffffff']), ...(on === 'light' ? [] : ['#161618'])].every(card => { const [low, high] = [light(color), light(card)].sort((a, b) => a - b); return high / low > 1.5 })
 export function bookingHtml(d: PageData, nonce: string): string {
   const title = d.business ? `${d.name} with ${d.business}` : d.name
   // One that is booked can be somewhere else than its type says.
@@ -483,7 +487,7 @@ export function bookingHtml(d: PageData, nonce: string): string {
   return `<!doctype html><html lang="en"${d.embed ? ' class="embed"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title>
 <meta name="robots" content="noindex"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(`${lengthWords(d.minutes)}${shown ? `, ${shown}` : ''}. Pick a time that suits you.`)}">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#161618" media="(prefers-color-scheme:dark)">
-${ICON}<style nonce="${nonce}">${CSS.replace(DARK, WHEN_DARK[d.embed ?? 'auto'])}</style></head>
+${ICON}<style nonce="${nonce}">${CSS.replace(DARK, WHEN_DARK[d.embed ?? 'auto'])}${d.color && canBeSeen(d.color, d.embed) ? `:root{--ink:${d.color};--on-ink:${inkOn(d.color)}}` : ''}</style></head>
 <body><main class="card"><section class="about"><div>${d.business ? `<p class="from">${escape(d.business)}</p>` : ''}<h1>${escape(d.name)}</h1></div>
 <ul class="facts"><li>${CLOCK}<span>${lengthWords(d.minutes)}</span></li>${shown && kind !== 'none' ? `<li>${PLACES[kind]}<span>${escape(shown)}</span></li>` : ''}${d.people && d.mode !== 'manage' ? `<li>${PERSON}<label class="zone"><span class="sr">Who it is with</span><select id="with"><option value="">Whoever is free</option>${d.people.map(p => `<option value="${escape(p.id)}">${escape(p.name)}</option>`).join('')}</select>${DOWN}</label></li>` : ''}<li>${GLOBE}<label class="zone"><span class="sr">Your timezone</span><select id="zone"></select>${DOWN}</label></li></ul>
 ${d.description ? `<p class="words">${escape(d.description)}</p>` : ''}</section>

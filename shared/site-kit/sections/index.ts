@@ -1,0 +1,20 @@
+import type { SectionInfo } from '../../sites.ts'
+import { about } from './about.ts'
+import { booking } from './booking.ts'
+import { contact } from './contact.ts'
+import { content } from './content.ts'
+import { cta } from './cta.ts'
+import { faq } from './faq.ts'
+import { footer } from './footer.ts'
+import { form } from './form.ts'
+import { gallery } from './gallery.ts'
+import { header } from './header.ts'
+import { hero } from './hero.ts'
+import { pricing } from './pricing.ts'
+import { proof } from './proof.ts'
+import { services } from './services.ts'
+import { steps } from './steps.ts'
+import { team } from './team.ts'
+
+export const SECTIONS: SectionInfo[] = [...header, ...hero, ...services, ...about, ...proof, ...gallery, ...steps, ...pricing, ...team, ...faq, ...content, ...booking, ...form, ...contact, ...cta, ...footer]
+export const sectionOf = (key: string) => SECTIONS.find(s => s.key === key)

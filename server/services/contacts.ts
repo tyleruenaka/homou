@@ -5,7 +5,7 @@ import type { ConditionGroup, Contact, ContactView, Conversation, Dnd, Tag } fro
 import { matches } from '../../shared/conditions.ts'
 import { byName } from '../../shared/words.ts'
 import { triggerDef } from '../../shared/workflows.ts'
-import { activities, appointments, companies, contacts, contactTags, conversations, db, emailSends, files, forgotten, messages, calls, notes, opportunities, settings, silenced, tags, tasks, aiRuns, approvals, withDeleted, workflowPeople, workflowRuns, seesAll, contactFollowers } from '../db/index.ts'
+import { activities, appointments, companies, contacts, contactTags, conversations, db, emailSends, files, formAnswers, forgotten, messages, calls, notes, opportunities, settings, silenced, tags, tasks, aiRuns, approvals, withDeleted, workflowPeople, workflowRuns, seesAll, contactFollowers } from '../db/index.ts'
 import { ai } from '../lib/ai-hooks.ts'
 import { changed, currentActor, emit, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
@@ -448,7 +448,7 @@ export function mergeContacts(keepId: string, otherId: string, take: string[] = 
     // What waits for a yes goes to the kept contact, and so does an agent that carries on after it. A question about deleting the other one was never about them.
     tx.update(approvals).set({ args: sql`replace(${approvals.args}, ${otherId}, ${keepId})` }).where(and(eq(approvals.contactId, otherId), ne(approvals.tool, 'delete_record'))).run()
     tx.update(settings).set({ value: sql`replace(${settings.value}, ${otherId}, ${keepId})` }).where(like(settings.key, 'ai_held:%')).run()
-    for (const table of [messages, calls, notes, tasks, files, opportunities, appointments, activities, aiRuns, approvals, workflowRuns] as const)
+    for (const table of [messages, calls, notes, tasks, files, opportunities, appointments, activities, aiRuns, approvals, workflowRuns, formAnswers] as const)
       tx.update(table as typeof notes).set({ contactId: keepId }).where(eq((table as typeof notes).contactId, otherId)).run()
     // Whoever had the other one, or followed them, still sees who is left.
     tx.run(sql`update or ignore ${contactFollowers} set contact_id = ${keepId} where contact_id = ${otherId}`)

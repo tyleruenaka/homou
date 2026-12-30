@@ -52,6 +52,9 @@ The first start installs what it needs and takes a minute or two. Keep the windo
 | **Inbox** | Texts, emails, calls and voicemail with one person, in one conversation |
 | **Contacts and companies** | Your own fields, tags, lists that fill themselves, import, find and merge doubles |
 | **Pipelines** | Drag deals from stage to stage. See what sits still and what it adds up to |
+| **Websites** | Build one without code: say what you do, pick a look, change what you see. Or write the code yourself, or let AI do it. Online in your own Cloudflare account, with any number of visitors for free, and with numbers about who comes |
+| **Domains** | Buy one in the CRM, or use one you have. Send a domain on to another address |
+| **Forms, surveys and quizzes** | On your website or any other. Answers become contacts and start automations |
 | **Website chat** | A button on your website, or a page of its own. Messages land in your inbox, and people can agree to get texts |
 | **Phone numbers** | Buy them in the CRM, as many as you like. Texts, calls and voicemail from the number each person knows |
 | **Calendar and booking links** | Send a link, people pick a time that is really free, Google Calendar stays in step |
@@ -73,14 +76,14 @@ The first start installs what it needs and takes a minute or two. Keep the windo
   <img width="49%" alt="Reports" src="docs/images/reports-dark.webp">
 </p>
 
-**What it can stand in for:** GoHighLevel, HubSpot or Pipedrive when you work alone, Instantly or Smartlead for cold email, Calendly for booking links. Not everything they do is here, see [What it does not do](#what-it-does-not-do).
+**What it can stand in for:** GoHighLevel, HubSpot or Pipedrive when you work alone, Instantly or Smartlead for cold email, Calendly for booking links, Wix or Squarespace for a business website, Typeform for forms. Not everything they do is here, see [What it does not do](#what-it-does-not-do).
 
 ## What works where
 
 | | |
 |---|---|
-| **Right here**, with nothing connected | Contacts, companies, opportunities, tasks, your calendar, files, reports, import and export. Texts, emails and automations as practice, and calls through your own phone |
-| **Needs a connection** | Email and Google Calendar: Google. Texts, calls and voicemail: Twilio, and for US phones a registration. Booking links, website chat, unsubscribe links and who opened an email: Cloudflare. Everything AI does: an AI. Several computers of yours: Supabase |
+| **Right here**, with nothing connected | Contacts, companies, opportunities, tasks, your calendar, files, reports, import and export. Building websites and forms. Texts, emails and automations as practice, and calls through your own phone |
+| **Needs a connection** | Email and Google Calendar: Google. Texts, calls and voicemail: Twilio, and for US phones a registration. Putting websites and forms online, domains, booking links, website chat, unsubscribe links and who opened an email: Cloudflare. Everything AI does: an AI. Several computers of yours: Supabase |
 | **Needs all of it online**, on your own account at Cloudflare or Vercel | Teammates who sign in from their own computer, and everything going on while your computer is off or asleep |
 
 You do not have to remember any of this. Use something that needs a connection, and the CRM says why, what it costs and how long it takes, leads you there and brings you back.
@@ -96,7 +99,7 @@ Nothing has to be connected to start. Each one adds something, and the CRM shows
 | **Ollama** | AI models that run on your own computer | A strong computer | Free |
 | **Google** | Email and calendar, any number of inboxes | A Google account and 15 minutes for the setup, or an AI agent that does the clicking | Free |
 | **Twilio** | Texts, calls, voicemail | A Twilio account that is not on trial | About $1.15 a month for a number, 1 cent a text, 1 to 2 cents a minute. US texting needs a registration: $19.50 once and $1.50 a month for most businesses, $2 a month without a tax ID |
-| **Cloudflare** | Puts your booking links, website chat and email open tracking online, with one-click unsubscribe. Can run your whole CRM | A Cloudflare account | Free to start |
+| **Cloudflare** | Puts your websites, forms, booking links, website chat and email open tracking online, with one-click unsubscribe. Sells domains. Can run your whole CRM | A Cloudflare account. To buy a domain, a card on it | Free to start. A domain costs what Cloudflare pays for it, for each year |
 | **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From about $34 a month. An estimate, Vercel sets the prices |
 | **Supabase** | Your data in your own database, on every computer you use | A Supabase account | The free plan is enough to start |
 | **GitHub** | AI can look things up in your code | A GitHub account | Free |
@@ -133,7 +136,7 @@ The database is brought up to date at the next start, after a copy of it was sav
 - **It lives where you want it.** On your computer, or with one button under Settings > Connections on your own account at Cloudflare or Vercel. There is no hosted version of ours, and nobody but you has your data. Do not put the folder on a server by hand: without that button nobody would have to sign in.
 - **It works while it is open.** With the computer asleep or the CRM closed, nothing comes in and nothing planned goes out. New messages are picked up afterwards. A text that is hours late is held back and marked, so nobody gets it at 3 at night. Booking links keep working.
 - New email and texts show up within seconds, not instantly.
-- No AI on the phone, no payments and invoices, no websites, no social media posts.
+- No AI on the phone, no payments and invoices, no online shop, no social media posts.
 - No email warm-up. Limits grow slowly instead. [Why](docs/DECISIONS.md#sending)
 - Opens are an estimate, as they are everywhere. Replies and bounces are exact.
 - The phone line is a US number and calls the US and Canada. A number without a country code is read as American.

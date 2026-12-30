@@ -451,6 +451,106 @@ The public page serves each type at `/b/<slug>`. `/b/<slug>/embed.js?theme=light
 
 Merge tag: `{{booking.<slug>}}` is that calendar's link, ready to paste into any message.
 
+## Websites (`server/routes/sites.ts`, `server/services/sites.ts`, screens in `web/src/features/sites/`)
+Types in `shared/sites.ts`, zod schemas next to the services. A page is HTML with Tailwind classes, and nothing else. The visual editor, the code view and AI all change the same HTML, and it can be taken away as a ZIP at any time. Setting up needs the right `setup`, looking is for everybody.
+
+- `sites` has the look, the header, the footer and the settings, `site_pages` a page each, `site_files` any other file by its path (text in the row, everything else through `files`), `site_versions` whole copies (`SiteContent`), the newest 30.
+- What the editor and AI rely on: `site.header` is one `<header data-part="header">`, the footer the same, and a page is a list of `<section data-section="<key>" data-look="plain|soft|brand|dark">`. Any other HTML may stand there too and is left as it is. `data-slot` names what a section holds, so its content can go from one layout into another (`shared/site-kit/pour.ts`). A section that is added speaks about this business: `speak.ts` pours in what the website already says, else the `trade` and the `offers` in its settings.
+- What is only a place to fill in, such as "$00" or "Add a real review", never goes online. `shared/site-kit/unfilled.ts` is the one place that knows them: the editor marks them with it, and `buildSite` leaves them out.
+- Colors only through classes such as `bg-primary` and `text-muted-foreground`. `data-look` changes what they mean inside a section. `shared/site-kit/theme.ts` has palettes, fonts and `themeCss(theme)`, `css.ts` compiles Tailwind in the browser and on the server.
+- Written empty and filled when the page is made: `data-homou="form|booking|menu|map|video|privacy|terms"`, `data-fact="phone|email|address|name|legal|year"`, `data-icon="<name>"`, and pictures with `data-stand-in`.
+- Links: `/about`, `#section`, `#form-<id>` opens a form over the page, `#chat` the chat, `#cookies` the cookie notice.
+
+| Route | Returns |
+|---|---|
+| `GET /sites` | `SiteRow[]`, last changed first |
+| `POST /sites` `{ name?, template?, theme? }` | `SiteView`. `template` is a key from the library, left out it is `blank` |
+| `GET /sites/library` | `{ sections, templates }` with their icons drawn |
+| `GET /sites/icons?q=&limit=`, `?names=a,b` | `{ name, body }[]`, the inside of each SVG |
+| `GET /sites/fonts/:key.woff2`, `GET /sites/pic/:name.svg?brand=&accent=...` | a font, an example picture in the colors of the website |
+| `GET /sites/:id`, `PATCH /sites/:id` `{ name?, theme?, header?, footer?, settings? }` | `SiteView`. Settings that are left out stay |
+| `DELETE /sites/:id`, `POST /sites/:id/back` | Gone, and back again for 30 days. One that is online is taken offline first |
+| `POST /sites/:id/copy` | `SiteView` |
+| `POST /sites/:id/pages` `{ name, path?, html?, from?, kind?, settings? }` | `SitePage`. `from` copies a page, `kind` is `privacy`, `terms` or left out |
+| `PATCH /sites/:id/pages/:pageId` `{ name?, path?, html?, settings?, openedAt? }` | `SitePage`. Another path changes the links to it everywhere and leaves a forwarding behind. 409 `stale` with `data.page` when the HTML was changed since `openedAt` |
+| `DELETE /sites/:id/pages/:pageId`, `POST /sites/:id/pages/order` `{ ids }` | `{ ok }` |
+| `POST /sites/:id/pages/back` `{ page }` | `SitePage`: a deleted page as it was, with its id, for Undo |
+| `GET/PUT/DELETE /sites/:id/file?path=`, `POST /sites/:id/file/move` `{ from, to }` | A code file: `{ path, text }`, `SiteFile` |
+| `POST /sites/:id/upload?path=&name=` (raw) | `SiteFile`. Without a path it gets one below `/media/` and never takes the place of another |
+| `GET /sites/:id/media/*` | The bytes of a file, for the editor |
+| `POST /sites/:id/import` (raw ZIP), `GET /sites/:id/export` | `SiteView`, a ZIP of the finished website |
+| `GET/POST /sites/:id/versions` `{ name? }`, `POST /sites/:id/versions/:versionId/restore` | `SiteVersion[]`, `SiteVersion`, `SiteView`. Going back keeps what is there as a version first, and addresses that are online go on leading to their page |
+| `POST /sites/:id/embed` `{ kind, attrs }` | `{ html }` of a form, a menu and so on, for the editor |
+| `GET /sites/:id/fillers` | `{ form, calendar }`: which ones a new section gets on this website |
+| `POST /sites/:id/preview` `{ versionId?, small? }` | `{ url, versionId }`, see below. With a version, how the website was then. `small` is for the little pictures in the list, without scripts |
+| `GET /sites/:id/check` | `CheckItem[]`: what is left to do. `stop` keeps it from going online, `warn` does not, and `info` says what is not shown yet because nobody filled it in |
+| `POST /sites/:id/publish` `{ name? }` | `SiteView`. 409 `not_ready` with the item in `data`. `name` is the first part of the free address, 409 `name_taken` when it is in use. A form in it that was never online goes online too, one that was taken offline by hand does not |
+| `POST /sites/:id/offline` | `SiteView`. With a domain it then shows "We will be back soon" and how to reach the business. Without one the address is gone |
+| `GET /sites/:id/stats?from=&to=` | `SiteStats`. Left out, the last 30 days. Goes back 13 months |
+| `POST /sites/write` `SiteWish` | `SiteView`: a whole website from a few answers. Without an AI a template with the details filled in. `said` tells what could not be written |
+| `POST /sites/:id/write` `{ pageId, html, ask, whole? }` | `{ html, said }`. AI changes a section or a page. Nothing is saved |
+| `POST /sites/scan` `{ url }`, `GET /sites/scan`, `POST /sites/:id/scan` | `TextingScan`: what phone companies would turn down before a business may text people in the US |
+| `POST /sites/:id/scan/fix` `{ key }` | `SiteView`. `all` fixes everything that can be fixed here, after a version of how it was |
+
+**The preview** is at `/site-preview/<token>/`, outside `/api`: the finished website as it was saved, with its scripts. The token is sealed, names one website and maybe a version, and works for twelve hours, because a page in a sandbox sends no sign-in along. The answer has a sandbox of its own, so nothing on it can reach the CRM. A script of the website comes as JavaScript only when the sandbox asks for it. Everybody else, the CRM's own page included, gets it as plain text.
+
+`server/services/site-build.ts` exports `buildSite(content, opts): Map<path, SiteAsset>`, the same for the preview, the ZIP and the internet: a file for each page, `/_homou/site.css`, `/_homou/site.js`, the fonts, `/sitemap.xml`, `/robots.txt` and `/404.html`. Everything can be read without JavaScript. `tidyHtml(html)` draws the icons and changes nothing else, `compactHtml(html)` takes the drawings out for AI.
+
+`server/services/sites.ts`: `listSites`, `getSite`, `siteOf`, `contentOf`, `hashOf`, `facts()` (the details of the business as they stand on a website), `saveVersion(id, why, name?)`, `versionOf`, `setLive`. `server/services/site-publish.ts`: `publishSite`, `takeOffline`, `refreshLive(id?)`, which sends the version that is online once more when a phone number, a form or a domain changed, and never the draft. `server/services/site-stats.ts`: `siteStats`, `formCounts`. `server/services/site-writer.ts`: `writeSite`, `startSite` (the part without AI), `rewrite`. `server/services/site-scan.ts`: `scanUrl`, `scanSite`, `fixScan`, `lastScan`. It shares its rules with `POST /widget/check` and the registration.
+
+AI has its tools in `server/ai/tools-sites.ts`. Agents only look. Putting something online, taking it offline, and code that runs on a page always wait for a yes. No tool buys or connects a domain.
+
+**On the internet**
+| Address | What it is |
+|---|---|
+| any page or file | a static file of the Worker of this website (`cloud/site.ts`). No code runs |
+| a path without a file | forwards of old addresses, else the 404 page |
+| `/_homou/here` | a mark of what is online. Publishing waits for it |
+| `/_homou/f/...`, `/_homou/v` | forms and visits, passed on to the public page with proof of which website it was |
+| `/_homou/b/...`, `/join`, `/privacy` and the rest below `/_homou/` | sent on to the same address at the public page |
+| `POST /v` at the public page | visits, a few together. What comes of it is counted in its database and read with `GET /sync/stats` |
+
+## Domains (`server/routes/domains.ts`, `server/services/domains.ts`)
+Types in `shared/domains.ts`. Everybody may look, admins connect one, and only the owner buys. What to watch out for at Cloudflare is in `docs/SERVICES.md`.
+
+| Route | Returns |
+|---|---|
+| `GET /domains` | `DomainsView`: all of them, what the token of Cloudflare may do (`rights`), and where to add a card |
+| `GET /domains/search?q=`, `POST /domains/check` `{ names }` | `DomainOffer[]` with the price of the first year and of every year after it, in cents |
+| `GET /domains/person` | `DomainPerson`: whom it will belong to, filled in from the business |
+| `POST /domains/buy` `DomainOrder` | `DomainRow`. 409 `price_changed` when it costs something else than what was shown. An agent or an automation is refused here as well |
+| `POST /domains` `{ host }` | `DomainRow` of one that was bought elsewhere, with the nameservers to enter there |
+| `PATCH /domains/:id` `{ use?, www?, autoRenew?, replace? }` | `DomainRow`. `use` is a website, a forwarding, or nothing. `replace` deletes the DNS records that are in the way (`inUse`) |
+| `POST /domains/:id/look` | `DomainRow`, asked anew |
+| `DELETE /domains/:id` | `{ ok }`. Takes it off and forgets it here. At Cloudflare it stays |
+
+`hostsOf(siteId)` are the addresses of a website, the main one first. `forwards()` goes to the public page, which sends visitors on. `state` of a domain goes from `buying`, `confirm_email`, `nameservers` and `certificate` to `on`, and the CRM looks again by itself.
+
+## Forms (`server/routes/forms.ts`, `server/services/forms.ts`, `shared/form-kit/`)
+Forms, surveys and quizzes are one thing with a `kind`. Types in `shared/forms.ts`. `content` is the draft and `live.content` what is online. Building needs the right `setup`, deleting an answer `delete`, and the file `export`.
+
+| Route | Returns |
+|---|---|
+| `GET /forms`, `GET /forms/templates` | `FormRow[]`, `FormTemplate[]` |
+| `POST /forms` `{ kind, template?, name? }` | `FormView` |
+| `GET /forms/:id`, `PATCH /forms/:id` `{ name?, content?, settings? }` | `FormView`. Settings count at once, `content` once it is put online. `saveTo: 'new'` on a question makes a field for it |
+| `POST /forms/:id/publish`, `POST /forms/:id/offline` | `FormView`. 409 `not_ready` with the question in `data`, also while a quiz still has the words a result starts with |
+| `DELETE /forms/:id`, `POST /forms/:id/back`, `POST /forms/:id/copy` | `{ ok }`, `FormView` |
+| `GET /forms/:id/preview?theme=&show=` | The draft as a page in a sandbox. Nothing is sent |
+| `GET /forms/:id/answers?search=&skip=` | `{ rows: FormAnswerRow[], total }`, 50 at a time |
+| `GET /forms/:id/answers.csv` | All of them. In a team it stands in the log who took them |
+| `DELETE /forms/:id/answers/:answerId` | `{ ok }` |
+| `GET /forms/:id/stats?range=` | `FormStats`: seen, started, sent, how far people got, and what they chose |
+| `POST /forms/write` `{ ask, kind }` | `FormView`. AI makes a form from a sentence |
+
+At the public page, and the same below `/_homou` on a website: `/f/<id>` is the form on a page of its own, `/f/<id>/embed.js` puts it into any website, `/f/<id>/popup.js` opens it over one, `GET /f/<id>/start` gives out a ticket, `POST /f/<id>` takes the answers (JSON, or a plain form without scripts), `POST /f/<id>/file` a file in pieces, which wait there until the CRM took them.
+
+- `shared/form-kit/rules.ts` is asked by the browser, by the Worker and by the CRM: `wayOf` (which steps somebody gets), `scoreOf`, `endFor`, `checkAnswers`, `formProblems`. A quiz finds its result by points, or with `by: 'picks'` by the result most answers belong to (`option.end`). `render.ts` has `formHtml` and `FORM_CSS`, `script.ts` one function that runs everywhere.
+- `takeForm` brings an answer in: the contact, found by email or phone, with only empty fields filled in, then files, consent (`how: 'form'`), tags, an opportunity, a line in the bell, an email to the owner (`settings.email`, on by itself once a mailbox is connected) and `emit('form.submitted')`, which starts the trigger `form_submitted`. Later steps read `{{form.answers}}`, `form.name`, `form.result`, `form.score` and `form.page`.
+- Without an email and a phone there is no contact, only an answer. Those are for whoever sees everything, and their files are in the folder "Form answers".
+- An answer belongs to its contact. It goes along when two become one, and is gone when they are deleted for good.
+- `formDoc(id)` is what goes to the public page, `draftDoc(id)` the same of the draft.
+
 ## Dashboards (`server/routes/dashboards.ts`)
 The saved choice `report_mail` holds the ids of the pages somebody gets by email when their Monday begins, with the numbers of the week before (`mailReports` in `services/notices.ts`). Everybody chooses for themselves, and only what they see is counted.
 

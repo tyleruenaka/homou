@@ -63,6 +63,11 @@ const Reports = lazy(() => import('@/pages/reports'))
 const Files = lazy(() => import('@/pages/files'))
 const Registration = lazy(() => import('@/pages/registration'))
 const Settings = lazy(() => import('@/pages/settings'))
+const Sites = lazy(() => import('@/pages/sites'))
+const NewSite = lazy(() => import('@/pages/new-site'))
+const SitePage = lazy(() => import('@/pages/site'))
+const Forms = lazy(() => import('@/pages/forms'))
+const FormPage = lazy(() => import('@/pages/form'))
 const Setup = lazy(() => import('@/pages/setup'))
 
 /** Campaigns and workflows became automations. Old bookmarks and links still arrive. */
@@ -87,7 +92,7 @@ const router = createBrowserRouter([{
   children: [
     page('/', Home), page('/chat/:id?', Chat, 'ai'), page('/leads', FindLeads, 'leads'), page('/conversations/:id?', Conversations), page('/contacts', Contacts), page('/contacts/:id', Contact), page('/companies', Companies), page('/companies/:id', Company),
     page('/opportunities', Opportunities), page('/calendar', CalendarPage), page('/tasks', Tasks), page('/workflows', Workflows, 'automations', 'bulk'), page('/workflows/new', NewAutomation, 'automations'), page('/workflows/:id', WorkflowPage, 'automations'), page('/agents', Agents, 'automations'), page('/agents/:id', Agent, 'automations'),
-    page('/review', Approvals), page('/reports/:id?', Reports, 'reports'), page('/files', Files), page('/settings', Settings), page('/settings/phone/registration', Registration), page('/settings/:section', Settings),
+    page('/review', Approvals), page('/reports/:id?', Reports, 'reports'), page('/files', Files), page('/sites', Sites), page('/sites/new', NewSite, 'setup'), page('/sites/:id', SitePage), page('/forms', Forms), page('/forms/:id', FormPage), page('/settings', Settings), page('/settings/phone/registration', Registration), page('/settings/:section', Settings),
     { path: '/campaigns/*', element: <Moved /> }, { path: '/automations/*', element: <Moved /> },
     // Inside the frame, so the menu stays.
     { path: '*', loader: () => { throw new Response(null, { status: 404 }) }, errorElement: <RouteError /> },

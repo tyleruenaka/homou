@@ -1,11 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { buildPage, type Built } from '../../cloud/build.ts'
 import { liveCalendar, onPush, receivers, sources, type Pulled } from './cloud-hooks.ts'
 import type { CloudStatus } from '../../shared/booking.ts'
 import type { EmailSend } from '../../shared/campaigns.ts'
 import { whenFree } from '../../shared/host.ts'
-import { contacts, db, emailSends } from '../db/index.ts'
+import { contacts, db, emailSends, sites } from '../db/index.ts'
 import { ownDomain, teamAddress } from '../lib/address.ts'
 import { changed, onEvent, runAs, tabsOpen } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
@@ -112,6 +112,7 @@ async function collect(s: Online) {
   return allSaved
 }
 
+const PART = 900_000
 /** Sends only what is different from last time. */
 async function push(s: Online) {
   const news = new Map<string, string>()
@@ -119,9 +120,18 @@ async function push(s: Online) {
     const value = JSON.stringify(make() ?? null)
     if (live.pushed.get(key) !== value) news.set(key, value)
   } catch (err) { console.error(`[public page] could not prepare "${key}":`, err instanceof Error ? err.message : err) }
-  if (!news.size) return
-  await askPage(s, s, '/sync/push', { config: Object.fromEntries([...news].map(([key, value]) => [key, JSON.parse(value)])) })
-  for (const [key, value] of news) live.pushed.set(key, value)
+  const parts: [string, string][][] = []
+  let room = 0
+  for (const entry of news) {
+    const size = entry[0].length + entry[1].length + 10
+    if (size > room) { parts.push([]); room = PART }
+    parts.at(-1)!.push(entry)
+    room -= size
+  }
+  for (const part of parts) {
+    await askPage(s, s, '/sync/push', { config: Object.fromEntries(part.map(([key, value]) => [key, JSON.parse(value)])) })
+    for (const [key, value] of part) live.pushed.set(key, value)
+  }
 }
 
 /** The name people see on the unsubscribe page. */
@@ -244,7 +254,7 @@ export async function connectCloud(input: string, accountId?: string) {
     if (cloudReady()) break
     await sleep(timing.look)
   }
-  changed('cloud')
+  changed('cloud', 'domains')
   return cloudStatus()
 }
 
@@ -255,6 +265,8 @@ export async function disconnectCloud(remove: boolean) {
   if (!remove) patch({ token: undefined })
   else {
     if (!s.token) throw new AppError('Connect again first. The CRM needs a token to take the page down.', { status: 409, code: 'not_connected' })
+    const site = db.select({ name: sites.name }).from(sites).where(and(isNotNull(sites.live), isNull(sites.deletedAt))).get()
+    if (site) throw new AppError(`Your website "${site.name}" is online and needs this page for its forms. Take the website offline first, or disconnect without taking the page down.`, { status: 409, code: 'in_use' })
     await checkCloud().catch(() => {})
     await takeDown(s.token, s).catch(err => {
       if (err instanceof CloudflareError && (err.kind === 'token' || err.kind === 'permission')) throw new AppError(`Cloudflare does not accept the saved token any more. Disconnect without taking the page down, then delete the Worker "${s.workerName}" in Cloudflare.`, { status: 502, code: 'cloudflare_token' })
@@ -266,6 +278,6 @@ export async function disconnectCloud(remove: boolean) {
     live.lastSyncAt = null
   }
   forget()
-  changed('cloud')
+  changed('cloud', 'domains')
   return cloudStatus()
 }

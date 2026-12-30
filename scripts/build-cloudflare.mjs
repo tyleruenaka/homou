@@ -14,7 +14,7 @@ export const COMPATIBLE = '2026-12-17'
 const FLAGS = ['nodejs_compat', 'global_fetch_strictly_public']
 const own = name => path.join(HERE, name), ts = file => path.join(ROOT, file)
 /** What a computer has and Cloudflare has not, and what stands in for it. */
-export const PACKAGES = { 'better-sqlite3': 'sqlite.ts', 'node:fs': 'disk.ts', 'node:child_process': 'nothing.ts', '@anthropic-ai/claude-agent-sdk': 'nothing.ts', '@hono/node-server/serve-static': 'nothing.ts', 'node:worker_threads': 'worker-threads.ts', jsdom: 'jsdom.ts', 'node:http': 'http.ts', 'node:https': 'http.ts' }
+export const PACKAGES = { 'better-sqlite3': 'sqlite.ts', 'node:fs': 'disk.ts', 'node:child_process': 'nothing.ts', '@anthropic-ai/claude-agent-sdk': 'nothing.ts', '@hono/node-server/serve-static': 'nothing.ts', 'node:worker_threads': 'worker-threads.ts', jsdom: 'jsdom.ts', 'node:http': 'http.ts', 'node:https': 'http.ts', canvas: '../../node_modules/linkedom/commonjs/canvas-shim.cjs' }
 export const FILES = { 'server/db/update.ts': 'update.ts', 'server/host/shelf.ts': 'shelf.ts', 'server/host/usage.ts': 'usage.ts', 'server/lib/backup.ts': 'backup.ts', 'server/lib/ticker.ts': 'ticker.ts' }
 const READER = { 'node:worker_threads': 'reader-port.ts', jsdom: 'jsdom.ts' }
 
@@ -29,7 +29,7 @@ export const swap = (packages, files) => ({ name: 'stand-ins', setup(b) {
   // The page for bookings is made ready here, because there are no files to make it of where the program runs.
   b.onLoad({ filter: /[\\/]cloud[\\/]build\.ts$/ }, async a => {
     const { buildPage, COMPATIBLE } = await import(String(pathToFileURL(a.path)))
-    return { loader: 'js', contents: `export const COMPATIBLE = ${JSON.stringify(COMPATIBLE)}, buildPage = () => (${JSON.stringify(buildPage())})` }
+    return { loader: 'js', contents: `export const COMPATIBLE = ${JSON.stringify(COMPATIBLE)}, buildPage = entry => (entry ? ${JSON.stringify(buildPage(ts('cloud/site.ts')))} : ${JSON.stringify(buildPage())})` }
   })
   // Every file keeps the place it has in this folder, as if the folder were called /app.
   b.onLoad({ filter: /[\\/](server|shared|cloud)[\\/].*\.ts$/ }, a => {

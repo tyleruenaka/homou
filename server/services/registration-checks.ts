@@ -15,31 +15,31 @@ import { legalOf, showsLink, showsPhone, tradeOf } from './registration-texts.ts
 /** What reviewers look at, looked at first. Each one stops the sending unless it says "warn". */
 
 const flat = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const core = (name: string) => flat(name).replace(/( (llc|l l c|inc|incorporated|ltd|limited|corp|corporation|co|company|pllc|llp|pc))+$/, '')
-const names = (text: string, name: string) => !!name && ` ${flat(text)} `.includes(` ${flat(name)} `)
-const and = (list: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(list)
+export const core = (name: string) => flat(name).replace(/( (llc|l l c|inc|incorporated|ltd|limited|corp|corporation|co|company|pllc|llp|pc))+$/, '')
+export const names = (text: string, name: string) => !!name && ` ${flat(text)} `.includes(` ${flat(name)} `)
+export const and = (list: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(list)
 
-const HAS = {
-  texts: /\b(text messages?|texts?|sms)\b/i, often: /\b(message|msg|text|sms)\w*\s+frequency|\bfrequency (may |can )?var|\bmessages? (per|a|each) (month|week|day)|\brecurring (text )?messages/i, rates: /\b(message|msg)s?\s*(and|&)?\s*data rates/i,
+export const HAS = {
+  texts: /\b(text messages?|texts?|sms)\b/i, often: /\b(message|msg|text|sms)\w*\s+frequency|\bfrequency (may |can )?var|\bmessages? (per|a|each) (month|week|day)|\brecurring (text )?messages/i, rates: /\b(message|msg)s?\s*((and|&)\s*)?data rates/i,
   help: /\bHELP\b/, stop: /\bSTOP\b/, liable: /\bcarriers? (are|is) not (liable|responsible)/i,
   /** "We do not share mobile numbers", in any order. */
   sharing: { test: (text: string) => text.split(/(?<=[.!?;])\s+/).some(s => /\b(mobile|phone|sms|text|opt-?in)/i.test(s) && /\b(shar|s[eo]l[dl]|rent|disclos|transfer)/i.test(s) && /\b(not|never|no|exclud\w+|won['’]t|without)\b/i.test(s)) },
 }
-const BLANK = /\{[^}]*\}|\{\{|lorem ipsum|\byour (business|company|brand)( name)?\b|\[(your |the )?(business|company|brand|website|url)[^\]]*\]|\bexample\.(com|org)\b|\bxxx+\b/i
-const SHORT_LINK = /\b(?:https?:\/\/)?(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd|buff\.ly|rebrand\.ly|cutt\.ly|shorturl\.at|rb\.gy|tiny\.cc|lnkd\.in|t\.ly|bl\.ink|short\.io)\b/i
+export const BLANK = /\{[^{}]*\}|\{\{|lorem ipsum|\byour (business|company|brand)( name)?\b|\[(your |the )?(business|company|brand|website|url)[^\][]*\]|\bexample\.(com|org)\b|\bxxx+\b/i
+export const SHORT_LINK = /\b(?:https?:\/\/)?(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd|buff\.ly|rebrand\.ly|cutt\.ly|shorturl\.at|rb\.gy|tiny\.cc|lnkd\.in|t\.ly|bl\.ink|short\.io)\b/i
 const AFFILIATE = /\b(affiliates?|third.part(y|ies)|partners?|purchased (lists?|leads?|numbers?)|bought (lists?|leads?)|rented lists?|lead generation|lead gen)\b/i
 /** Saying that you do not do it is what reviewers want to read. */
 const DENIED = /\b(not|never|no|nor|without|don['’]t|won['’]t)\b/i
-const affiliates = (text: string) => text.split(/(?<=[.!?;])\s+/).find(s => AFFILIATE.test(s) && !DENIED.test(s))
-const FORBIDDEN = /\b(sex(ual)? (toys?|services?)|strip club|hemp|delta.?8|hookah|cigarettes?|rifles?|pistols?|silencers?|lotter(y|ies)|raffles?|slot machines?|sportsbook|title loans?|cash advances?|short.term loans?|forex|stock (tips|alerts)|penny stocks?|student loan forgiveness|debt (settlement|reduction)|fix your credit|work from home|multi.?level|mlm|oxycodone|xanax|adderall)\b/i
-const ALCOHOL = /\b(alcohol\w*|liquor|whiskey|vodka|beers?|wines?|cocktails?|brewer(y|ies)|winer(y|ies))\b/i
+export const affiliates = (text: string) => text.split(/(?<=[.!?;])\s+/).find(s => AFFILIATE.test(s) && !DENIED.test(s))
+export const FORBIDDEN = /\b(sex(ual)? (toys?|services?)|strip club|hemp|delta.?8|hookah|cigarettes?|rifles?|pistols?|silencers?|lotter(y|ies)|raffles?|slot machines?|sportsbook|title loans?|cash advances?|short.term loans?|forex|stock (tips|alerts)|penny stocks?|student loan forgiveness|debt (settlement|reduction)|fix your credit|work from home|multi.?level|mlm|oxycodone|xanax|adderall)\b/i
+export const ALCOHOL = /\b(alcohol\w*|liquor|whiskey|vodka|beers?|wines?|cocktails?|brewer(y|ies)|winer(y|ies))\b/i
 const OFFERS = /\b(\d+ ?%|percent|off|offers?|discounts?|deals?|sale|special|save|promo\w*|free|coupon|new times|book yours|limited(?! to))\b|\[(offer|discount|deal|promotion)/i
 const ENGLISH = new Set('the to and you your for of is on at reply we in with a an or by from this that are be can get our text texts texting message messages stop help if as it their who people them'.split(' '))
 const isEnglish = (text: string) => { const w = text.toLowerCase().match(/\p{L}+/gu) ?? []; return !w.length || (w.filter(x => ENGLISH.has(x)).length / w.length > 0.14 && (text.match(/[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/gu)?.length ?? 0) < text.length * 0.02) }
-const PARKED = /\b(domain (name )?(is|may be) for sale|buy this domain|this domain is parked|parked (free|domain)|coming soon|under construction|website is not yet available)\b/i
+export const PARKED = /\b(domain (name )?(is|may be) for sale|buy this domain|this domain is parked|parked (free|domain)|coming soon|under construction|website is not yet available)\b/i
 
-type Page = { problem: string } | { url: URL; facts: SiteFacts | null; /** A picture or a PDF. */ text: string }
-async function open(address: string): Promise<Page> {
+export type Page = { problem: string } | { url: URL; facts: SiteFacts | null; /** A picture or a PDF. */ text: string }
+export async function open(address: string): Promise<Page> {
   try {
     const reply = await getWeb(address), why = whyNot(reply)
     if (why) return { problem: why }
@@ -49,10 +49,10 @@ async function open(address: string): Promise<Page> {
     return { url: reply.url, facts, text: `${facts.title} ${facts.text}` }
   } catch (err) { if (err instanceof AppError) return { problem: err.message }; throw err }
 }
-const broken = (p: Page | null): p is { problem: string } => !!p && 'problem' in p
+export const broken = (p: Page | null): p is { problem: string } => !!p && 'problem' in p
 
 /** A form of another service stands in a frame. Reviewers see it as part of the page, so it is read as part of it. */
-async function withFrame(page: Page): Promise<Page> {
+export async function withFrame(page: Page): Promise<Page> {
   if (broken(page) || !page.facts || page.facts.phoneBoxes.length) return page
   for (const address of page.facts.frames.filter(isLink).slice(0, 5)) {
     const inside = await open(address)
@@ -60,6 +60,12 @@ async function withFrame(page: Page): Promise<Page> {
   }
   return page
 }
+
+export const boxesProblem = (boxes: SiteFacts['ticks']) => (!boxes.length ? 'There is no box to agree to texts on that page. The phone field alone is not a yes.' : boxes.some(b => b.checked) ? 'The box is ticked already. It has to be empty.' : boxes.some(b => b.required) ? 'People have to tick it to go on. It has to be optional.' : boxes.some(b => /\b(emails?|calls?)\b/i.test(b.text) && !/\bmessage and data\b/i.test(b.text.replace(HAS.rates, ''))) && boxes.some(b => /\b(emails? and|and emails?|emails?, |calls? and|, calls?)\b/i.test(b.text)) ? 'The same box also stands for emails or calls. Give texts their own.' : null)
+const said = (list: (string | false)[]) => list.filter(v => typeof v === 'string')
+const nameless = (text: string, who: string[]) => !who.some(n => names(text, n)) && 'your business name'
+export const lacksBeside = (near: string, who: string[]) => said([nameless(near, who), !HAS.texts.test(near) && '"text messages"', !HAS.often.test(near) && 'how often you text', !HAS.rates.test(near) && 'that message and data rates may apply', !HAS.help.test(near) && 'HELP', !HAS.stop.test(near) && 'STOP'])
+export const lacksInTerms = (text: string, who: string[]) => said([nameless(text, who), !HAS.texts.test(text) && 'what you text about', !HAS.often.test(text) && 'how often you text', !HAS.rates.test(text) && 'that message and data rates may apply', !HAS.help.test(text) && 'HELP', !HAS.stop.test(text) && 'STOP', !HAS.liable.test(text) && 'that carriers are not liable for late or lost messages', !/privacy/i.test(text) && 'a link to the privacy policy'])
 
 /** Looks at everything once. `facts`: how people agree in the chat form, null while that is not online. `site`: what was found on the website just now. */
 export async function runChecks(f: RegistrationForm, t: RegistrationTexts, facts: OptInFacts | null, site: SiteCheck | null, part1Known: boolean): Promise<RegistrationCheck[]> {
@@ -101,7 +107,7 @@ export async function runChecks(f: RegistrationForm, t: RegistrationTexts, facts
   add('opens', 'Your website opens for everyone', !home ? 'There is no website address yet.' : broken(home) ? `${home.problem}.` : PARKED.test(home.text) && home.text.length < 3_000 ? 'It looks like a page that is not finished yet.' : home.text.length < 600 && /\b(sign in|log ?in|password)\b/i.test(home.text) ? 'It asks for a sign-in.' : !sameSite(home.url, new URL(t.website)) && domainOf(home.url.href).split('.').at(-2) !== domainOf(t.website).split('.').at(-2) ? `It leads to ${domainOf(home.url.href)}, another address. Enter that one if it is yours.` : null, website)
   const { ownerPhone, ownerEmail, address } = getAccount(), digits = (v: string) => v.replace(/\D/g, '').slice(-10), front = site?.items.find(i => i.key === 'name')
   const named = names(homeText, legal) || names(homeText, core(legal)) || names(homeText, trade) || front?.state === 'ok'
-  const reach = (!!digits(ownerPhone) && digits(homeText.match(/[\d().+ -]{10,}/g)?.join(' ') ?? '').length > 0 && homeText.replace(/\D/g, '').includes(digits(ownerPhone))) || (!!ownerEmail && homeText.toLowerCase().includes(ownerEmail.toLowerCase())) || /[\w.+-]+@[\w-]+\.\w{2,}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}/.test(homeText) || (!!address && names(homeText, address.split(',')[0])) || (home && !broken(home) && home.facts?.links.some(l => /^(tel|mailto):/i.test(l.url) || /contact/i.test(l.text)))
+  const reach = (!!digits(ownerPhone) && digits(homeText.match(/[\d().+ -]{10,}/g)?.join(' ') ?? '').length > 0 && homeText.replace(/\D/g, '').includes(digits(ownerPhone))) || (!!ownerEmail && homeText.toLowerCase().includes(ownerEmail.toLowerCase())) || /[\w.+-]@[\w-]+\.\w{2,}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}/.test(homeText) || (!!address && names(homeText, address.split(',')[0])) || (home && !broken(home) && home.facts?.links.some(l => /^(tel|mailto):/i.test(l.url) || /contact/i.test(l.text)))
   if (blind) warn('site_words', 'Your website says who you are', 'It is drawn by a script, so the CRM can\'t read it. Look yourself whether it shows your registered name, how to reach you and what you do.', website)
   else add('site_words', 'Your website says who you are', !home || broken(home) ? 'It could not be read.' : !named ? `"${legal}" is not on it. Write it at the bottom, for example.` : !reach ? 'It shows no phone number, email or address of yours.' : homeText.length < 250 ? 'It hardly says what you do. Reviewers want more than a name.' : null, website, { ...(!named && legal && { copy: `© ${new Date().getFullYear()} ${legal}` }) })
   if (home && !broken(home) && !blind) {
@@ -141,9 +147,9 @@ export async function runChecks(f: RegistrationForm, t: RegistrationTexts, facts
     else warn(key, title, `${lookYourself} ${what}.`, formTick)
   } else {
     const boxes = seen!.ticks.filter(b => HAS.texts.test(b.text))
-    add('boxes', own14, !boxes.length ? 'There is no box to agree to texts on that page. The phone field alone is not a yes.' : boxes.some(b => b.checked) ? 'The box is ticked already. It has to be empty.' : boxes.some(b => b.required) ? 'People have to tick it to go on. It has to be optional.' : boxes.some(b => /\b(emails?|calls?)\b/i.test(b.text) && !/\bmessage and data\b/i.test(b.text.replace(HAS.rates, ''))) && boxes.some(b => /\b(emails? and|and emails?|emails?, |calls? and|, calls?)\b/i.test(b.text)) ? 'The same box also stands for emails or calls. Give texts their own.' : null, formTick)
+    add('boxes', own14, boxesProblem(boxes), formTick)
     add('offers', own15, both && boxes.length === 1 && OFFERS.test(boxes[0].text + (/\bmarketing|promotion/i.test(boxes[0].text) ? ' offer' : '')) ? 'One box stands for offers and for other texts. Give each its own.' : both && boxes.length < 2 ? 'You text offers and other things, so there have to be two boxes.' : null, formTick)
-    const lacks = [!names(near, legal) && !names(near, core(legal)) && !names(near, trade) && 'your business name', !HAS.texts.test(near) && '"text messages"', !HAS.often.test(near) && 'how often you text', !HAS.rates.test(near) && 'that message and data rates may apply', !HAS.help.test(near) && 'HELP', !HAS.stop.test(near) && 'STOP'].filter(v => typeof v === 'string')
+    const lacks = lacksBeside(near, [legal, core(legal), trade])
     add('next_to_box', own16, lacks.length ? `Missing: ${and(lacks)}.` : null, formTick, { copy: `By checking this box, I agree to receive text messages from ${legal} about [what you text about]. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out.` })
     const linked = (url: string, what: RegExp) => seen!.links.some(l => same(l.url, url) || what.test(l.text))
     add('policy_links', own17, !linked(t.privacyUrl, /privacy/i) ? 'There is no link to your privacy policy on the page with the form.' : !linked(t.termsUrl, /terms/i) ? 'There is no link to your terms on the page with the form.' : null, formTick)
@@ -157,7 +163,7 @@ export async function runChecks(f: RegistrationForm, t: RegistrationTexts, facts
   }
   const lacksName = (text: string) => !names(text, legal) && !names(text, core(legal)) && 'your business name'
   policy('privacy', 'The privacy policy says what it has to', privacy, 'privacyUrl', text => [lacksName(text), !HAS.sharing.test(text) && 'that phone numbers and consent are not shared for marketing'], 'We do not sell, rent or share mobile phone numbers or text messaging consent with third parties or affiliates for marketing or promotional purposes.')
-  policy('terms', 'The terms say what they have to', terms, 'termsUrl', text => [lacksName(text), !HAS.texts.test(text) && 'what you text about', !HAS.often.test(text) && 'how often you text', !HAS.rates.test(text) && 'that message and data rates may apply', !HAS.help.test(text) && 'HELP', !HAS.stop.test(text) && 'STOP', !HAS.liable.test(text) && 'that carriers are not liable for late or lost messages', !/privacy/i.test(text) && 'a link to the privacy policy'],
+  policy('terms', 'The terms say what they have to', terms, 'termsUrl', text => lacksInTerms(text, [legal, core(legal)]),
     `Text messages from ${legal}: message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out. Carriers are not liable for delayed or undelivered messages. See our privacy policy.`)
   const inFlow = [...t.flow.matchAll(/https?:\/\/[^\s"')]+/g)].map(m => m[0].replace(/[.,;]+$/, '')), other = (what: RegExp, mine: string) => inFlow.find(u => what.test(new URL(u).pathname) && !same(u, mine)), wrong = other(/privacy/i, t.privacyUrl) ?? other(/terms/i, t.termsUrl)
   const elsewhere = seen && !chat ? seen.links.find(l => (/privacy/i.test(l.text) && isLink(t.privacyUrl) && !same(l.url, t.privacyUrl)) || (/\bterms\b/i.test(l.text) && isLink(t.termsUrl) && !same(l.url, t.termsUrl))) : undefined

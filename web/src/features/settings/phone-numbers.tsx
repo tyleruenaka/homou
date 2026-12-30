@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useGo, useNeed } from '@/features/needs/use-need'
+import { ScanLine } from '@/features/sites/scan'
 import { api, showError } from '@/lib/api'
 import { ago, phoneText } from '@/lib/format'
 import { useMe } from '@/lib/queries'
@@ -51,7 +52,7 @@ function Numbers() {
   if (error) return <p className="text-destructive">{error.message}</p>
   if (!status || waiting) return <div className="space-y-2">{[0, 1].map(i => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
   if (!owner && !status.lines.length) return <EmptyState icon={Phone} title="No phone number yet" description="An owner connects Twilio and gets the numbers. Then you can say here whose they are and who rings." />
-  if (!status.accountName) return <EmptyState icon={TwilioLogo} title="Phone numbers come from Twilio" description={`${need.why} ${need.without}`}><Button onClick={() => go('phone')}>{need.action}</Button><p className="mt-3 text-[13px] text-muted-foreground">{[need.costs, need.takes].join(' · ')}</p></EmptyState>
+  if (!status.accountName) return <EmptyState icon={TwilioLogo} title="Phone numbers come from Twilio" description={`${need.why} ${need.without}`}><Button onClick={() => go('phone')}>{need.action}</Button><p className="mt-3 text-[13px] text-muted-foreground">{[need.costs, need.takes].join(' · ')}</p><ScanLine className="mt-6" /></EmptyState>
   const { lines } = status
   return (
     <div className="space-y-8">

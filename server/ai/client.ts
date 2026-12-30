@@ -286,7 +286,7 @@ async function ask({ system, prompt, model = 'smart', kind, title, contactId, sc
 }
 export const withoutStars = (text: string) => text.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1')
 /** One question, one text answer. Logged in ai_runs. Throws `not_connected` when no AI is set up. */
-export async function askText(options: AskOptions): Promise<AskResult<{ text: string }>> {
+export async function askText(options: AskOptions & { timeoutMs?: number }): Promise<AskResult<{ text: string }>> {
   const { text, runId, costUsd } = await ask(options)
   // It goes where text is shown or sent as it is, and some models mark words as bold whatever they are told.
   return { text: withoutStars(text), runId, costUsd }

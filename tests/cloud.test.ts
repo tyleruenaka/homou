@@ -207,7 +207,7 @@ describe('telling people from machines', () => {
 describe('connecting', () => {
   it('fills in the right permissions at Cloudflare', () => {
     const p = new URL(TOKEN_URL).searchParams
-    expect(JSON.parse(p.get('permissionGroupKeys')!)).toEqual([{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, { key: 'zone', type: 'read' }])
+    expect(JSON.parse(p.get('permissionGroupKeys')!)).toEqual([{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, ...['zone', 'dns', 'zone_settings', 'registrar_domains'].map(key => ({ key, type: 'edit' }))])
     expect([p.get('accountId'), p.get('zoneId'), p.get('name')]).toEqual(['*', 'all', 'Homou'])
   })
   it('says in plain words what is wrong with a token', async () => {
@@ -388,6 +388,15 @@ describe('collecting', () => {
     doc = null
     cloud.queuePush()
     await vi.waitFor(() => expect(docs()).not.toHaveProperty('test'))
+  })
+  it('sends a lot at once in parts, so nothing is too long for the page', async () => {
+    const big = ['big-1', 'big-2', 'big-3']
+    for (const key of big) cloud.onPush(key, () => 'x'.repeat(400_000))
+    await cloud.checkCloud()
+    expect(cloud.cloudStatus().problem).toBeNull()
+    expect(store().prepare("select count(*) n from docs where key like 'big-%' and length(value) > 400000").get()).toEqual({ n: 3 })
+    for (const key of big) cloud.onPush(key, () => null)
+    await cloud.checkCloud()
   })
 })
 

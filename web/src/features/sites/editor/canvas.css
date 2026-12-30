@@ -1,0 +1,2 @@
+.site-canvas :is(.gjs-editor, .gjs-cv-canvas, .gjs-cv-canvas__frames, .gjs-frame-wrapper, .gjs-frame) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; overflow: hidden; }
+.site-canvas :is(.gjs-cv-canvas__spots, .gjs-tools, #gjs-tools, .gjs-tools-c, .gjs-pn-panels, .gjs-mdl-container, .gjs-off-prv) { display: none; }

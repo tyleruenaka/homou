@@ -279,6 +279,34 @@ GoHighLevel is the measure: whatever a team does there with users, assigned cont
 | The calendar in a website is light unless you choose otherwise | Most websites are light whatever the visitor's device is set to, and a dark box in the middle of one looks broken | Follow the device, as the booking link itself does |
 | The code for a website is one script line that makes the frame | A frame cannot set its own height or take the visitor on to a thank-you page, and a bare frame would need a fixed height | A plain iframe to paste |
 
+## Websites and forms
+| Decision | Why | Alternative |
+|---|---|---|
+| A page is plain HTML with Tailwind classes, and the visual editor, the code view and AI all change the same text | Nobody is locked in, nothing has to be translated between the three, and AI knows this format better than any of our own | A tree of blocks in JSON, as most builders have it: code and AI would need a second way in, and what does not fit into a block is lost |
+| Sections are the unit, with a name for what stands where in them (`data-slot`) | Somebody who never built a website thinks in sections. Another layout, another look and AI pour the same content in again | Rows, columns and elements, as in GoHighLevel |
+| Colors only by what they are for, such as "primary", with four looks for a section | Any section fits any website, and one click changes all of it | Colors on each element |
+| GrapesJS is only the element tree and the frame of the editor. Its undo, panels, text editor and styles are off | That part is hard to get right, and the rest is what made such editors crowded | Writing it from nothing, or taking all of it as it is |
+| Touching one section writes only that one anew. Scripts, styles and own elements stay as they were | Work done in the code view has to survive a click in the visual editor | |
+| Saved by itself, and online only with "Publish". A version is kept at every publishing, before AI changes something, before the first change of each day and before going back | Trying things out must not be seen by customers, and everything can be taken back | |
+| One Worker for each website in the owner's own Cloudflare account, with the files as static assets | Page views are free and without a limit, the website belongs to them, and one website cannot take another one down | All of them in the public page: every view would count towards the free 100,000 requests a day |
+| Forms, booking and visits go through the website's own address to the one public page | One database to look after, one place the CRM collects from, and forms keep working inside the page | A database for each website |
+| Visitors are counted at Cloudflare in the database of the public page, without cookies. Who it was is a code that nobody can turn back into a person, made with a random word that is thrown away after a day | No notice to click away, no other company that reads along. The CRM does not have to be on, and only reads the sums | Google Analytics alone. It can be added, and then the notice comes by itself |
+| Whoever comes back the next day counts as a new visitor | The random word of yesterday is gone, and that is the point | |
+| Once a day is over, its visits become sums: the numbers of the day and the 50 most common sources, places and so on, and the 100 most visited pages | A year of a busy website takes 3 MB in place of 330, and looking at the numbers does not use up what the free plan may read in a day | Keeping each visit for 13 months |
+| Everything strangers can send to the public page has a share of the day, and each address a part of that share | Made-up visits or answers must never take unsubscribing, booking or the CRM down with them | One limit for each minute, which a patient stranger gets around |
+| A form is written by ourselves, and the same rules run in the browser, at Cloudflare and in the CRM | It works without scripts, asks for texts in the words phone companies want, fits into every look, and an answer is checked before it is kept | A library for forms: none runs in a Worker without packages, and none knows the consent |
+| Form, survey and quiz are one thing | The same questions, steps and answers. A quiz only adds results, found by points or by what somebody picked most | Three builders |
+| An answer without an email and a phone makes no contact. In a team only those see it who see everybody | Nobody can be reached with it, and it is not anybody's | A contact without a way to reach it |
+| An answer goes with its contact, also when that one is deleted for good | It is full of what they wrote about themselves | Keeping it for the numbers |
+| Old addresses and whole domains are sent on by our Workers, not with redirect rules at Cloudflare | One permission less, the same for every plan, and it moves along with the website | Redirect rules: ten are free, and they are set for each domain |
+| Domains are bought in the owner's own account, by a click of the owner. AI and automations can look, never buy | It costs money and cannot be given back | |
+| What phone companies look for on a website is one list, used for websites built here, for any other website and for the registration | It was in two places and would have said two things | |
+| What nobody filled in, such as "$00" or "Add a real review", is seen in the editor and never on the finished website | A made-up price or five stars above no review does more harm than a section that is not there. Nobody has to remember to take it out | A list of warnings, which people click away |
+| A new section starts with what the website already says, or with what this kind of business offers | A bakery that adds a section does not want to read about window cleaning | The same example for everybody |
+| A website that is taken offline leaves a short page on its own domain, with how to reach the business | The domain stays, and an error in the browser looks as if the business is gone | |
+| AI writes from what the owner said. Numbers, prices, reviews and licenses it made up are taken out or marked | A false claim on a website is the owner's problem, not the AI's | Trust it |
+| No funnels | A page with a form or a calendar on it does the same, and there is one thing less to learn | |
+
 ## Running online
 | Decision | Why | Alternative |
 |---|---|---|
@@ -381,7 +409,7 @@ GoHighLevel is the measure: whatever a team does there with users, assigned cont
 | Phone menus, AI that answers calls | Each costs money per minute, on top of the phone line |
 | Steps with your own code in an automation | They could run anything on the computer |
 | A connection for other AI apps (MCP) | Ask AI and the agents do the same work inside the CRM |
-| Invoices and payments, social posts, reviews, courses, websites | Another product each |
+| Invoices and payments, social posts, reviews, courses | Another product each |
 | Groups of teammates and roles of one's own | A role, what somebody sees and twelve switches say the same, and "Same as Kim" copies them |
 | Folders of automations with rights of their own | One right, "Automations and AI agents", is for all of them, and the list says who made each one. Whoever may not change them does not need to find their way around in them |
 | Signing in with Google or a company account, codes by email or by text | Each needs a service or an app at Google that everybody who hosts this would have to set up first. A code from an app on the phone, with spare codes, works for everybody and without them |

@@ -24,7 +24,7 @@ const slowRule = (route: string) => { const [method, path] = route.split(' '); f
 /** The first route that was written down for this address, as Hono does it. */
 function slowRoute(method: string, address: string): string | null {
   const got = pieces(decodeURI(address.split('?')[0].replace(/%25/g, '%2525'))), verb = method === 'HEAD' ? 'GET' : method
-  return routes.find(r => { const [m, path] = r.split(' '), want = pieces(path); return m === verb && want.length === got.length && want.every((p, i) => (p.startsWith(':') ? got[i] !== '' : p === got[i])) }) ?? null
+  return routes.find(r => { const [m, path] = r.split(' '), below = path.endsWith('/*'), want = pieces(below ? path.slice(0, -2) : path); return m === verb && (below ? want.length <= got.length : want.length === got.length) && want.every((p, i) => (p.startsWith(':') ? got[i] !== '' : p === got[i])) }) ?? null
 }
 
 /** The real routes, with somebody in front who only looks. */

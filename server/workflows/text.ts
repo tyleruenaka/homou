@@ -14,9 +14,10 @@ export const renderHtml = (template: string, ctx: Record<string, any>) => render
 /** For AI: text that came from outside is marked as such, so a customer cannot give Claude orders through a merge tag. */
 export function renderPrompt(template: string | undefined, ctx: Record<string, any>) {
   const who = ctx.contact.name || 'the contact'
-  const steps = Object.fromEntries(Object.entries(ctx.steps as Record<string, Record<string, unknown>>).map(([id, out]) => [id, id.startsWith('ai_research') && typeof out.text === 'string' ? { ...out, text: out.text && fence('what AI found on the web', out.text, 10_000) } : out.body === undefined ? out : { ...out, body: typeof out.body === 'string' ? fence('a reply', out.body, 10_000) : mapText(out.body, t => inline(t, 2_000)) }]))
+  const one = (t: string) => inline(t, 2_000), steps = Object.fromEntries(Object.entries(ctx.steps as Record<string, Record<string, unknown>>).map(([id, out]) => [id, id.startsWith('ai_research') && typeof out.text === 'string' ? { ...out, text: out.text && fence('what AI found on the web', out.text, 10_000) } : /^ai_(write|decide|agent)/.test(id) ? out : { ...mapText(out, one), ...(typeof out.body === 'string' && { body: fence('a reply', out.body, 10_000) }) }]))
   return render(template, {
-    ...ctx, steps, contact: mapText(ctx.contact, t => inline(t, 2_000)), company: mapText(ctx.company, t => inline(t, 2_000)),
+    ...ctx, steps, ...Object.fromEntries(['contact', 'company', 'opportunity', 'appointment', 'lead'].map(k => [k, mapText(ctx[k], one)])),
+    form: { ...mapText(ctx.form, one), answers: ctx.form?.answers && fence('answers in a form', ctx.form.answers, 10_000) },
     message: { ...ctx.message, body: ctx.message.body && fence(who, ctx.message.body, 10_000), subject: ctx.message.subject && inline(ctx.message.subject) },
   }).trim()
 }

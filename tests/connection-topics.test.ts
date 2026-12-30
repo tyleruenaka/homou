@@ -52,7 +52,7 @@ describe('the list of connections', () => {
   it('is found by every word people looked for it with', () => {
     const start = (words: string, typed: string) => words.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(typed))
     const found = (typed: string) => CARDS.filter(c => start(`${c.name} settings connect connection ${c.words}`, typed)).map(c => c.key as string)
-    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github', web: 'perplexity', research: 'perplexity', perplexity: 'perplexity' }
+    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', forms: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github', web: 'perplexity', research: 'perplexity', perplexity: 'perplexity' }
     for (const [typed, key] of Object.entries(BY)) expect(found(typed), typed).toContain(key)
     const page = SETTINGS_SECTIONS.find(s => s.key === 'connections')!
     for (const typed of ['connect', 'integrations']) expect(start(`${page.label} ${page.words}`, typed)).toBe(true)

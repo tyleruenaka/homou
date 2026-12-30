@@ -91,7 +91,7 @@ describe('a brand new copy', () => {
   })
   it('leaves a list of what is left on Home, which can be hidden and shown again', async () => {
     const open = () => todayView().setup.filter(s => !s.done).map(s => s.key)
-    expect(open()).toEqual(['about', 'contacts', 'ai', 'email', 'texts', 'website', 'data', 'online'])
+    expect(open()).toEqual(['about', 'contacts', 'site', 'ai', 'email', 'texts', 'website', 'data', 'online'])
     await api('PATCH', '/account', { aboutBusiness: 'We fix bikes' })
     expect(open()).not.toContain('about')
     await api('PUT', '/prefs/setup_dismissed', { value: true })

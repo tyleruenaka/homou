@@ -8,6 +8,9 @@ import type { AssignedItems, CalendarTeam, NoticeKind, Notices, Right, Ring, Sti
 import type { Actor, AgentScope, AgentShare, AgentToolSetting, AgentTrigger, Availability, ConditionGroup, Dnd, WorkflowGraph, WorkflowSettings, WaitFor, AiStep, KnowledgeConfig } from '../../shared/types.ts'
 import type { ModelChoice } from '../../shared/models.ts'
 import type { DayOff } from '../../shared/slots.ts'
+import type { DomainNews, DomainOrder } from '../../shared/domains.ts'
+import type { FormAnswer, FormContent, FormSettings } from '../../shared/forms.ts'
+import type { PageSettings, SiteContent, SiteLive, SiteSettings, SiteTheme, TextingScan, VisitSource } from '../../shared/sites.ts'
 
 const id = () => text().primaryKey().$defaultFn(() => crypto.randomUUID())
 const createdAt = () => integer().notNull().$defaultFn(() => Date.now())
@@ -894,6 +897,32 @@ export const assignLog = sqliteTable('assign_log', {
   items: json<AssignedItems>().notNull(),
   undoneAt: integer(),
 }, t => [index('assign_log_at').on(t.at)])
+
+export const sites = sqliteTable('sites', {
+  id: id(), name: text().notNull(), theme: json<SiteTheme>().notNull(), header: text().notNull().default(''), footer: text().notNull().default(''), settings: json<SiteSettings>().notNull(),
+  live: json<SiteLive>(), scan: json<TextingScan>(), deletedAt: integer(), createdAt: createdAt(), updatedAt: updatedAt(),
+})
+export const sitePages = sqliteTable('site_pages', {
+  id: id(), siteId: text().notNull().references(() => sites.id, { onDelete: 'cascade' }), path: text().notNull(), name: text().notNull(), html: text().notNull().default(''), settings: json<PageSettings>().notNull(), position: integer().notNull().default(0),
+  createdAt: createdAt(), updatedAt: updatedAt(),
+}, t => [index('site_pages_site').on(t.siteId)])
+export const siteFiles = sqliteTable('site_files', {
+  id: id(), siteId: text().notNull().references(() => sites.id, { onDelete: 'cascade' }), path: text().notNull(), mime: text().notNull(), text: text(), fileId: text().references(() => files.id, { onDelete: 'cascade' }), size: integer().notNull().default(0),
+  createdAt: createdAt(), updatedAt: updatedAt(),
+}, t => [index('site_files_site').on(t.siteId), index('site_files_file').on(t.fileId)])
+export const siteVersions = sqliteTable('site_versions', {
+  id: id(), siteId: text().notNull().references(() => sites.id, { onDelete: 'cascade' }), name: text().notNull().default(''), why: text({ enum: ['published', 'ai', 'hand', 'restored'] }).notNull(), content: json<SiteContent>().notNull(), createdAt: createdAt(),
+}, t => [index('site_versions_site').on(t.siteId)])
+export const domains = sqliteTable('domains', {
+  id: id(), host: text().notNull(), siteId: text().references(() => sites.id, { onDelete: 'set null' }), forward: text(), keepPath: bool(), www: bool(), zoneId: text(), order: json<DomainOrder>(), state: json<DomainNews>(), createdAt: createdAt(), updatedAt: updatedAt(),
+}, t => [index('domains_site').on(t.siteId)])
+export const forms = sqliteTable('forms', {
+  id: id(), name: text().notNull(), kind: text({ enum: ['form', 'survey', 'quiz'] }).notNull(), content: json<FormContent>().notNull(), live: json<{ at: number; content: FormContent }>(), settings: json<FormSettings>().notNull(),
+  deletedAt: integer(), createdAt: createdAt(), updatedAt: updatedAt(),
+})
+export const formAnswers = sqliteTable('form_answers', {
+  id: id(), formId: text().notNull().references(() => forms.id, { onDelete: 'cascade' }), contactId: text().references(() => contacts.id, { onDelete: 'cascade' }), answers: json<FormAnswer[]>().notNull(), score: real(), result: text(), visit: json<VisitSource>(), createdAt: createdAt(),
+}, t => [index('form_answers_form').on(t.formId, t.createdAt), index('form_answers_contact').on(t.contactId)])
 
 // ---- Supabase ----
 

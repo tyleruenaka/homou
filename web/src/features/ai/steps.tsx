@@ -9,14 +9,14 @@ import { Markdown } from './markdown'
 
 export type ToolStep = Extract<AiStep, { type: 'tool' }>
 /** Tools that only look something up. Has to fit every one with the risk "read", which a test holds it to. campaign_report is still in older chats. */
-export const READS = /^(search|find|get|read|list|free|open|check)_|^(run_report|campaign_report|workflow_stats|share|scroll_down)$/
+export const READS = /^(search|find|get|read|list|free|open|check)_|^(run_report|campaign_report|workflow_stats|site_stats|scan_website|share|scroll_down)$/
 /** Written by the server when a test keeps a step from happening. */
 const TEST = /^Test run, so nothing happened\. (You would be asked first|It would do this by itself): /
 
 const PAST: Record<string, string> = {
   Search: 'Searched', Find: 'Looked for', List: 'Listed', Look: 'Looked', Add: 'Added', Update: 'Updated', Tag: 'Tagged', Remove: 'Removed', Create: 'Created', Book: 'Booked', Change: 'Changed', Stop: 'Stopped', Allow: 'Allowed',
   Close: 'Closed', Open: 'Opened', Star: 'Starred', Unstar: 'Unstarred', Snooze: 'Snoozed', Text: 'Texted', Email: 'Emailed', Take: 'Took', Notify: 'Notified', Delete: 'Deleted', Mark: 'Marked', Reopen: 'Reopened', Comment: 'Commented',
-  Save: 'Saved', Make: 'Made', Switch: 'Switched', Merge: 'Merged', Write: 'Wrote', Start: 'Started', Cancel: 'Cancelled', Leave: 'Left', See: 'Saw', Work: 'Worked', Build: 'Built', Pause: 'Paused', Launch: 'Launched', Practice: 'Practiced', Turn: 'Turned', Carry: 'Carried', Try: 'Tried', Repeat: 'Repeated', Get: 'Got', Send: 'Sent', Move: 'Moved', Label: 'Labelled', Give: 'Gave', Share: 'Shared',
+  Save: 'Saved', Make: 'Made', Switch: 'Switched', Merge: 'Merged', Write: 'Wrote', Start: 'Started', Cancel: 'Cancelled', Leave: 'Left', See: 'Saw', Work: 'Worked', Build: 'Built', Pause: 'Paused', Launch: 'Launched', Practice: 'Practiced', Turn: 'Turned', Carry: 'Carried', Try: 'Tried', Repeat: 'Repeated', Get: 'Got', Read: 'Read', Check: 'Checked', Put: 'Put', Send: 'Sent', Move: 'Moved', Label: 'Labelled', Give: 'Gave', Share: 'Shared',
 }
 const past = (label: string) => label.replace(/^\w+/, verb => PAST[verb] ?? verb)
 const lower = (label: string) => label.replace(/^./, c => c.toLowerCase())

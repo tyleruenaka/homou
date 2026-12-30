@@ -95,6 +95,7 @@ export function widgetDoc() {
   if (!saved().since && askingPage()) setSetting('widget', { ...saved(), since: Date.now() })
   return saved().since ? docOf(widgetSettings(), legalDate) : null
 }
+export const legalDoc = (online: boolean) => docOf(widgetSettings(), online ? legalDate : () => getSetting<{ at: number }>('widget_legal')?.at ?? Date.now())
 onPush('widget', widgetDoc)
 onPush('widget_picture', () => { const p = saved().since ? pictureOf(widgetSettings()) : null; return p && { type: p.type, data: p.data } })
 

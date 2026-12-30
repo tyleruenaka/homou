@@ -44,11 +44,11 @@ export const RULES: Record<string, Rule> = {
   contact_tags: limited(theirs), contact_followers: limited(theirs), conversations: limited(theirs), messages: limited(theirs), message_facts: limited(theirs),
   // Also a call they picked up or made themselves, to write down how it went. Who it was with stays hidden.
   calls: limited(e => `${theirs(e)} or member_id = '${e.id}'`),
-  workflow_people: limited(theirs), workflow_runs: limited(theirs), email_sends: limited(theirs),
+  workflow_people: limited(theirs), workflow_runs: limited(theirs), email_sends: limited(theirs), form_answers: limited(theirs),
   workflow_logs: limited(e => `run_id in (select id from main.workflow_runs where ${theirs(e)})`),
   email_events: limited(e => `message_id in (select message_id from main.email_sends where ${theirs(e)})`),
   // What somebody showed Ask AI is theirs. A file without a record is in the library, which is for the team. A list from a lead platform is not: it is full of people.
-  files: and(both(e => `coalesce(folder, '') <> 'Ask AI' or ${personal(e)}`, e => `${linked(e)} or (contact_id is null and company_id is null and opportunity_id is null and message_id is null and coalesce(folder, '') <> 'Lead exports')`), OPEN_DEAL),
+  files: and(both(e => `coalesce(folder, '') <> 'Ask AI' or ${personal(e)}`, e => `${linked(e)} or (contact_id is null and company_id is null and opportunity_id is null and message_id is null and coalesce(folder, '') not in ('Lead exports', 'Form answers'))`), OPEN_DEAL),
   ai_threads: personal, notifications: personal, ai_runs: both(e => `not ${CHAT} or ${personal(e)}`, e => `${theirs(e)} or (${asked(e)})`),
   approvals: both(e => `run_id is null or run_id not in (select id from main.ai_runs where ${CHAT} and not (${personal(e)}))`, e => `${theirs(e)} or asked_id = '${e.id}' or run_id in (select id from main.ai_runs where ${asked(e)})`),
   smart_lists: theirsOrShared, dashboards: theirsOrShared, templates: theirsOrShared,
@@ -56,6 +56,7 @@ export const RULES: Record<string, Rule> = {
   google_events: 'open',
   settings: 'open', tags: 'open', custom_fields: 'open', custom_values: 'open', pipelines: e => (e.admin ? null : `id not in (${SHUT(e)})`), stages: e => (e.admin ? null : OPEN_PIPELINE(e)), calendars: 'open', google_calendars: 'open', workflows: 'open', workflow_versions: 'open',
   agents: 'open', knowledge: 'open', knowledge_chunks: 'open', mailboxes: 'open', blocklist: 'open', members: 'open', numbers: 'open', turns: 'open',
+  sites: 'open', site_pages: 'open', site_files: 'open', site_versions: 'open', domains: 'open', forms: 'open',
   member_logins: 'closed', sessions: 'closed', links: 'closed', sign_in_steps: 'closed', sign_in_tries: 'closed', audit: 'closed', assign_log: 'closed',
   // What was deleted: what they deleted themselves, and all of it for owners and admins. The door goes by this too, so nobody brings back or erases what is not theirs to.
   trash: e => (e.admin ? null : `coalesce(member_id, 'owner') = '${e.id}'`), silenced: 'closed',
@@ -75,14 +76,15 @@ const about = (t: string) => `${kept(`${t}.contact_id`)} and (${t}.contact_id is
 export const ABOUT_DEALS = ['opportunity_created', 'stage_changed', 'status_changed', 'stale_opportunity']
 /** Whom or which deal a line in the bell leads to. */
 export const LEADS_TO = `case when link like '/contacts/%' then substr(link, 11, 36) when link like '/conversations/%' then (select contact_id from main.conversations where id = substr(link, 16, 36)) when link like '/calendar?appointment=%' then (select contact_id from main.appointments where id = substr(link, 23, 36))
-  when link like '/tasks?open=%' then (select contact_id from main.tasks where id = substr(link, 13, 36)) when link like '/opportunities?deal=%' then (select d.id from main.opportunities x join main.trash d on d.id in (x.id, x.contact_id) where x.id = substr(link, 21, 36)) end`
+  when link like '/tasks?open=%' then (select contact_id from main.tasks where id = substr(link, 13, 36)) when link like '/opportunities?deal=%' then (select d.id from main.opportunities x join main.trash d on d.id in (x.id, x.contact_id) where x.id = substr(link, 21, 36))
+  when link like '/forms/%&answer=%' then (select contact_id from main.form_answers where id = substr(link, instr(link, '&answer=') + 8)) end`
 /**
  * What is deleted stays in its table for 30 days and has a row in `trash` (services/trash.ts). Until it is brought back nobody sees it or what belongs
  * to it, the CRM itself included. This says for every table what a row goes with, the way the database would delete it. null: it stays.
  */
 export const STAYS: Record<string, string | null> = {
   contacts: 'contacts.id not in (select id from main.trash)', companies: 'companies.id not in (select id from main.trash)', opportunities: `opportunities.id not in (select id from main.trash) and ${kept('opportunities.contact_id')}`,
-  ...Object.fromEntries(['contact_tags', 'contact_followers', 'conversations', 'messages', 'message_facts', 'calls', 'appointments', 'workflow_people', 'ai_runs'].map(t => [t, kept(`${t}.contact_id`)])),
+  ...Object.fromEntries(['contact_tags', 'contact_followers', 'conversations', 'messages', 'message_facts', 'calls', 'appointments', 'workflow_people', 'ai_runs', 'form_answers'].map(t => [t, kept(`${t}.contact_id`)])),
   tasks: about('tasks'), notes: about('notes'), files: `${about('files')} and (files.message_id is null or ${throughContact('messages', 'files.message_id')})`,
   // The history of a deal is only shown with it.
   activities: `${about('activities')} and ${dealKept('activities.opportunity_id')}`,
@@ -94,7 +96,7 @@ export const STAYS: Record<string, string | null> = {
   // What went out stays counted, so reports about it are still true. Who it went to is looked up in contacts, and not found there.
   email_sends: null, email_events: null,
   ...Object.fromEntries(['settings', 'tags', 'custom_fields', 'custom_values', 'pipelines', 'stages', 'calendars', 'google_calendars', 'google_events', 'workflows', 'workflow_versions', 'agents', 'ai_threads', 'knowledge', 'knowledge_chunks', 'mailboxes', 'blocklist',
-    'members', 'numbers', 'turns', 'smart_lists', 'dashboards', 'templates', 'member_logins', 'sessions', 'links', 'sign_in_steps', 'sign_in_tries', 'audit', 'assign_log', 'trash', 'silenced', 'forgotten', 'waiting_events', 'sync_log', 'sync_state', 'sync_conflicts', 'sync_files'].map(t => [t, null])),
+    'members', 'numbers', 'turns', 'smart_lists', 'dashboards', 'templates', 'sites', 'site_pages', 'site_files', 'site_versions', 'domains', 'forms', 'member_logins', 'sessions', 'links', 'sign_in_steps', 'sign_in_tries', 'audit', 'assign_log', 'trash', 'silenced', 'forgotten', 'waiting_events', 'sync_log', 'sync_state', 'sync_conflicts', 'sync_files'].map(t => [t, null])),
 }
 
 /** No title, link or guests of an event in a colleague's calendar. Also for people who see everything. */

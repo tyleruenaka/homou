@@ -111,6 +111,7 @@ function Connected({ cloud }: { cloud: CloudStatus }) {
       {replacing && <div className="rounded-lg bg-muted/50 p-4"><Setup cloud={cloud} onDone={() => setReplacing(false)} /></div>}
       <div className="space-y-1.5"><p className="font-medium">Your page for customers</p><Address url={cloud.url!} /></div>
       <dl className="space-y-4">
+        <Use title="Websites and forms">Your <Link to="/sites" className={textLink}>websites</Link> and <Link to="/forms" className={textLink}>forms</Link> are online day and night, at a free address or your own.</Use>
         <Use title="Booking links">People pick a time that suits you both. Switch them on under <Link to="/settings/calendars" className={textLink}>Calendars</Link>.</Use>
         {!online && <div className="flex items-start gap-4">
           <Use title="Right times while this computer is off">{cloud.calendarLive ? 'Your booking page looks at Google Calendar by itself.' : 'Your booking page can look at Google Calendar by itself. Without that it goes by what the CRM told it last.'}{team.length > 0 && ' That is only for your calendar: while this computer sleeps, new private appointments of teammates are missing.'}</Use>

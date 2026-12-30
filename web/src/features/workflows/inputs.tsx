@@ -29,7 +29,7 @@ import { useCalendars, usePipelines, useTeam, useValues } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { AccountsInput } from './accounts-input'
 import { useBuilder } from './context'
-import { useAgents, useConditionFields, useSmartLists, useWorkflows } from './data'
+import { useAgents, useConditionFields, useForms, useSmartLists, useWorkflows } from './data'
 import { DAY_NAMES, DAYS, stepTitle } from './describe'
 import { find } from './graph'
 import { GiveInput, TextFrom, WhoInput } from './team-inputs'
@@ -43,12 +43,13 @@ const NONE = '__none'
 /** One setting of a step or trigger, with the control its type calls for. */
 export function ConfigInput(props: InputProps) {
   const { field: f, config, set, at } = props, { problems } = useBuilder(), id = `cfg-${f.key}`, value = config[f.key]
-  const { data: pipelines } = usePipelines()
+  const { data: pipelines } = usePipelines(), form = useForms().data?.find(x => x.id === config.formId)
   const canPick = useCanPick(f.input === 'phone_numbers' ? value : undefined), team = useTeam().length > 0
   // With a team, "From" has the numbers too.
   if (f.input === 'phone_numbers' && (team || !canPick)) return null
   // With a single pipeline there is nothing to choose, and the stage already says which one it is.
   if (f.input === 'pipeline' && pipelines?.length === 1) return null
+  if ((f.input === 'form_end' && value == null && (form?.ends?.length ?? 0) < 2) || (f.input === 'form_score' && value == null && form?.kind !== 'quiz')) return null
   if (f.input === 'toggle') return (
     <div className="flex items-start justify-between gap-3">
       <Label htmlFor={id} className="leading-snug font-normal">{f.label}</Label>
@@ -89,12 +90,14 @@ function Control({ field: f, config, set, at, id }: InputProps & { id: string })
   switch (f.input) {
     case 'longtext': return f.merge ? <MergeField id={id} value={value ?? ''} onChange={type} placeholder={f.placeholder} extra={earlier} className={cn('[&_textarea]:max-h-80', (f.key === 'body' || f.key === 'prompt') && '[&_textarea]:min-h-24')} /> : <Textarea id={id} rows={3} value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value)} />
     case 'html': return <EmailEditor value={value ?? ''} onChange={type} extraFields={earlier} compact />
-    case 'number': case 'money': return <Input id={id} type="number" inputMode="numeric" className="w-28" value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value === '' ? undefined : Number(e.target.value))} />
+    case 'number': case 'money': case 'form_score': return <Input id={id} type="number" inputMode="numeric" className="w-28" value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value === '' ? undefined : Number(e.target.value))} />
     case 'time': return <Input id={id} type="time" className="w-36" value={value ?? ''} onChange={e => type(e.target.value)} />
     case 'model': return <ModelPicker id={id} value={value ?? f.default} onChange={pick} use={find(graph, at.stepId)?.step.type === 'ai_research' ? 'tools' : 'words'} follows={['smart', 'fast']} />
     case 'select': return <Choose id={id} value={value ?? f.default} options={f.options ?? []} onChange={pick} />
     case 'tag': case 'tags': return <TagSelect id={id} value={f.input === 'tag' ? [value].filter(Boolean) : value ?? []} onChange={ids => pick(f.input === 'tag' ? ids.at(-1) : ids)} placeholder={f.required ? 'Choose tags' : 'Any tag'} />
     case 'pipeline': case 'stage': return <PipelineOrStage field={f} config={config} set={set} id={id} />
+    case 'form': return <Entity kind="form" id={id} value={value} onChange={v => set({ [f.key]: v, endId: undefined, scoreFrom: undefined, scoreTo: undefined })} required={!!f.required} at={at} />
+    case 'form_end': return <FormEnd id={id} formId={config.formId} value={value} onChange={pick} />
     case 'calendar': case 'workflow': case 'agent': case 'custom_value': case 'smart_list': case 'step': return <Entity kind={f.input} id={id} value={value} onChange={pick} required={!!f.required} at={at} />
     case 'duration': return <DurationInput id={id} value={value} onChange={type} zero={!f.required} />
     case 'days': return <DaysInput value={value} onChange={pick} />
@@ -167,19 +170,25 @@ function PipelineOrStage({ field: f, config, set, id }: Omit<InputProps, 'at'> &
     onChange={v => set({ [f.key]: v, ...(v && { pipelineId: pipelines.find(p => p.stages.some(s => s.id === v))?.id }) })} />
 }
 
+function FormEnd({ id, formId, value, onChange }: { id: string; formId: string; value: string | undefined; onChange: (v: string | undefined) => void }) {
+  const { data: forms } = useForms()
+  return <Choose id={id} value={forms ? value : undefined} none="Any result" options={forms?.find(f => f.id === formId)?.ends?.map(e => ({ value: e.id, label: e.title || 'Without a title' })) ?? []} onChange={onChange} />
+}
+
 const ENTITY = {
+  form: { choose: 'Choose a form', any: 'Any form', empty: 'No forms yet', to: '/forms' },
   calendar: { choose: 'Choose a calendar', any: 'Any calendar', empty: 'No calendars yet', to: '/settings/calendars' }, workflow: { choose: 'Choose an automation', any: 'Any other one', empty: 'No other automations yet', to: '/workflows' }, agent: { choose: 'Choose an agent', any: 'None', empty: 'No AI agents yet', to: '/agents' },
   custom_value: { choose: 'Choose a value', any: 'None', empty: 'No custom values yet', to: '/settings/values' }, smart_list: { choose: 'Choose a list', any: 'No list, run on its own', empty: 'No lists yet. Save a filter in Contacts first', to: '/contacts' }, step: { choose: 'Choose a step', any: 'None', empty: 'No other steps yet', to: null },
 }
 function Entity({ kind, id, value, onChange, required, at }: { kind: keyof typeof ENTITY; id: string; value: string | undefined; onChange: (v: string | undefined) => void; required: boolean; at: Where }) {
   const { graph, workflowId, names } = useBuilder(), text = ENTITY[kind]
-  const calendars = useCalendars().data, workflows = useWorkflows().data, agents = useAgents().data, values = useValues().data, lists = useSmartLists().data, team = useTeam()
+  const calendars = useCalendars().data, workflows = useWorkflows().data, agents = useAgents().data, values = useValues().data, lists = useSmartLists().data, forms = useForms().data, team = useTeam()
   const steps: { value: string; label: string }[] = []
   // Names repeat, so a step is also told apart by its place in the list.
   let n = 0
   if (kind === 'step') eachStep(graph.steps, s => { n++; if (s.id !== at.stepId) steps.push({ value: s.id, label: `${n}. ${stepTitle(s, graph, names)}` }) })
   const rows = (list: { id: string; name: string }[] | undefined) => list?.map(r => ({ value: r.id, label: r.name }))
-  const options = { calendar: rows(calendars), workflow: rows(workflows?.filter(w => w.id !== workflowId)), agent: agents?.map(a => ({ value: a.id, label: a.name, icon: <AgentMark id={a.id} /> })), smart_list: rows(lists), custom_value: values?.map(v => ({ value: v.key, label: v.name })), step: steps }[kind]
+  const options = { form: rows(forms), calendar: rows(calendars), workflow: rows(workflows?.filter(w => w.id !== workflowId)), agent: agents?.map(a => ({ value: a.id, label: a.name, icon: <AgentMark id={a.id} /> })), smart_list: rows(lists), custom_value: values?.map(v => ({ value: v.key, label: v.name })), step: steps }[kind]
   if (options && !options.length && !value) return <p className="text-[13px] text-muted-foreground">{text.empty}. {text.to && <Link to={text.to} className="text-brand underline-offset-4 hover:underline">Make one</Link>}</p>
   const chosen = (v: string | undefined) => {
     if (kind === 'smart_list' && team.length && lists?.find(l => l.id === v)?.memberId) toast('Your team sees this list from now on', { description: 'An automation uses it.' })

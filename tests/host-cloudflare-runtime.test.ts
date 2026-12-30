@@ -97,6 +97,13 @@ describe.skipIf(!here)('the CRM as one object at Cloudflare', () => {
     expect((await crm.sql(`select text from knowledge_chunks where source_id = '${json.id}'`))[0].text).toMatch(/pay back within 14 days/)
   }, 40_000)
 
+  it('makes a website with a form, and shows it finished', async () => {
+    const site = (await me('POST', '/sites', { name: 'Example Studio', template: 'home-services' })).json, { url } = (await me('POST', `/sites/${site.id}/preview`, {})).json, shown = await crm.call('GET', url)
+    expect([shown.status, shown.text]).toEqual([200, expect.stringMatching(/<form\b/)])
+    expect((await me('GET', '/forms')).json).toMatchObject([{ name: 'Contact', sites: [{ id: site.id }] }])
+    expect((await me('GET', `/sites/${site.id}/export`)).status).toBe(200)
+  }, 60_000)
+
   it('keeps every row and every file through an update that makes a table anew', async () => {
     const before = await count(), [{ sql }] = await crm.sql("select sql from sqlite_master where type = 'table' and name = 'contacts'")
     const broken = await go({ built: await later('0099_fails', ['ALTER TABLE contacts ADD later_one text;', "UPDATE contacts SET last_name = 'BROKEN';", 'INSERT INTO nowhere VALUES (1);'], 1_000) })

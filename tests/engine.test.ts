@@ -30,6 +30,7 @@ import { ensureConversation, getConversation, listConversations, listMessages } 
 import { noteEvent, type EmailOrigin } from '../server/services/email-log.ts'
 import { createField, createValue, listValues } from '../server/services/fields.ts'
 import { saveFile } from '../server/services/files.ts'
+import { makeForm, takeForm } from '../server/services/forms.ts'
 import { saveSmartList } from '../server/services/lists.ts'
 import { practiceReply, receiveMessage, saveCall, sendMessage, setDeliveryStatus } from '../server/services/messages.ts'
 import { createOpportunity, createPipeline, getOpportunity, listOpportunities, listPipelines, savePipeline, updateOpportunity } from '../server/services/opportunities.ts'
@@ -699,6 +700,9 @@ describe('triggers', () => {
   const book = (c: { id: string }, startAt = START + 3 * DAY) => bookAppointment({ calendarId, contactId: c.id, startAt })
   const known = (id: string) => { db.insert(workflows).values({ id, name: id, draft: { triggers: [], steps: [] }, settings: { allowReentry: true, stopOnResponse: false } }).onConflictDoNothing().run(); return id }
   const mailed = async (c: { id: string }, origin: EmailOrigin) => (await sendMessage({ contactId: c.id, channel: 'email', subject: 'Hi', body: 'x', origin })).id
+  const quiz = makeForm.bind(null, { kind: 'quiz', template: 'readiness', name: 'Ready?' }), other = makeForm.bind(null, { kind: 'form', template: 'contact' })
+  let quizForm: ReturnType<typeof quiz> | undefined
+  const ready = () => (quizForm ??= quiz()), send = (c: ReturnType<typeof person>, form: ReturnType<typeof quiz>, score: number | null, end: string) => takeForm({ id: crypto.randomUUID(), formId: form.id, answers: { email: c.email! }, files: [], score, end, agreed: null, timezone: '', visit: null }, Date.now())
   /** `yes` has to start it once, `no` never. */
   const cases: [string, Record<string, any>, (c: ReturnType<typeof person>) => unknown, ((c: ReturnType<typeof person>) => unknown)?][] = [
     ['contact_changed', { fields: ['contact.city'] }, c => updateContact(c.id, { city: 'Reno' }), c => updateContact(c.id, { state: 'NV' })],
@@ -717,6 +721,7 @@ describe('triggers', () => {
     ['stage_changed', { get stageId() { return p().stages[2].id } }, c => updateOpportunity(deal(c).id, { stageId: p().stages[2].id }), c => updateOpportunity(deal(c).id, { stageId: p().stages[1].id })],
     ['status_changed', { status: 'won' }, c => updateOpportunity(deal(c).id, { status: 'won' }), c => updateOpportunity(deal(c).id, { status: 'lost' })],
     ['appointment_booked', { get calendarId() { return calendarId } }, c => book(c)],
+    ['form_submitted', { get formId() { return ready().id }, get endId() { return ready().content.ends[2].id }, scoreFrom: 30 }, c => send(c, ready(), 31, ready().content.ends[2].id), async c => { await send(c, ready(), 29, ready().content.ends[2].id); await send(c, ready(), 32, ready().content.ends[1].id); await send(c, other(), null, 'x') }],
     ['appointment_status', { status: 'no_show' }, c => updateAppointment(book(c).id, { status: 'no_show' }), c => updateAppointment(book(c, START + 4 * DAY).id, { status: 'confirmed' })],
     ['appointment_moved', {}, c => updateAppointment(book(c).id, { startAt: START + 5 * DAY, endAt: START + 5 * DAY + HOUR }), c => updateAppointment(book(c, START + 6 * DAY).id, { title: 'New title' })],
   ]
@@ -742,6 +747,13 @@ describe('triggers', () => {
     expect(runsOf(w)).toHaveLength(0)
     unpublish(w.id, false)
     expect(add(w, c)).toBeNull()
+  })
+  it('what somebody answered in a form can be used in the steps after it', async () => {
+    const c = person({ firstName: 'Maya' }), form = other(); await settled()
+    make([sms('Thanks for "{{form.name}}". You wrote:\n{{form.answers}}'), s('if_else_1', {}, [b('water', [s('add_note_1', { body: 'pond' })], { filters: { match: 'all', conditions: [{ field: 'form.answers', op: 'contains', value: 'koi' }] } }), b('none')])], [t('form_submitted', { formId: form.id })])
+    await takeForm({ id: crypto.randomUUID(), formId: form.id, answers: { email: c.email!, message: 'A pond with koi' }, files: [], score: null, end: '', agreed: null, timezone: '', visit: null }, Date.now()); await settled()
+    expect(texts(c)).toEqual([`Thanks for "${form.name}". You wrote:\nEmail: ${c.email}\nHow can we help?: A pond with koi`])
+    expect(listNotes({ contactId: c.id }).map(x => x.body)).toEqual(['pond'])
   })
   it('a deleted appointment can still be named in the cancellation text', async () => {
     const c = person(), a = book(c); await settled()

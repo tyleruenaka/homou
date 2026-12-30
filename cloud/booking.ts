@@ -2,7 +2,8 @@ import { CALL, guestText, MEET, phoneQuestion, type BookingDoc, type BookingEven
 import { eventIdFor, eventIsBusy, eventTimes, notWorking, openSlots, openWith, whoseTurn, type Busy, type EventTimes } from '../shared/slots.ts'
 import type { ConsentTexts } from '../shared/widget.ts'
 import { bookingHtml, embedScript, peopleToChoose, type BookedView, type PageData } from './booking-page.ts'
-import { escape, event, getDoc, page, readJson, same, tooMany, type Ctx, type Env as BaseEnv, type Theme } from './store.ts'
+import { room } from './share.ts'
+import { escape, event, getDoc, networkOf, page, readJson, same, tooMany, type Ctx, type Env as BaseEnv, type Theme } from './store.ts'
 import type { Links } from './widget-page.ts'
 
 type Env = BaseEnv & { /** LiveGoogle as JSON, once the owner allowed it. */ GOOGLE_CALENDAR?: string }
@@ -66,12 +67,14 @@ async function guestIn(doc: BookingDoc, part: unknown): Promise<KnownGuest | nul
 
 /** `claim` counts every booking and change. One that was made meanwhile makes ours fail, so it looks again. */
 type State = { doc: BookingDoc; rows: Row[]; claim: number }
-async function load(env: Env): Promise<State | null> {
+async function load(env: Env, request?: Request): Promise<State | null> {
   const [doc, { results }] = await Promise.all([
     getDoc<BookingDoc>(env, 'booking'),
     env.DB.prepare('select (select coalesce(max(n), 0) from booking_claims) as claim, b.*, h.host from (select 1) left join bookings b on b.end_at > ? left join booking_hosts h on h.id = b.id order by b.rowid').bind(Date.now() - 2 * DAY).all<Row & { claim: number }>(),
   ])
-  return doc && { doc, claim: results[0].claim, rows: results.filter(r => r.id) }
+  const rows = results.filter(r => r.id)
+  if (request) await room(env, request, 'looks', Math.ceil(rows.length / 10)).catch(err => console.error(String(err)))
+  return doc && { doc, claim: results[0].claim, rows }
 }
 const calendarOf = (doc: BookingDoc, id: string) => doc.calendars.find(c => c.rules.id === id)
 /** Whether the CRM has not heard of the last change to a booking yet. Until then, what is known here counts. */
@@ -218,13 +221,13 @@ async function claim(env: Env, s: State, ...statements: ReturnType<BaseEnv['DB']
 /** How often one connection may book or change something in an hour. Where it came from is only kept as a fingerprint. */
 const PER_HOUR = 12, PER_PERSON = 5
 /** `what` counts something else than bookings by itself. */
-export async function tooManyTries(request: Request, env: BaseEnv, what = 'network', max = PER_HOUR) {
-  const ip = request.headers.get('cf-connecting-ip') ?? '', hour = Math.floor(Date.now() / 3_600_000)
+export async function tooManyTries(request: Request, env: BaseEnv, what = 'network', max = PER_HOUR, by = 1) {
+  const hour = Math.floor(Date.now() / 3_600_000)
   // One household or office has a whole block of the longer addresses.
-  const network = await fingerprint(env, `${what} ${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`)
-  const row = await env.DB.prepare('insert into booking_tries (network, hour, tries) values (?1, ?2, 1) on conflict (network) do update set tries = case when hour = ?2 then tries + 1 else 1 end, hour = ?2 returning tries').bind(network, hour).first<{ tries: number }>()
+  const network = await fingerprint(env, `${what} ${networkOf(request)}`)
+  const row = await env.DB.prepare('insert into booking_tries (network, hour, tries) values (?1, ?2, ?3) on conflict (network) do update set tries = case when hour = ?2 then tries + ?3 else ?3 end, hour = ?2 where hour != ?2 or tries + ?3 <= ?4 returning tries').bind(network, hour, by, max).first<{ tries: number }>()
   if (Math.random() < 0.05) await env.DB.batch([env.DB.prepare('delete from booking_tries where hour < ?').bind(hour), env.DB.prepare('delete from bookings where end_at < ?').bind(Date.now() - 60 * DAY), env.DB.prepare('delete from booking_hosts where id not in (select id from bookings)')])
-  return row!.tries > max
+  return !row || row.tries > max
 }
 const BUSY_NETWORK = () => problem('Too many tries from your connection. Wait an hour, or contact us another way.', 429)
 
@@ -254,10 +257,10 @@ const fillTitle = (title: string, p: { name: string; email: string; phone: strin
 
 const TAKEN = 'That time was just taken. Pick another one.'
 async function book(request: Request, env: Env, slug: string, origin: string) {
-  if (tooMany(request, 'book', 20)) return BUSY_NETWORK()
+  if (tooMany(request, 'book', 20) || !(await room(env, request, 'looks', 0))) return BUSY_NETWORK()
   const given = await readJson<Record<string, unknown>>(request, 20_000)
   if (!given || typeof given !== 'object' || Array.isArray(given)) return problem('Something in the form did not look right. Reload the page and try again.')
-  let s = await load(env)
+  let s = await load(env, request)
   const cal = s?.doc.calendars.find(c => c.slug === slug && c.on)
   if (!s || !cal) return problem('This booking page is not open any more.', 404)
   const { doc } = s
@@ -282,7 +285,7 @@ async function book(request: Request, env: Env, slug: string, origin: string) {
   // The answer to the first try got lost on the way.
   const before = await env.DB.prepare(`${ROWS} where b.id = ?`).bind(id).first<Row>()
   if (before) return before.person === person && before.start_at === startAt ? json({ booking: view(doc, cal, asAppointment(doc, before), 'on', origin) }) : problem('Something in the form did not look right. Reload the page and try again.')
-  if (await tooManyTries(request, env)) return BUSY_NETWORK()
+  if (!(await room(env, request, 'booking', 15)) || await tooManyTries(request, env)) return BUSY_NETWORK()
   const mine = await env.DB.prepare("select count(*) as n from bookings where person = ? and end_at > ? and status != 'cancelled'").bind(person, Date.now()).first<{ n: number }>()
   if (mine!.n >= PER_PERSON) return problem(`There are already ${mine!.n} bookings with this email address. Move or cancel one of them first.`, 429)
 
@@ -327,11 +330,11 @@ async function findBooking(env: Env, s: State, token: string): Promise<Found | n
   return { cal, now, state, row: { id: now.id, token, calendar_id: now.calendarId, start_at: now.startAt, end_at: now.endAt, status: now.status, rev: Math.max(row?.rev ?? 0, doc.seen[now.id] ?? 0), person: row?.person ?? '', place: now.place, host } }
 }
 async function change(request: Request, env: Env, token: string, origin: string) {
-  if (tooMany(request, 'change', 20)) return BUSY_NETWORK()
+  if (tooMany(request, 'change', 20) || !(await room(env, request, 'looks', 0))) return BUSY_NETWORK()
   const given = await readJson<{ action?: string; startAt?: number; timezone?: string; reason?: string }>(request, 5_000)
-  let s = await load(env)
+  let s = await load(env, request)
   if (!given || !s) return problem('Something did not look right. Reload the page and try again.')
-  if (await tooManyTries(request, env)) return BUSY_NETWORK()
+  if (!(await room(env, request, 'booking', 15)) || await tooManyTries(request, env)) return BUSY_NETWORK()
   let busy: Busy[][] | undefined
   for (let tries = 0; tries < 8; tries++) {
     const { doc }: State = s, found = await findBooking(env, s, token)
@@ -431,8 +434,8 @@ export async function booking(request: Request, env: Env, _ctx: Ctx): Promise<Re
   if (rest !== undefined || !key) return null
   if (request.method === 'POST' && more === undefined) return what === 'b' ? book(request, env, key.toLowerCase(), url.origin) : what === 'm' ? change(request, env, key, url.origin) : null
   if (!reading) return null
-  const embed = what === 'b' && url.searchParams.has('embed') ? themeOf(url.searchParams.get('embed')) : undefined
-  if (tooMany(request, 'look', 240)) return page('Too many visits', '<p>Wait a minute and try again.</p>', 429, embed)
+  const embed = what === 'b' && url.searchParams.has('embed') ? themeOf(url.searchParams.get('embed')) : undefined, color = embed && /^#?([\da-f]{6})$/i.exec(url.searchParams.get('color') ?? '')?.[1]
+  if (tooMany(request, 'look', 240) || !(await room(env, request, 'looks', 0))) return page('Too many visits', '<p>Wait a minute and try again.</p>', 429, embed)
   const range = (): [number, number] | null => {
     const from = Number(url.searchParams.get('from')), to = Number(url.searchParams.get('to'))
     return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 0 && to > from && to < 8e15 ? [Math.max(from, Date.now()), to] : null
@@ -441,16 +444,16 @@ export async function booking(request: Request, env: Env, _ctx: Ctx): Promise<Re
   if (what === 'b' && /^[\w-]{1,80}$/.test(key)) {
     const slug = key.toLowerCase()
     if (more === 'embed.js') return new Response(embedScript(`${url.origin}/b/${slug}`, themeOf(url.searchParams.get('theme'))), { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300, stale-while-revalidate=3600', 'cross-origin-resource-policy': 'cross-origin', 'x-content-type-options': 'nosniff' } })
-    const s = await load(env), cal = s?.doc.calendars.find(c => c.slug === slug && c.on)
+    const s = await load(env, request), cal = s?.doc.calendars.find(c => c.slug === slug && c.on)
     if (!s || !cal) return more === 'times' ? problem('This booking page is not open any more.', 404) : more === undefined ? closed(embed) : null
     if (more === 'times') { const r = range(); return r ? json({ ...await times(env, s, cal.team?.guestPicks ? onlyWith(cal, url.searchParams.get('with') ?? undefined) : cal, ...r), ticket: await newTicket(env, slug) }) : problem('Which days?') }
     if (more !== undefined) return null
     const part = url.searchParams.get('c'), guest = await guestIn(s.doc, part), now = Date.now()
-    return html(request, { ...pageData(s.doc, cal), mode: 'book', api: `/b/${slug}`, times: await times(env, s, cal, now, now + LOOK), ticket: await newTicket(env, slug), embed, consent: await consentOn(env, s.doc, cal, url.origin), ...(guest && { guest: { name: guest.name, email: guest.email }, c: part! }) })
+    return html(request, { ...pageData(s.doc, cal), mode: 'book', api: `/b/${slug}`, times: await times(env, s, cal, now, now + LOOK), ticket: await newTicket(env, slug), embed, ...(color && { color: `#${color}` }), consent: await consentOn(env, s.doc, cal, url.origin), ...(guest && { guest: { name: guest.name, email: guest.email }, c: part! }) })
   }
 
   if (what === 'm' && /^[\w-]{20,40}$/.test(key)) {
-    const s = await load(env), found = s && await findBooking(env, s, key)
+    const s = await load(env, request), found = s && await findBooking(env, s, key)
     if (!s || !found) return more === 'times' ? problem('This link does not work any more.', 404) : page('This link does not work any more', '<p>The appointment may be long over, or was taken off the calendar.</p>', 404)
     const { cal, now, state } = found
     if (more === 'times') { const r = range(); return r ? json(await times(env, s, cal, ...r, now.id)) : problem('Which days?') }

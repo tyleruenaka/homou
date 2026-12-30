@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { api, showError } from '@/lib/api'
 import { useAccount } from '@/lib/queries'
+import { ScanLine } from '@/features/sites/scan'
 import { CloudSettings, useCloud } from '../cloud'
 import { Install } from '../widget-install'
 import { checkedOn } from './business'
@@ -114,7 +115,7 @@ function WebsiteField({ own }: { own?: string | null }) {
   const { form, set, touch, shown } = useWizard(), id = useId()
   const without = own && form.website === own ? <Note tone="warn">Your own page stands in for a website. Reviewers like to see a real one with what you do and how to reach you, and they can turn down a page that is only a form. The review costs {dollars(FEES.review)} either way.</Note>
     : own === undefined || form.website ? null : own ? <Quiet onClick={() => { set({ website: own }) }}>I have no website</Quiet> : <p className="text-[13px] text-pretty text-muted-foreground">No website? Connect Cloudflare in the next box first. The page it puts online can stand in for one.</p>
-  return <div className="space-y-2"><Wrap name="website" id={id} label="Your website" help="It has to be online and show your name, how to reach you and what you do."><Input id={id} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://" aria-invalid={!!shown.website} value={form.website} onChange={e => set({ website: e.target.value.trim() })} onBlur={() => { set({ website: asLink(form.website) }); touch('website') }} /></Wrap>{without}</div>
+  return <div className="space-y-2"><Wrap name="website" id={id} label="Your website" help="It has to be online and show your name, how to reach you and what you do."><Input id={id} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://" aria-invalid={!!shown.website} value={form.website} onChange={e => set({ website: e.target.value.trim() })} onBlur={() => { set({ website: asLink(form.website) }); touch('website') }} /></Wrap>{without}{form.website !== own && <ScanLine url={form.website || undefined} />}</div>
 }
 function Box({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return <section className="rounded-lg border"><h3 className="flex items-center gap-2.5 border-b px-4 py-3 font-medium"><span aria-hidden className="grid size-5 place-items-center rounded-full bg-muted text-xs tabular-nums">{n}</span>{title}</h3><div className="flex flex-col gap-5 p-4">{children}</div></section>

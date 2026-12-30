@@ -1,6 +1,36 @@
 # What changed
 
-## Next
+## 1.4.0
+
+**Websites**
+- **Build a website without code.** Say what your business does, pick a look, and you have a finished one with your name, number and services in it. With an AI connected the texts are yours too.
+- **Click what you see and change it.** 80 ready-made sections, layouts for 9 kinds of business, colors and fonts for everything at once. It is saved by itself, on a phone it fits by itself, and every step can be undone.
+- **A code view** for everybody who wants to write it themselves, with every page and file. Bring in a website you have as a folder or a ZIP, and take yours away the same way.
+- **AI can do all of it.** Click a section and say what should change, or ask Ask AI for a page. How it was before is kept.
+- **Online with one click,** in your own Cloudflare account. It is free, however many people come. Before that it says what is missing, and takes you there. A price, a review or opening hours you did not fill in yet are never shown to visitors.
+- **Visitors:** how many, from where, on which page, and who called, wrote or booked. Without cookies, so there is no notice to click away.
+- Older versions, one for each day you work on it, copies, 301 redirects, header and footer tracking code, Google Analytics, Tag Manager and the Meta Pixel.
+- Code from another service, such as reviews, payments or reservations, has a place of its own.
+- **Offline is not an error.** On your own domain visitors then read "We will be back soon", with how to reach you.
+- Your website chat and your booking calendar work on it.
+
+**Forms**
+- **Forms, surveys and quizzes,** with 16 ready-made ones, or described in a sentence. Several steps, questions that only show when they matter, files, and quizzes that find a result by points or by what people picked most.
+- Put one on your website, open it with a button, send its link, or paste one line of code into any other website.
+- **Whoever sends one becomes a contact.** The answers stand on their page, their own fields are filled in, and you can add tags or an opportunity.
+- **A new start for automations:** "Form filled in", for one form, one result or a score.
+- **An email for each answer,** next to the notification, once your mailbox is connected.
+- See how many people opened it, where they stopped and what they chose. All answers as a file.
+
+**Domains**
+- **Buy a domain without leaving Homou.** It belongs to your own Cloudflare account, and you see the price of every year before you click. Only an owner can buy.
+- Use a domain you have. Your DNS records are copied first, so your email goes on.
+- Send a whole domain on to another address.
+- If you connected Cloudflare before this update, domains need a few more permissions. Homou shows which ones.
+
+**Texting approval**
+- **Check any website the way phone companies do** before they let you text people in the US: the privacy policy, the terms, the boxes on your forms and more. On a website you built here most of it is put right with one click. For any other you get the words to copy.
+- The check is also where you register for texting.
 
 **Conversations**
 - **See which emails were opened:** the envelope turns blue and open, in the list and in the conversation. Point at it in the conversation to see when. It needs open tracking to be on for that email.

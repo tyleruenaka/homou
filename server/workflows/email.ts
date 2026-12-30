@@ -288,9 +288,9 @@ function draft(workflowId: string, { stepId, wordingId, personId, mailboxId }: E
     .where(and(eq(workflowPeople.workflowId, w.id), personId ? eq(workflowPeople.id, personId) : stillIn)).orderBy(workflowPeople.createdAt, sql`${workflowPeople}.rowid`).limit(1).get())
   const senders = [...listSenders(w).values()], theirs = theirBox(w, person?.p.contactId ?? ''), box = senders.find(s => s.id === (mailboxId ?? person?.p.mailboxId ?? (theirs && 'id' in theirs ? theirs.id : undefined))) ?? senders.find(s => s.chosen && !s.why) ?? senders.find(s => s.chosen) ?? senders.find(s => s.id === 'main') ?? senders[0]
   // What AI and other steps before it will bring is only known once somebody gets there.
-  const soon: Record<string, Record<string, unknown>> = {}
-  for (const { path, label } of outputsBefore(w.draft, stepId)) { const [, id, key] = path.split('.'); (soon[id] ??= {})[key] = `[${label.split(': ').at(-1)}]` }
-  const contact = findContact(person?.p.contactId), base = readerOf({ ...buildContext({ contactId: contact?.id }), steps: { ...soon, ...(person?.run?.vars.steps as object | undefined) }, lead: person?.p.vars ?? {} }, person?.p.vars ?? {}, box?.id, box?.email, sendsAs(w.settings.email) && listMailboxes().find(m => m.id === box?.id)?.memberId)
+  const soon: Record<string, Record<string, unknown>> = {}, form: Record<string, string> = {}
+  for (const { path, label } of outputsBefore(w.draft, stepId)) { const [kind, id, key] = path.split('.'); if (kind === 'form') form[id] = `[${label}]`; else (soon[id] ??= {})[key] = `[${label.split(': ').at(-1)}]` }
+  const contact = findContact(person?.p.contactId), base = readerOf({ ...buildContext({ contactId: contact?.id }), form, steps: { ...soon, ...(person?.run?.vars.steps as object | undefined) }, lead: person?.p.vars ?? {} }, person?.p.vars ?? {}, box?.id, box?.email, sendsAs(w.settings.email) && listMailboxes().find(m => m.id === box?.id)?.memberId)
   const fill = (x: Wording, s: WorkflowStep): Written => {
     // Nobody is in it yet, so an example takes their place and shows which columns are still to come.
     const reader: Reader = contact ? base : { ...base, ctx: { ...base.ctx, contact: SOMEONE } }

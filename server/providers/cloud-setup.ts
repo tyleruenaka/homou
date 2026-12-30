@@ -2,13 +2,14 @@ import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as booking from '../../cloud/booking.ts'
 import { COMPATIBLE, type Built } from '../../cloud/build.ts'
+import { FORM_TABLES } from '../../cloud/forms.ts'
 import { TABLES } from '../../cloud/store.ts'
 import { AppError } from '../lib/errors.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
-/** The last one is for picking an own domain that is there already. A token without it does everything else. */
-const PERMISSIONS = [{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, { key: 'zone', type: 'read' }]
+const FOR_DOMAINS = ['zone', 'dns', 'zone_settings', 'registrar_domains'].map(key => ({ key, type: 'edit' }))
+const PERMISSIONS = [{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, ...FOR_DOMAINS]
 /** Cloudflare's own page for a new token, with the name and the permissions filled in. */
 export const TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent('Homou')}`
 /** Marks what belongs to the CRM, so nothing else in the account is ever touched. */
@@ -16,12 +17,12 @@ const OWN = WORKSPACE && `-${WORKSPACE}`, TAG = `crm-public-page${OWN}`
 /** The first word of the address people see. The next one is only used when something else in the account already has it. */
 const NAMES = ['go', 'page', 'crm-page', 'crm-public-page'].map(name => name + OWN)
 
-export const timing = { retry: 500, request: 30_000, /** For whole programs. */ upload: 300_000, look: 2_000, looks: 30, push: 1_500 }
+export const timing = { retry: 500, request: 30_000, /** For whole programs. */ upload: 300_000, look: 2_000, looks: 30, push: 1_500, refresh: 8_000 }
 let rewrite = (url: string) => url
 /** Tests only: sends everything for Cloudflare and for the public page to a stand-in on this computer. */
 export function useFakeCloudflare(base: string) {
   if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) throw new Error('The stand-in must run on this computer')
-  rewrite = url => url.replace(/^https:\/\/api\.cloudflare\.com/, `${base}/api`).replace(/^https:\/\/([\w-]+\.[\w-]+)\.workers\.dev/, `${base}/page/$1`)
+  rewrite = url => url.replace(/^https:\/\/api\.cloudflare\.com/, `${base}/api`).replace(/^https:\/\/([\w-]+\.[\w-]+)\.workers\.dev/, `${base}/page/$1`).replace(/^https:\/\/([\w.-]+)/, `${base}/host/$1`)
 }
 
 type Kind = 'token' | 'permission' | 'offline' | 'gone' | 'email' | 'busy' | 'refused'
@@ -41,16 +42,20 @@ export class CloudflareError extends AppError {
   number: number
   /** Its own words, which are for programmers. */
   said: string
-  constructor(kind: Kind, said = '', number = 0) {
+  answer: number
+  constructor(kind: Kind, said = '', number = 0, answer = 0) {
     super(kind === 'refused' && /exceeded|reached.*limit/i.test(said) ? FULL : kind === 'permission' && said ? WORDS.permission.replace('a permission', `the permission ${said}`) : WORDS[kind], { status: 502, code: `cloudflare_${kind}` })
     this.kind = kind
     this.number = number
     this.said = said
+    this.answer = answer
   }
 }
 
 /** What a request needs, by its name on the page where the token is made. */
-const rightFor = (path: string) => (path.includes('/d1/') ? 'D1 (Edit)' : path.includes('/workers/') ? 'Workers Scripts (Edit)' : 'Account Settings (Read)')
+const RIGHTS: [RegExp, string][] = [[/\/d1\//, 'D1 (Edit)'], [/\/workers\//, 'Workers Scripts (Edit)'], [/\/registrar\//, 'Registrar Domains (Admin)'], [/^\/zones\/[^/]+\/dns_records/, 'DNS (Edit)'], [/^\/zones\/[^/]+\/settings/, 'Zone Settings (Edit)'], [/^\/zones/, 'Zone (Edit)']]
+export const rightFor = (path: string) => RIGHTS.find(([at]) => at.test(path))?.[1] ?? 'Account Settings (Read)'
+const saysMore = (path: string, message: string) => path.includes('/registrar/') && !!message && !/authenticat|authoriz|permission|token|forbidden|access denied/i.test(message)
 export async function cloudflare<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData
   for (let attempt = 0; ; attempt++) {
@@ -69,9 +74,9 @@ export async function cloudflare<T>(token: string, method: 'GET' | 'POST' | 'PUT
     // 10034 is Cloudflare's own number for an address that is not confirmed yet. It comes with a 403 like a missing permission does.
     if (code === 10034 || /verif\w* (your |an? )?email|verified email/i.test(message)) throw new CloudflareError('email')
     // The list of accounts is the first thing asked for, and every working token may read it.
-    if (res.status === 401 || res.status === 403 || [1000, 6003, 6111, 9106, 9109, 10000].includes(code)) throw path.startsWith('/accounts?') ? new CloudflareError('token') : new CloudflareError('permission', rightFor(path))
+    if ((res.status === 401 || res.status === 403 || [1000, 6003, 6111, 9106, 9109, 10000].includes(code)) && res.status !== 404 && !saysMore(path, message)) throw path.startsWith('/accounts?') ? new CloudflareError('token') : new CloudflareError('permission', rightFor(path))
     if (res.status !== 404) console.error('[cloudflare]', method, path, res.status, code, message)
-    throw new CloudflareError(res.status === 404 ? 'gone' : res.status === 429 ? 'busy' : 'refused', message.slice(0, 200), code)
+    throw new CloudflareError(res.status === 404 ? 'gone' : res.status === 429 ? 'busy' : 'refused', message.slice(0, 200), code, res.status)
   }
 }
 export const orNull = <T>(job: Promise<T>) => job.catch(err => { if (err instanceof CloudflareError && err.kind === 'gone') return null; throw err })
@@ -129,7 +134,7 @@ export async function preparePlace(token: string, account: Account, wish: string
 /** `secrets`: more of them besides the keys, by the name the page reads them under. */
 export async function upload(token: string, place: Place, keys: Keys, built: Built, secrets: Record<string, string> = {}) {
   const account = `/accounts/${place.accountId}`
-  await cloudflare(token, 'POST', `${account}/d1/database/${place.databaseId}/query`, { sql: [...TABLES, ...('TABLES' in booking ? booking.TABLES as string[] : [])].join(';\n') })
+  await cloudflare(token, 'POST', `${account}/d1/database/${place.databaseId}/query`, { sql: [...TABLES, ...FORM_TABLES, ...('TABLES' in booking ? booking.TABLES as string[] : [])].join(';\n') })
   const version = await cloudflare<{ id: string }>(token, 'POST', `${account}/workers/workers/${place.workerId}/versions`, {
     main_module: built.main, compatibility_date: COMPATIBLE, annotations: { 'workers/tag': built.hash },
     modules: built.modules.map(m => ({ name: m.name, content_type: 'application/javascript+module', content_base64: Buffer.from(m.code).toString('base64') })),
@@ -137,7 +142,11 @@ export async function upload(token: string, place: Place, keys: Keys, built: Bui
   })
   await cloudflare(token, 'POST', `${account}/workers/scripts/${place.workerName}/deployments`, { strategy: 'percentage', versions: [{ percentage: 100, version_id: version.id }] })
 }
+export type Attached = { id: string; hostname: string; service: string }
+export const attachedTo = (token: string, account: string, query: { service?: string; hostname?: string }) => cloudflare<Attached[] | null>(token, 'GET', `/accounts/${account}/workers/domains?${new URLSearchParams(query)}`).then(found => (found ?? []).filter(d => (query.service ?? d.service) === d.service && (query.hostname ?? d.hostname) === d.hostname))
+export async function letGo(token: string, account: string, found: Attached[]) { for (const { id } of found) await orNull(cloudflare(token, 'DELETE', `/accounts/${account}/workers/domains/${id}`)) }
 export async function takeDown(token: string, place: Place) {
+  await letGo(token, place.accountId, await attachedTo(token, place.accountId, { service: place.workerName }))
   await orNull(cloudflare(token, 'DELETE', `/accounts/${place.accountId}/workers/workers/${place.workerId}`))
   await orNull(cloudflare(token, 'DELETE', `/accounts/${place.accountId}/d1/database/${place.databaseId}`))
 }
@@ -159,3 +168,4 @@ export async function visitPage(place: { url: string }, path: string, body?: unk
     return await fetch(rewrite(`${place.url}${path}`), { method: body ? 'POST' : 'GET', headers: { 'user-agent': 'homou-public-page-test/1.0', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timing.request) })
   } catch { throw new PageError(0) }
 }
+export const openPublic = (url: string, redirect: 'follow' | 'manual' = 'manual') => fetch(rewrite(url), { redirect, headers: { 'user-agent': 'homou-public-page-test/1.0' }, signal: AbortSignal.timeout(timing.request) })

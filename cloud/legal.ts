@@ -8,8 +8,9 @@ main{max-width:42rem;margin:0 auto}h1,h2{color:light-dark(#111113,#fafafa);line-
 p,ul{margin:0 0 12px}ul{padding-left:22px}li{margin-bottom:5px}.date{margin-top:6px;color:light-dark(#5c5c66,#a1a1aa);font-size:14px}a{color:light-dark(#1d4ed8,#93c5fd);text-underline-offset:3px}
 .key{padding:14px 18px;border:1px solid light-dark(#d4d4da,#3f3f46);border-radius:10px}
 `
+export const legalDate = (doc: Pick<WidgetDoc, 'timezone' | 'legalAt'>) => new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: doc.timezone }).format(doc.legalAt)
 const legalPage = (title: string, doc: WidgetDoc, body: string, nonce: string) => {
-  const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: doc.timezone }).format(doc.legalAt), who = doc.legal || doc.business
+  const date = legalDate(doc), who = doc.legal || doc.business
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(`${title} of ${who}`)}</title><meta name="description" content="${escape(`${title} of ${who}, including text messages.`)}">${ICON}<style nonce="${nonce}">${CSS}</style></head><body><main><h1>${escape(title)}</h1><p class="date">${escape(who)}, last updated ${date}</p>${body}</main></body></html>`
 }
 const p = (...lines: string[]) => lines.map(l => `<p>${l}</p>`).join(''), list = (...lines: string[]) => `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>`, h = (title: string) => `<h2>${title}</h2>`
@@ -24,12 +25,13 @@ function words(doc: WidgetDoc) {
 }
 
 /** What carriers and The Campaign Registry look for is in "Text messages": no sharing, how often, rates, HELP and STOP. */
-export function privacyHtml(doc: WidgetDoc, links: { terms: string }, nonce: string) {
+export const privacyHtml = (doc: WidgetDoc, links: { terms: string }, nonce: string) => legalPage('Privacy policy', doc, privacyWords(doc, links), nonce)
+export function privacyWords(doc: WidgetDoc, links: { terms: string }, more: string[] = []) {
   const w = words(doc)
-  return legalPage('Privacy policy', doc, [
+  return [
     p(`This says what ${w.legal}${w.known} ("we") does with information about you when you visit ${w.website || 'our website'}, write to us, book a time with us, or get emails, calls or text messages from us.`),
     h('What we collect'),
-    list('What you give us: your name, phone number, email address, the messages you write and what you fill in on our forms and booking pages.', 'What we exchange with you: emails, text messages, calls, voicemails and appointments.', 'When you agree to text messages: the words you agreed to, the date and time, the page you were on, your phone number, and the internet address and browser you used. We keep this as proof that you agreed.', 'Some of our emails tell us whether they were opened and which link in them was clicked.'),
+    list('What you give us: your name, phone number, email address, the messages you write and what you fill in on our forms and booking pages.', 'What we exchange with you: emails, text messages, calls, voicemails and appointments.', 'When you agree to text messages: the words you agreed to, the date and time, the page you were on, your phone number, and the internet address and browser you used. We keep this as proof that you agreed.', 'Some of our emails tell us whether they were opened and which link in them was clicked.', ...more),
     h('What we use it for'),
     list('To answer you, and to give you the products and services you ask for.', 'To arrange, confirm and remind you of appointments and orders.', 'To send you offers and news, only if you agreed to that.', 'To keep our records in order and to follow the law.'),
     h('Text messages'),
@@ -46,12 +48,13 @@ export function privacyHtml(doc: WidgetDoc, links: { terms: string }, nonce: str
     p('Our services are not meant for children under 13, and we do not knowingly collect information about them.'),
     h('Changes and questions'),
     p(`When this policy changes, the new version is on this page with a new date. If you have a question, ${w.contact}. Our <a href="${escape(links.terms)}">terms</a> apply too.`),
-  ].join(''), nonce)
+  ].join('')
 }
 
-export function termsHtml(doc: WidgetDoc, links: { privacy: string }, nonce: string) {
+export const termsHtml = (doc: WidgetDoc, links: { privacy: string }, nonce: string) => legalPage('Terms', doc, termsWords(doc, links), nonce)
+export function termsWords(doc: WidgetDoc, links: { privacy: string }) {
   const w = words(doc)
-  return legalPage('Terms', doc, [
+  return [
     p(`These terms are between you and ${w.legal}${w.known} ("we"). They apply when you use ${w.website ? `${w.website}, ` : ''}our forms and booking pages, and when you get text messages from us.`),
     h('Text message terms'),
     list(
@@ -74,5 +77,5 @@ export function termsHtml(doc: WidgetDoc, links: { privacy: string }, nonce: str
     p('We take care that what we publish is right and that our pages work, but we cannot promise that they are always available or free of mistakes. As far as the law allows, we are not liable for indirect damage from using them. Nothing here takes away rights that the law gives you.'),
     h('Changes and questions'),
     p(`When these terms change, the new version is on this page with a new date. If you have a question, ${w.contact}.`),
-  ].join(''), nonce)
+  ].join('')
 }

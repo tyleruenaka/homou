@@ -72,6 +72,9 @@ export const messageFields: FieldDef[] = [
   f('message.body', 'Message text'), f('message.subject', 'Message subject'),
   f('message.channel', 'Message channel', 'select', { options: [{ value: 'sms', label: 'Text' }, { value: 'email', label: 'Email' }, { value: 'call', label: 'Call' }] }),
 ]
+export const formFields: FieldDef[] = [
+  f('form.answers', 'Answers in the form', 'longtext'), f('form.name', 'Form'), f('form.result', 'Result of the form'), f('form.score', 'Score in the form', 'number'), f('form.page', 'Page with the form'),
+]
 /** The moment a workflow looks, in the account's timezone. */
 export const nowFields: FieldDef[] = [
   f('right_now.clock', 'Time of day', 'time', { filterOnly: true }),

@@ -24,7 +24,7 @@ const TRIGGER_FOR: Partial<Record<EventType, string | string[]>> = {
   'opportunity.created': 'opportunity_created', 'opportunity.stage_changed': 'stage_changed', 'opportunity.status_changed': 'status_changed',
   'appointment.booked': 'appointment_booked', 'appointment.status_changed': 'appointment_status', 'appointment.updated': 'appointment_moved',
   'email.opened': 'automation_event', 'email.clicked': 'automation_event', 'email.replied': 'automation_event', 'email.bounced': 'automation_event', 'email.unsubscribed': 'automation_event',
-  'campaign.started': 'automation_event', 'campaign.labelled': 'automation_event', 'campaign.finished': 'automation_event',
+  'form.submitted': 'form_submitted', 'campaign.started': 'automation_event', 'campaign.labelled': 'automation_event', 'campaign.finished': 'automation_event',
 }
 /** What "What happens" in the trigger about other automations stands for. */
 const HAPPENED: Record<string, (e: CrmEvent) => boolean> = {
@@ -99,6 +99,7 @@ function fits(t: WorkflowTrigger, e: CrmEvent, since: number): boolean {
     case 'opportunity_created': return picked(config.pipelineId, data.pipelineId) && picked(config.stageId, data.stageId)
     case 'stage_changed': return picked(config.pipelineId, data.pipelineId) && picked(config.stageId, data.to) && picked(config.fromStageId, data.from)
     case 'status_changed': return picked(config.status, data.to) && (any(config.pipelineId) || findOpportunity(e.opportunityId)?.pipelineId === config.pipelineId)
+    case 'form_submitted': return picked(config.formId, data.formId) && picked(config.endId, data.end) && [config.scoreFrom, config.scoreTo].every((n, i) => n == null || n === '' || (data.score !== null && (i ? data.score <= n : data.score >= n)))
     case 'appointment_booked': return picked(config.calendarId, data.calendarId) && teammates(config, e)
     case 'appointment_status': return picked(config.status, data.to) && picked(config.calendarId, data.calendarId) && teammates(config, e)
     case 'appointment_moved': return data.moved && picked(config.calendarId, data.calendarId) && teammates(config, e)
@@ -264,7 +265,7 @@ function startRuns(e: CrmEvent, skip: Set<string>) {
   // A text that bounces minutes later still belongs to the run that sent it.
   const sender = e.type === 'message.failed' && e.messageId ? getRun(db.select({ runId: messages.runId }).from(messages).where(eq(messages.id, e.messageId)).get()?.runId ?? '') : undefined
   const { record, calendarName } = e.data
-  const snapshot = e.data.deleted && record ? { appointment: record, calendar: { name: calendarName } } : undefined
+  const snapshot = e.data.deleted && record ? { appointment: record, calendar: { name: calendarName } } : e.data.snapshot
   if (snapshot) e = { ...e, data: { ...e.data, snapshot } }
   for (const wf of listening(e.type)) {
     // What a run does itself never starts the same workflow for the same person again.

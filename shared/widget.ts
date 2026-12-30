@@ -54,7 +54,7 @@ export function readConsent(text: string): { legal: string; about: string; extra
 export const plainConsent = (text: string, links: { privacy: string; terms: string }) => text.replace('[Privacy policy]', `Privacy policy (${links.privacy})`).replace('[Terms]', `Terms (${links.terms})`)
 
 const REFUSED: [RegExp, string][] = [
-  [/third.part(y|ies)|\bpartners?\b|affiliates?|\b(share|shares|sell|sells|rent|rents|pass(ed)? on)\b.*\b(number|data|details|information|consent)/i, 'Carriers refuse consent that is shared with anybody else.'],
+  [/third.part(?:y|ies)|\bpartners?\b|affiliates?|^(?=(.*?\b(?:share|shares|sell|sells|rent|rents|pass(?:ed)? on)\b))\1.*\b(?:number|data|details|information|consent)/im, 'Carriers refuse consent that is shared with anybody else.'],
   [/\b(required|must|have to|need to)\b.*\b(agree|consent|buy|purchase|order|book)|\bcondition of\b|\bby (sending|submitting|clicking|using)\b|automatically (agree|consent)/i, 'Agreeing has to be free, and nothing may depend on it.'],
   [/\b(cannabis|marijuana|cbd|thc|kratom|vapes?|vaping|e-?cig\w*|tobacco|cigar\w*|firearms?|guns?|ammunition|casinos?|gambling|betting|sweepstakes|payday loans?|debt (relief|collection|consolidation)|credit repair|crypto\w*|bitcoin|adult (content|toys)|porn\w*|escorts?)\b/i, 'Carriers do not carry texts about this.'],
   [/https?:|www\.|\w\.(com|net|org|io|co)\b|[<>[\]{}]/i, 'Only plain words fit here, without links.'],
@@ -124,7 +124,7 @@ export function inkOn(color: string) {
 export type ConsentRecord = {
   at: number
   /** `text`: they texted START or STOP. `you`: the owner wrote it down. */
-  how: 'website' | 'join' | 'booking' | 'text' | 'you'
+  how: 'website' | 'join' | 'booking' | 'form' | 'text' | 'you'
   phone: string
   info: boolean
   marketing: boolean

@@ -17,6 +17,8 @@ import { cloudRoutes } from './routes/cloud.ts'
 import { connectionsRoutes } from './routes/connections.ts'
 import { crm } from './routes/crm.ts'
 import { dashboardsRoutes } from './routes/dashboards.ts'
+import { domainsRoutes } from './routes/domains.ts'
+import { formsRoutes } from './routes/forms.ts'
 import { googleRoutes } from './routes/google.ts'
 import { hostRoutes } from './routes/host.ts'
 import { inRoutes } from './routes/in.ts'
@@ -29,6 +31,8 @@ import { phoneRoutes } from './routes/phone.ts'
 import { registrationRoutes } from './routes/registration.ts'
 import { reportsRoutes } from './routes/reports.ts'
 import { setupRoutes } from './routes/setup.ts'
+import { sitePreview } from './routes/site-preview.ts'
+import { sitesRoutes } from './routes/sites.ts'
 import { syncRoutes } from './routes/sync.ts'
 import { meRoutes, teamRoutes } from './routes/team.ts'
 import { widgetRoutes } from './routes/widget.ts'
@@ -67,7 +71,7 @@ app.use('*', async (c, next) => {
   if (to && /^\/(?!\/)/.test(to) && !to.startsWith(`${BASE}/`)) c.header('Location', BASE + to)
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'no-referrer')
-  c.header('Cross-Origin-Resource-Policy', 'same-origin')
+  if (!c.res.headers.has('Cross-Origin-Resource-Policy')) c.header('Cross-Origin-Resource-Policy', 'same-origin')
   if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', CSP)
   if (isApi && !c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store')
 })
@@ -133,10 +137,14 @@ api.route('/leads', leadsRoutes)
 api.route('/accounts', accountsRoutes)
 api.route('/setup', setupRoutes)
 api.route('/widget', widgetRoutes)
+api.route('/sites', sitesRoutes)
+api.route('/domains', domainsRoutes)
+api.route('/forms', formsRoutes)
 api.route('/supabase', syncRoutes)
 api.route('/connections', connectionsRoutes)
 api.all('*', c => c.json({ error: 'Not found', code: 'not_found' }, 404))
 app.route('/api', api)
+app.route('/site-preview', sitePreview)
 app.get('/auth/callback', (c, next) => (doorOf(c) === 'home' ? signedInAt(c) : next()))
 
 app.use('/assets/*', async (c, next) => { await next(); if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable') })

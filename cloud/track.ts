@@ -1,3 +1,4 @@
+import { room } from './share.ts'
 import { escape, getDoc, page, signed, tooMany, type Ctx, type Env } from './store.ts'
 
 const TOKEN = /^[\w-]{12,40}$/
@@ -12,7 +13,7 @@ export const cleanUp = (env: Env) => env.DB.prepare("delete from events where n 
 /** Writes down what happened, when, the kind of program and the name of its network. Nothing about who it was. */
 async function note(request: Request, env: Env, kind: 'open' | 'click', token: string, link?: number) {
   // Nobody reads an email with a HEAD request.
-  if (request.method === 'HEAD' || tooMany(request, 'track', 300)) return
+  if (request.method === 'HEAD' || tooMany(request, 'track', 300) || !(await room(env, request, 'opens', 4))) return
   const h = request.headers, cf = (request as { cf?: { asOrganization?: string } }).cf
   const data = { link, ua: (h.get('user-agent') ?? '').slice(0, 200), net: (cf?.asOrganization ?? '').slice(0, 80), pre: /prefetch|preview/i.test(`${h.get('purpose')} ${h.get('sec-purpose')} ${h.get('x-purpose')} ${h.get('x-moz')}`) || undefined }
   await env.DB.prepare(`insert into events (kind, token, at, data) select ?1, ?2, ?3, ?4
@@ -40,11 +41,13 @@ export async function unsubscribe(request: Request, env: Env, token: string) {
   if (!TOKEN.test(token)) return page('This link is not complete', '<p>Go back to the email and click it again.</p>', 400)
   if (request.method === 'POST') {
     if (tooMany(request, 'unsubscribe', 60)) return page('Too many tries', '<p>Wait a minute and try again.</p>', 429)
+    const sorry = () => page('That did not work', '<p>Reply to the email with the word "stop" instead, and you will not hear from us again.</p>', 503)
     try {
+      if (!(await room(env, request, 'unsubscribe', 4))) return sorry()
       await env.DB.prepare("insert into events (kind, token, at, data) select 'unsubscribe', ?1, ?2, '{}' where not exists (select 1 from events where token = ?1 and kind = 'unsubscribe')").bind(token, Date.now()).run()
     } catch (err) {
       console.error(String(err))
-      return page('That did not work', '<p>Reply to the email with the word "stop" instead, and you will not hear from us again.</p>', 503)
+      return sorry()
     }
     return page('You are unsubscribed', '<p>You will not get these emails any more.</p>')
   }

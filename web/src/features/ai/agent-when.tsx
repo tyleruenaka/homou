@@ -2,7 +2,7 @@ import { CalendarClock, Hand, Zap, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { AGENT_EVENTS } from '@shared/ai'
 import { NO_VALUE_OPERATORS } from '@shared/conditions'
-import { appointmentFields, companyFields, contactFields, messageFields, opportunityFields, type FieldSources } from '@shared/fields'
+import { appointmentFields, companyFields, contactFields, formFields, messageFields, opportunityFields, type FieldSources } from '@shared/fields'
 import type { AgentTrigger, DayKey, Schedule } from '@shared/types'
 import { FilterBuilder } from '@/components/app/filter-builder'
 import { Input } from '@/components/ui/input'
@@ -16,7 +16,7 @@ import { useFieldSources, usePipelines } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { DAYS, eventScopes, eventText } from './agent-text'
 
-const FIELDS = { contact: contactFields, company: companyFields, opportunity: opportunityFields, appointment: appointmentFields, message: () => messageFields }
+const FIELDS = { contact: contactFields, company: companyFields, opportunity: opportunityFields, appointment: appointmentFields, message: () => messageFields, form: () => formFields }
 const KINDS: { type: AgentTrigger['type']; label: string; icon: LucideIcon; start: AgentTrigger }[] = [
   { type: 'manual', label: 'When I start it', icon: Hand, start: { type: 'manual' } },
   { type: 'event', label: 'When something happens', icon: Zap, start: { type: 'event', event: 'customer_replied' } },

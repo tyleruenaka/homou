@@ -28,7 +28,7 @@ export const GOALS = [
   { key: 'agents', label: 'Let AI agents work', needs: ['ai'], menu: ['/chat', '/agents', '/review'] },
   { key: 'email', label: 'Email and calendar', needs: ['google'], menu: ['/conversations', '/calendar'] },
   { key: 'texts', label: 'Texts and calls', needs: ['phone'], menu: ['/conversations'] },
-  { key: 'booking', label: 'Booking links and website chat', needs: ['cloud'], menu: ['/calendar', '/conversations'] },
+  { key: 'booking', label: 'Website, forms and booking links', needs: ['cloud'], menu: ['/sites', '/forms', '/calendar'] },
   { key: 'cold', label: 'Cold email', needs: ['google', 'cloud'], menu: ['/leads', '/workflows'] },
   { key: 'computers', label: 'Use it on several computers', needs: ['supabase'], menu: [] },
 ] as const satisfies readonly { key: string; label: string; needs: readonly NeedKey[]; menu: readonly string[] }[]

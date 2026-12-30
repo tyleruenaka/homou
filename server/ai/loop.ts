@@ -136,7 +136,7 @@ export function decide(s: Session, t: Tool, args: Record<string, any>): 'auto' |
 }
 
 /** Whether the owner's own words ask for something to be done, and not only for an answer. Anything it misses is just asked about first. */
-const ASKS = /\b(add|assign|block|book|build|cancel|change|clear|close|complete|create|do it|enroll|fill|finish|fix|go ahead|log|make|mark|merge|move|note|notify|ok|okay|pause|put|remind|remove|rename|reopen|repeat|reschedule|save|schedule|set|snooze|star|start|stop|sure|switch|tag|take|turn|unstar|untag|update|write|yes|yep)\b/i
+const ASKS = /\b(add|assign|block|book|build|cancel|change|clear|close|complete|create|design (?:a|an|the|my|our|me|us|this|it)|do it|enroll|fill|finish|fix|go ahead|improve|log|make|mark|merge|move|note|notify|ok|okay|pause|put|redesign|remind|remove|rename|reopen|repeat|reschedule|rewrite|save|schedule|set|shorten|snooze|star|start|stop|sure|switch|tag|take|translate|turn|unstar|untag|update|write|yes|yep)\b/i
 /** With a team, things can also be given to somebody. */
 const GIVES = /\b(give|hand|share|split|distribute)\b/i
 const POLITE = String.raw`^\W*((and|also|so|ok|okay|hey|hi|please|now|then)\W+)*`

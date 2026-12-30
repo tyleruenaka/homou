@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import type { FileRow, FileView } from '../../shared/types.ts'
-import { calls, contacts, db, files, syncFiles, syncState, withDeleted } from '../db/index.ts'
+import { calls, contacts, db, files, siteFiles, sites, siteVersions, syncFiles, syncState, withDeleted } from '../db/index.ts'
 import { changed, currentActor, emit } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import * as shelf from '../host/shelf.ts'
@@ -69,8 +69,14 @@ export function attachFile(id: string, links: { messageId: string; contactId: st
   changed('files', 'messages')
   return copy
 }
+function assertUnused(id: string) {
+  const site = { name: sites.name }, now = db.select(site).from(siteFiles).innerJoin(sites, eq(sites.id, siteFiles.siteId)).where(eq(siteFiles.fileId, id)).get()
+  const before = now ?? db.select(site).from(siteVersions).innerJoin(sites, eq(sites.id, siteVersions.siteId)).where(sql`instr(${siteVersions.content}, ${id})`).get()
+  if (before) throw new AppError(now ? `This file belongs to your website "${now.name}". Delete it there, in the list of files under Code.` : `An earlier version of your website "${before.name}" has this file in it. It goes away by itself, together with that version.`, { status: 409, code: 'in_use' })
+}
 export function deleteFile(id: string) {
   const row = getFile(id)
+  if (!row.messageId) assertUnused(id)
   db.delete(files).where(eq(files.id, id)).run()
   if (row.mime.startsWith('audio/') && db.update(calls).set({ recordingFileId: '' }).where(eq(calls.recordingFileId, id)).run().changes) changed('calls')
   // Copies on messages share the same bytes.

@@ -7,6 +7,7 @@ import './tools-knowledge.ts'
 import './tools-leads.ts'
 import './tools-needs.ts'
 import './tools-setup.ts'
+import './tools-sites.ts'
 import './tools-team.ts'
 import './screens.ts'
 

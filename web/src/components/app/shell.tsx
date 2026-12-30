@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Building2, ScanSearch, CalendarDays, ChartNoAxesColumn, CircleCheckBig, FolderClosed, House, Inbox, KanbanSquare, MessagesSquare, Moon, Phone, Search, Settings, Sparkles, Sun, Users, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Building2, ScanSearch, CalendarDays, ChartNoAxesColumn, CircleCheckBig, ClipboardList, FolderClosed, Globe, House, Inbox, KanbanSquare, MessagesSquare, Moon, Phone, Search, Settings, Sparkles, Sun, Users, Zap, type LucideIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
@@ -159,6 +159,8 @@ export function Shell() {
   ]
   const outreach: Item[] = [
     { to: '/leads', label: 'Find leads', icon: ScanSearch, rights: ['leads'] },
+    { to: '/sites', label: 'Websites', icon: Globe },
+    { to: '/forms', label: 'Forms', icon: ClipboardList },
   ]
   const automate: Item[] = [
     { to: '/workflows', label: 'Automations', icon: Zap, rights: ['automations', 'bulk'] },

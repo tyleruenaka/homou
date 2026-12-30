@@ -7,7 +7,7 @@ import { firstOf } from './email-text'
 
 /** Turns ids into the names people gave things. Undefined when something was deleted or has not loaded yet. */
 export type Names = {
-  of: (kind: 'tag' | 'pipeline' | 'stage' | 'calendar' | 'workflow' | 'agent' | 'smart_list' | 'custom_value' | 'call_result', id: unknown) => string | undefined
+  of: (kind: 'tag' | 'pipeline' | 'stage' | 'calendar' | 'workflow' | 'agent' | 'smart_list' | 'custom_value' | 'call_result' | 'form' | 'form_end', id: unknown) => string | undefined
   field: (path: string) => FieldDef | undefined
   /** What to call a teammate. Only there with a team. */
   person?: (id: string) => string
@@ -141,6 +141,10 @@ export function triggerText(t: WorkflowTrigger, names: Names): string {
     case 'stage_changed': return `An opportunity moves ${any(c.stageId) ? 'to another stage' : `to ${names.of('stage', c.stageId) ?? 'a deleted stage'}`}${any(c.fromStageId) ? '' : ` from ${names.of('stage', c.fromStageId) ?? 'a deleted stage'}`}${any(c.stageId) && !any(c.pipelineId) ? ` in ${names.of('pipeline', c.pipelineId) ?? 'a deleted pipeline'}` : ''}`
     case 'status_changed': return `An opportunity is ${any(c.status) ? 'won, lost or reopened' : c.status === 'open' ? 'reopened' : c.status}${any(c.pipelineId) ? '' : ` in ${names.of('pipeline', c.pipelineId) ?? 'a deleted pipeline'}`}`
     case 'stale_opportunity': return `An opportunity sits ${any(c.stageId) ? 'in one stage' : `in ${names.of('stage', c.stageId) ?? 'a deleted stage'}`} for ${plural(Number(c.days) || 0, 'day')}`
+    case 'form_submitted': {
+      const [from, to] = [c.scoreFrom, c.scoreTo].map(n => (n == null || n === '' ? null : Number(n))), score = from !== null && to !== null ? ` and scores ${from} to ${to}` : from !== null ? ` and scores ${from} or more` : to !== null ? ` and scores ${to} or less` : ''
+      return `Someone fills in ${any(c.formId) ? 'one of your forms' : `"${names.of('form', c.formId) ?? 'a deleted form'}"`}${any(c.endId) ? '' : ` with the result "${names.of('form_end', c.endId) ?? 'one that was deleted'}"`}${score}`
+    }
     case 'appointment_booked': return `An appointment is booked${calendar}${staff}`
     case 'appointment_status': return `${any(c.status) ? 'An appointment\'s status changes' : { confirmed: 'An appointment is confirmed', showed: 'Someone shows up to an appointment', no_show: 'Someone misses an appointment', cancelled: 'An appointment is cancelled' }[c.status as string]}${calendar}${staff}`
     case 'appointment_moved': return `An appointment is moved${calendar}${staff}`

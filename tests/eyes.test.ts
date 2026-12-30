@@ -78,10 +78,12 @@ function fill(db: Database.Database, seed: number) {
       if (d.upTo(2)) { put('email_sends', { message_id: m, contact_id: d.upTo(6) ? contactOf(m) : null, token: m }); put('email_events', { id: id(), message_id: m }) }
     }
     put('email_events', { id: id(), message_id: id() })
-    many(14, () => put('files', { id: id(), ...about(), ...(!d.upTo(2) && { contact_id: null, company_id: null, opportunity_id: null }), message_id: d.maybe(messages, 0.2), folder: d.pick([null, 'Ask AI', 'Lead exports', 'Brochures']), member_id: who(0.6) }))
+    many(14, () => put('files', { id: id(), ...about(), ...(!d.upTo(2) && { contact_id: null, company_id: null, opportunity_id: null }), message_id: d.maybe(messages, 0.2), folder: d.pick([null, 'Ask AI', 'Lead exports', 'Form answers', 'Brochures']), member_id: who(0.6) }))
     const runs = many(16, () => put('workflow_runs', { id: id(), workflow_id: workflow, version_id: version, contact_id: d.maybe(contacts, 0.8), opportunity_id: d.maybe(deals, 0.6), trigger: JSON.stringify({ type: d.pick(['manual', 'tag_added', ...ABOUT_DEALS]) }) }))
     for (const r of runs) put('workflow_logs', { id: id(), run_id: r, workflow_id: workflow })
     for (const c of contacts) if (d.upTo(2)) put('workflow_people', { id: id(), workflow_id: workflow, contact_id: c })
+    const form = put('forms', { id: id(), content: '{}', settings: '{}' })
+    const answers = many(12, () => put('form_answers', { id: id(), form_id: form, contact_id: d.maybe(contacts, 0.8), answers: '[]' }))
     const threads = new Map(many(7, () => d.id()).map(t => [t, who(0.8)]))
     for (const [t, p] of threads) if (d.upTo(3)) put('ai_threads', { id: t, member_id: p })
     const ai = many(24, () => { const chat = d.maybe([...threads], 0.4); return put('ai_runs', { id: id(), kind: d.pick(['assistant', 'assistant', 'agent', 'workflow', 'reply', 'brief', 'summary', 'other']), agent_id: d.maybe([agent], 0.3), contact_id: d.maybe(contacts, 0.4), thread_id: chat?.[0] ?? null, member_id: chat && d.upTo(5) ? chat[1] : who(0.8), cost_usd: 1 }) })
@@ -89,7 +91,7 @@ function fill(db: Database.Database, seed: number) {
     // Some of the questions were asked by an automation, which has written that down.
     for (const r of runs) if (d.upTo(2)) db.prepare("update workflow_runs set vars = json_object('state', json_object('approvalId', ?)) where id = ?").run(put('approvals', { id: id(), args: '{}' }), r)
     const talks = db.prepare('select id from conversations').pluck().all() as string[], jobs = db.prepare('select id from tasks').pluck().all() as string[]
-    many(16, () => put('notifications', { id: id(), member_id: who(0.8), link: d.pick([null, '/review', `/contacts/${d.pick(contacts)}`, `/conversations/${d.pick(talks)}`, `/tasks?open=${d.pick(jobs)}`, `/opportunities?deal=${d.pick(deals)}`, `/calendar?appointment=${d.pick(meetings)}`]) }))
+    many(16, () => put('notifications', { id: id(), member_id: who(0.8), link: d.pick([null, '/review', `/contacts/${d.pick(contacts)}`, `/conversations/${d.pick(talks)}`, `/tasks?open=${d.pick(jobs)}`, `/opportunities?deal=${d.pick(deals)}`, `/calendar?appointment=${d.pick(meetings)}`, `/forms/${form}?tab=answers&answer=${d.pick(answers)}`]) }))
     // Deleted since, and not brought back yet.
     for (const [column, all, n] of [['contact_id', contacts, 3], ['company_id', companies, 2], ['opportunity_id', deals, 3]] as const) for (const x of all.toSorted(() => d.upTo(3) - 1).slice(0, d.upTo(n + 1))) put('trash', { id: x, [column]: x, member_id: who(0.7), deleted_at: 1 })
     for (const t of ['smart_lists', 'dashboards', 'templates']) many(5, () => put(t, { id: id(), member_id: who(0.6), ...(t === 'smart_lists' && { filters: '{}' }) }))
@@ -108,9 +110,9 @@ const everything = (db: Database.Database): World => Object.fromEntries(known.ma
 
 // ---- The same rules once more: slow, one row at a time, straight from the words of the plan ----
 
-const OPEN = ['settings', 'tags', 'custom_fields', 'custom_values', 'calendars', 'google_calendars', 'google_events', 'workflows', 'workflow_versions', 'agents', 'knowledge', 'knowledge_chunks', 'mailboxes', 'blocklist', 'members', 'numbers', 'turns']
+const OPEN = ['settings', 'tags', 'custom_fields', 'custom_values', 'calendars', 'google_calendars', 'google_events', 'workflows', 'workflow_versions', 'agents', 'knowledge', 'knowledge_chunks', 'mailboxes', 'blocklist', 'members', 'numbers', 'turns', 'sites', 'site_pages', 'site_files', 'site_versions', 'domains', 'forms']
 const CLOSED = ['member_logins', 'sessions', 'links', 'sign_in_steps', 'sign_in_tries', 'audit', 'assign_log', 'forgotten', 'waiting_events', 'silenced', 'sync_log', 'sync_state', 'sync_conflicts', 'sync_files']
-const WITH_CONTACT = ['contact_tags', 'contact_followers', 'conversations', 'messages', 'message_facts', 'workflow_people', 'workflow_runs', 'email_sends']
+const WITH_CONTACT = ['contact_tags', 'contact_followers', 'conversations', 'messages', 'message_facts', 'workflow_people', 'workflow_runs', 'email_sends', 'form_answers']
 /** Whether it was deleted, or goes with something that was. */
 function gone(w: World, table: string, row: Row): boolean {
   const find = (t: string, id: unknown) => w[t].find(r => r.id === id), out = (id: unknown) => w.trash.some(t => t.id === id), deal = (id: unknown) => out(id) || out(find('opportunities', id)?.contact_id)
@@ -119,7 +121,7 @@ function gone(w: World, table: string, row: Row): boolean {
   switch (table) {
     case 'contacts': case 'companies': return out(row.id)
     case 'opportunities': return deal(row.id)
-    case 'contact_tags': case 'contact_followers': case 'conversations': case 'messages': case 'message_facts': case 'calls': case 'appointments': case 'workflow_people': case 'ai_runs': return out(row.contact_id)
+    case 'contact_tags': case 'contact_followers': case 'conversations': case 'messages': case 'message_facts': case 'calls': case 'appointments': case 'workflow_people': case 'ai_runs': case 'form_answers': return out(row.contact_id)
     case 'tasks': case 'notes': return about()
     case 'files': return about() || out(find('messages', row.message_id)?.contact_id)
     case 'activities': return about() || deal(row.opportunity_id)
@@ -128,8 +130,8 @@ function gone(w: World, table: string, row: Row): boolean {
     case 'conversation_marks': return out(find('conversations', row.conversation_id)?.contact_id)
     case 'approvals': return out(row.contact_id) || out(find('ai_runs', row.run_id)?.contact_id) || w.workflow_runs.some(r => JSON.parse(r.vars).state?.approvalId === row.id && type(r) && out(r.opportunity_id))
     case 'notifications': {
-      const [, what, id] = /^\/(contacts|conversations|tasks|opportunities|calendar)(?:\/|\?\w+=)(.+)$/.exec(row.link ?? '') ?? []
-      return what === 'contacts' ? out(id) : what === 'opportunities' ? deal(id) : !!what && out(find({ conversations: 'conversations', tasks: 'tasks', calendar: 'appointments' }[what]!, id)?.contact_id)
+      const [, what, id] = /^\/(contacts|conversations|tasks|opportunities|calendar|forms)(?:\/.+&answer=|\/|\?\w+=)(.+)$/.exec(row.link ?? '') ?? []
+      return what === 'contacts' ? out(id) : what === 'opportunities' ? deal(id) : !!what && out(find({ conversations: 'conversations', tasks: 'tasks', calendar: 'appointments', forms: 'form_answers' }[what]!, id)?.contact_id)
     }
   }
   return false
@@ -182,7 +184,7 @@ function allowed(w: World, e: Eyes, table: string, row: Row): boolean {
     case 'tasks': return row.assigned_id === me || row.member_id === me || contact(row.contact_id) || free()
     case 'appointments': return row.assigned_id === me || row.member_id === me || JSON.parse(row.with_ids).includes(me) || contact(row.contact_id) || free()
     case 'notes': case 'activities': return linked()
-    case 'files': return linked() || ([row.contact_id, row.company_id, row.opportunity_id, row.message_id].every(nobody) && row.folder !== 'Lead exports')
+    case 'files': return linked() || ([row.contact_id, row.company_id, row.opportunity_id, row.message_id].every(nobody) && !['Lead exports', 'Form answers'].includes(row.folder))
     case 'calls': return contact(row.contact_id) || row.member_id === me
     case 'ai_runs': return contact(row.contact_id) || asked(row)
     case 'approvals': return contact(row.contact_id) || row.asked_id === me || asked(run)

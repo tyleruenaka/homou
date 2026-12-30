@@ -14,8 +14,8 @@ const LIST = [
   { key: 'texts', name: 'Texts and calls', about: 'A phone number of your own.', cards: [
     { key: 'phone', name: 'Twilio', gives: 'Texts, calls and voicemail, on one number or many.', costs: 'About $1.15 a month, plus use', words: 'phone sms texts calls voicemail numbers' },
   ] },
-  { key: 'website', name: 'Hosting', about: 'Booking links, and your whole CRM online if you like.', cards: [
-    { key: 'cloud', name: 'Cloudflare', gives: 'Booking links and website chat, or your whole CRM.', costs: 'Free to start', mark: 'Recommended', words: 'hosting host online server public page website booking links website chat domain opens clicks tracking unsubscribe' },
+  { key: 'website', name: 'Hosting', about: 'Websites, forms and booking links, and your whole CRM online if you like.', cards: [
+    { key: 'cloud', name: 'Cloudflare', gives: 'Websites, forms, booking links, chat or your whole CRM.', costs: 'Free to start', mark: 'Recommended', words: 'hosting host online server public page website websites forms booking links website chat domain opens clicks tracking unsubscribe' },
     { key: 'vercel', name: 'Vercel', gives: 'Your whole CRM online, with its data in your Supabase.', costs: `From about ${aMonth(SIZES[0].gb, 'iad1')} a month (estimate)`, words: 'hosting host online server domain deploy' },
   ] },
   // Where the data is stands under it on the page, because that changes (features/settings/data-place.tsx).

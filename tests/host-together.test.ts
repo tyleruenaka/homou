@@ -43,7 +43,7 @@ it('has no button to connect what only the first workspace connects, and says wh
   expect(card('supabase')).toContain('All workspaces share one Supabase.')
   expect(card('vercel')).toContain('All workspaces are hosted together.')
   for (const key of ['supabase', 'vercel'] as const) expect(card(key)).not.toMatch(/Connect\b/)
-  expect(card('cloud')).toMatch(/Booking links and website chat, for this workspace\. Add booking links/)
+  expect(card('cloud')).toMatch(/Websites, forms, booking links and chat, for this workspace\. Set up/)
   expect(card('cloud')).not.toMatch(/Connect\b/)
   expect([card('google'), card('supabase', 'on')]).toEqual([expect.stringContaining('Connect'), expect.stringContaining('Connected')])
 })

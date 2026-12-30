@@ -10,7 +10,9 @@ import { onAnswer } from '../server/workflows/answers.ts'
 import { onCrmEvent } from '../server/workflows/events.ts'
 import { addPeople } from '../server/workflows/people.ts'
 import { createWorkflow, pauseWorkflow, publish } from '../server/workflows/store.ts'
-import { createContact } from '../server/services/contacts.ts'
+import { createContact, eraseContacts, mergeContacts } from '../server/services/contacts.ts'
+import { listAnswers, makeForm, takeForm } from '../server/services/forms.ts'
+import { deleteContacts } from '../server/services/trash.ts'
 import { practiceReply, receiveMessage, sendMessage } from '../server/services/messages.ts'
 
 const MIN = 60_000
@@ -87,6 +89,25 @@ it('survives a night of answers', async () => {
   expect(bell()).toEqual([['12 people wrote to you', '/conversations?view=unread']])
   const list = await (await app.request('http://localhost:4747/api/notifications', { headers: { host: 'localhost:4747' } }, { door: 'home' })).json() as unknown[]
   expect(list).toHaveLength(1)
+})
+
+const answer = async (formId: string, end: string, answers: Record<string, string>) => { const id = crypto.randomUUID(); await takeForm({ id, formId, answers, files: [], score: null, end, agreed: null, timezone: '', visit: null }, Date.now()); return id }
+it('makes one line out of a hundred answers to a form', async () => {
+  const { id, content } = makeForm({ kind: 'form', template: 'contact' }), send = (i: number) => answer(id, content.ends[0].id, { first_name: `Q${i}`, last_name: 'Form', email: `q${i}@client.test` })
+  for (let i = 0; i < 3; i++) await send(i)
+  expect(bell()).toHaveLength(3)
+  for (let i = 3; i < 100; i++) await send(i)
+  expect(bell()).toEqual([['100 answers to your forms', '/forms']])
+})
+it('takes the news of an answer away with whoever sent it, and their answers when they are deleted for good', async () => {
+  const { id, content } = makeForm({ kind: 'form', template: 'contact' }), send = async (name: string) => { await answer(id, content.ends[0].id, { first_name: name, email: `${name}@form.test` }); return listAnswers(id).rows.find(r => r.contactName === name)!.contactId! }
+  const [ann, ben, cid] = [await send('Ann'), await send('Ben'), await send('Cid')]
+  mergeContacts(ann, ben)
+  expect(listAnswers(id).rows.map(r => r.contactId).sort()).toEqual([ann, ann, cid].sort())
+  deleteContacts([ann])
+  expect(bell().map(([title]) => title)).toEqual([expect.stringContaining('Cid')])
+  eraseContacts([ann])
+  expect(listAnswers(id).rows.map(r => r.contactId)).toEqual([cid])
 })
 
 it('keeps what kind of news it is for somebody alone too, so they can choose what their computer shows', () => {

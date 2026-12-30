@@ -19,7 +19,7 @@ import { ConnectionFace, WHOLE } from './connection-topics'
 import { openGoogle } from './google-sign-in'
 
 const IN_OTHERS: Partial<Record<ConnectionKey, { verb?: string; gives: string }>> = BASE ? {
-  cloud: { verb: 'Add booking links', gives: 'Booking links and website chat, for this workspace.' },
+  cloud: { verb: 'Set up', gives: 'Websites, forms, booking links and chat, for this workspace.' },
   vercel: { gives: 'All workspaces are hosted together.' }, supabase: { gives: 'All workspaces share one Supabase.' },
 } : {}
 

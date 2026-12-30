@@ -1,6 +1,8 @@
 import { EditorContent } from '@tiptap/react'
 import { Check, ChevronsUpDown, ImagePlus, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { FIRST_ID } from '@shared/team'
 import type { AccountSettings } from '@shared/types'
 import { FieldInput } from '@/components/app/field-input'
 import { Mark } from '@/components/app/logo'
@@ -12,7 +14,7 @@ import { FormatButtons, useEmailEditor } from '@/features/conversations/email-ed
 import { WriteAbout } from '@/features/ai/write-about'
 import { useWanted } from '@/features/needs/ask'
 import { api, showError } from '@/lib/api'
-import { queryClient, useAccount, type Account } from '@/lib/queries'
+import { queryClient, useAccount, useMe, type Account } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Group } from './group'
 
@@ -36,7 +38,7 @@ function useSave() {
 }
 
 export function BusinessSettings() {
-  const { data: account } = useAccount()
+  const { data: account } = useAccount(), me = useMe()
   const { saved, save } = useSave(), [asked, setAsked] = useState(false)
   if (!account) return <div className="space-y-6"><Skeleton className="h-64" /><Skeleton className="h-48" /></div>
   const text = (key: Key, label: string, kind: 'text' | 'url' | 'longtext' = 'text', more: { hint?: ReactNode; placeholder?: string; className?: string } = {}) => (
@@ -44,7 +46,7 @@ export function BusinessSettings() {
   )
   return (
     <div className="space-y-8">
-      <Group title="Details" description="Your business shows up in messages and on calendar invites.">
+      <Group title="Details" description={<>Your business shows up in messages, on calendar invites and on your website.{me?.id === FIRST_ID && <> Your phone number and email are under <Link to="/settings/profile#ownerPhone" className="text-foreground underline underline-offset-4">My profile</Link>.</>}</>}>
         <Row label="Logo" saved={saved === 'logo'} hint="Stands at the top left of the menu.">{id => <Logo id={id} value={account.logo} onChange={v => save('logo', v)} />}</Row>
         <div className="cols-72 mt-4 gap-4">
           {text('businessName', 'Business name')}{text('website', 'Website', 'url', { placeholder: 'https://', hint: asked && !account.website && <span role="alert">Add your website first. AI reads it and writes about your business from it.</span> })}{text('address', 'Address')}
@@ -66,7 +68,7 @@ export function BusinessSettings() {
 }
 
 function Row({ name, label, hint, saved, children }: { /** For links that lead to this one. */ name?: Key; label: string; hint?: ReactNode; saved: boolean; children: (id: string) => ReactNode }) {
-  const id = useId(), box = useRef<HTMLDivElement>(null), wanted = useWanted(), here = !!name && wanted === name
+  const id = useId(), box = useRef<HTMLDivElement>(null), wanted = useWanted(), { hash } = useLocation(), here = !!name && (wanted === name || hash === `#${name}`)
   useEffect(() => { if (here) box.current?.querySelector<HTMLElement>('input, textarea')?.focus() }, [here])
   return (
     <div ref={box} id={name} className="min-w-0 scroll-mt-28">

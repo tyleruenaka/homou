@@ -1,6 +1,7 @@
 import type { WidgetDoc, WidgetEvent, WidgetPicture } from '../shared/widget.ts'
 import { clean, EMAIL, isPhone, newTicket, sealOf, ticketAge, tooManyTries, wordsIn } from './booking.ts'
 import { privacyHtml, termsHtml } from './legal.ts'
+import { room } from './share.ts'
 import { getDoc, page, readJson, tooMany, type Env } from './store.ts'
 import { chatScript, joinHtml, type FormData as ChatData, type Links } from './widget-page.ts'
 
@@ -60,7 +61,7 @@ async function receive(env: Env, request: Request, doc: WidgetDoc, given: Record
   if (!phone && !email && !errors.phone && !errors.email) errors[doc.email === 'off' ? 'phone' : 'email'] = 'Add an email or a phone number, so we can answer'
   if (!message && !info && !marketing) errors.message = 'Write a message'
   if (Object.keys(errors).length) return problem('Check the fields that are marked.', 422, { errors })
-  if (await tooManyTries(request, env, 'chat', PER_HOUR)) return problem('Too many messages from your connection. Wait an hour, or contact us another way.', 429)
+  if (!(await room(env, request, 'chat', 8)) || await tooManyTries(request, env, 'chat', PER_HOUR)) return problem('Too many messages from your connection. Wait an hour, or contact us another way.', 429)
 
   const yes = info || marketing, h = request.headers
   const news: WidgetEvent = {
