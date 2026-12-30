@@ -497,7 +497,16 @@ describe('a domain from somewhere else', () => {
     expect((await ask<DomainRow>('PATCH', `/domains/${id}`, { replace: true })).body).toMatchObject({ state: 'on', inUse: null })
     expect(left()).toEqual([`A mail-server.${host} 203.0.113.9`, `AAAA mail-server.${host} 2001:db8::9`, `CNAME mail.${host} mail-server.${host}`, `MX ${host} mail-server.${host}`, `TXT ${host} v=spf1 +a +mx ~all`])
     expect(fake.zone(host)!.records.find(r => r.type === 'MX')).toMatchObject({ priority: 0 })
-    expect(db.select().from(notifications).all().filter(n => n.title === `Email at ${host} goes on`)).toHaveLength(1)
+    expect(db.select().from(notifications).all().filter(n => n.title === `Email at ${host} goes on`).map(n => n.body)).toEqual([`It runs on your old web server, so keep that one. If a mail app uses ${host} as its server, change that to mail.${host}.`])
+    await ask('DELETE', `/domains/${id}`)
+  })
+  it('says nothing about the old server when the email is somewhere else', async () => {
+    const host = 'workspace-example.com', zone = fake.addZone(account, host)
+    zone.records.push(...[{ type: 'A', name: host, content: '203.0.113.9' }, { type: 'CNAME', name: `ftp.${host}`, content: host }, { type: 'CNAME', name: `blog.${host}`, content: `www.${host}` }, { type: 'CNAME', name: `www.${host}`, content: host }, { type: 'MX', name: host, content: 'smtp.example.net', priority: 1 }].map((r, i) => ({ id: `space${i}`, ...r })) as never[])
+    const { id } = (await ask<DomainRow>('POST', '/domains', { host })).body
+    expect((await ask<DomainRow>('PATCH', `/domains/${id}`, { use: { kind: 'site', siteId: site.id }, replace: true })).body.state).toBe('on')
+    expect(zone.records.filter(r => !r.meta?.read_only).map(r => `${r.type} ${r.name} ${r.content}`).sort()).toEqual([`A mail-server.${host} 203.0.113.9`, `CNAME blog.${host} www.${host}`, `CNAME ftp.${host} mail-server.${host}`, `MX ${host} smtp.example.net`])
+    expect(db.select().from(notifications).all().filter(n => n.title.includes(host) && n.title.startsWith('Email'))).toEqual([])
     await ask('DELETE', `/domains/${id}`)
   })
   it('takes nothing away while the email cannot be moved', async () => {

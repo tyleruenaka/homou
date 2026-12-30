@@ -11,7 +11,7 @@ import { onPush } from '../providers/cloud-hooks.ts'
 import { publicPage, queuePush } from '../providers/cloud.ts'
 import { attachedTo, CloudflareError, TOKEN_URL } from '../providers/cloud-setup.ts'
 import { checkOffers, findOffers, links, mayBuy, orderBody, refusal, register, registration, setAutoRenew, statusOf, type Registration, type Status } from '../providers/registrar.ts'
-import { answersAt, askAgain, attach, detach, dnsThere, forwardsAt, keepMail, LEADS, makeZone, mayDns, secure, somethingAt, startScan, takeOver, zoneById, zoneOf, type Home, type Page } from '../providers/site-hosting.ts'
+import { answersAt, askAgain, attach, detach, dnsThere, forwardsAt, keepNames, LEADS, makeZone, mayDns, secure, somethingAt, startScan, takeOver, zoneById, zoneOf, type Home, type Page } from '../providers/site-hosting.ts'
 import { notify } from './activity.ts'
 import { splitAddress } from './registration-texts.ts'
 
@@ -157,8 +157,8 @@ async function ahead(given: Row, page: Page, byHand: boolean): Promise<void> {
   }
   const blocked: Record<string, string> = {}
   for (const [host, service] of [[main, live ? live.worker : page.workerName], ...(zone.name === row.host ? [[other, page.workerName]] : [])]) {
-    const mail = replace && await keepMail(page, zone, host)
-    if (mail) notify(`Email at ${host} goes on`, { body: `It runs on your old web server, so that server is called ${mail} now. Keep it. If a mail app uses ${host} as its server, change that to ${mail}.`, link: '/sites?tab=domains' })
+    const kept = replace && host === row.host && await keepNames(page, zone, host)
+    if (kept && kept.mail) notify(`Email at ${host} goes on`, { body: `It runs on your old web server, so keep that one. If a mail app uses ${host} as its server, ${kept.server ? `change that to ${kept.server}` : 'ask the company that has your email for another name'}.`, link: '/sites?tab=domains' })
     const what = await attach(page, zone, host, service, replace)
     if (what) blocked[host] = what
   }

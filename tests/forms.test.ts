@@ -391,6 +391,13 @@ describe('in the browser', () => {
     await p.go()
     expect(new Set(ids()).size).toBe(2)
   })
+  it('stays closed for somebody who comes back to a form that takes one answer from each person', async () => {
+    const one = content([{ id: 's1', fields: [f('name', 'text')] }]), p = play({ ...docOf({ ...one, ends: [{ ...one.ends[0], id: 'thanks', redirect: '#thanks' }] }), once: true })
+    p.type('name', 'Mia')
+    await p.go()
+    p.document.defaultView!.dispatchEvent(new p.document.defaultView!.Event('pageshow'))
+    expect(p.document.body.textContent).toContain('You have sent this already')
+  })
   it('is one piece of code that can be put anywhere', () => {
     expect(String(formScript)).toBe(FORM_SCRIPT)
     expect(() => new Function(`return (${FORM_SCRIPT})`)()).not.toThrow()

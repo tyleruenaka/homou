@@ -159,15 +159,16 @@ async function inTheWay(page: Page, zone: Zone, host: string) {
   const all = await cloudflare<Dns[]>(page.token, 'GET', `${dns(zone)}?${new URLSearchParams({ name: host, per_page: '100' })}`) ?? []
   return all.filter(r => r.name === host && LEADS.test(r.type) && !r.meta?.origin_worker_id && !r.meta?.read_only)
 }
-export async function keepMail(page: Page, zone: Zone, host: string): Promise<string | null> {
+export async function keepNames(page: Page, zone: Zone, host: string): Promise<{ mail: boolean; server: string | null }> {
   const there = await inTheWay(page, zone, host), all = (filter: Record<string, string>) => cloudflare<Dns[]>(page.token, 'GET', `${dns(zone)}?${new URLSearchParams({ ...filter, per_page: '100' })}`).then(found => found ?? [])
   const led = there.length ? (await all({ content: host })).filter(r => !r.meta?.read_only && (r.type === 'MX' || (r.type === 'CNAME' && r.name !== `www.${host}`))) : []
-  if (!led.length) return null
+  if (!led.length) return { mail: false, server: null }
   const name = `mail-server.${host}`, had = await all({ name }), same = (a: Dns, b: Dns) => a.type === b.type && a.content === b.content
-  if (had.some(h => !there.some(t => same(t, h)))) throw new AppError(`The email of ${host} runs at the same address as the website that is there, and ${name} is used for something else. Rename that at Cloudflare first, then try again.`, { status: 409, code: 'mail_there' })
+  if (had.some(h => !there.some(t => same(t, h)))) throw new AppError(`Email or other names of ${host} lead to the website that is there now, and ${name} is used for something else. Rename that at Cloudflare first, then try again.`, { status: 409, code: 'mail_there' })
+  const own = `mail.${host}`, ends = [host, name, ...led.filter(r => r.type === 'CNAME').map(r => r.name)], mail = (await all({ type: 'MX' })).some(r => ends.includes(r.content!)), server = mail && (await all({ name: own })).length ? own : null
   for (const r of there) if (!had.some(h => same(h, r))) await cloudflare(page.token, 'POST', dns(zone), { type: r.type, name, content: r.content, ttl: 1, proxied: false })
   for (const { id, type, name: of, priority, ttl = 1, proxied } of led) await cloudflare(page.token, 'PATCH', `${dns(zone)}/${id}`, { type, name: of, content: name, ttl, ...(priority !== undefined && { priority }), ...(type === 'CNAME' && { proxied: !!proxied }) })
-  return name
+  return { mail, server }
 }
 const HAS_WORKER = 100116, HAS_RECORDS = 100117
 export async function attach(page: Page, zone: Zone, host: string, service: string, replace: boolean): Promise<string | null> {

@@ -313,7 +313,7 @@ export class FakeCloudflare {
       case 'GET ': return shown(zone)
       case 'PUT activation_check': return { id: zone.id }
       case 'PATCH settings/:id': zone.settings[sub] = body.value; return { id: sub, value: body.value }
-      case 'GET dns_records': return zone.records.filter(r => (!query.has('name') || r.name === query.get('name')) && (!query.has('content') || r.content === query.get('content')))
+      case 'GET dns_records': return zone.records.filter(r => (!query.has('name') || r.name === query.get('name')) && (!query.has('content') || r.content === query.get('content')) && (!query.has('type') || r.type === query.get('type')))
       case 'POST dns_records': {
         if (zone.records.some(r => r.name === body.name && (r.type === 'CNAME' || body.type === 'CNAME'))) throw new Refuse(400, 81053, 'An A, AAAA, or CNAME record with that host already exists.')
         const record = { ...body, id: randomUUID().replaceAll('-', '') }

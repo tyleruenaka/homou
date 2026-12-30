@@ -124,7 +124,7 @@ function wire(root: Document | HTMLElement, L: FormLogic) {
       if (!preview) quietly(() => { if (D.once) localStorage.setItem(`homou-form-${D.id}`, '1') })
       tell('sent', { end, score })
       if (e?.redirect && !preview) {
-        window.addEventListener('pageshow', () => { hidden('id').value = uuid() }, { once: true })
+        window.addEventListener('pageshow', () => { if (D.once) shut('You have sent this already. Thank you.'); else hidden('id').value = uuid() }, { once: true })
         if (inFrame && D.mode === 'page') { window.parent.postMessage({ homou: { go: new URL(e.redirect, location.href).href } }, '*'); return }
         location.href = e.redirect
         return

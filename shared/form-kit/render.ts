@@ -71,7 +71,7 @@ export function formHtml(doc: FormDoc, o: FormOptions): string {
   if (doc.closed && o.mode !== 'preview') return name + closedHtml(doc)
   const { content: c } = doc, uid = `hf-${doc.id.slice(0, 8)}${popup ? '-p' : ''}${o.n && o.n > 1 ? `-${o.n}` : ''}`, many = c.one || c.steps.length > 1, scored = byPoints(doc.kind, c) && c.showScore, files = c.steps.some(s => s.fields.some(f => f.type === 'file'))
   const data = JSON.stringify({ id: doc.id, rev: doc.rev, kind: doc.kind, mode: o.mode, api: o.api, by: c.by, one: c.one, button: c.button, progress: c.progress, once: doc.once, show: o.show, steps: c.steps.map(small), ends: c.ends.map(({ id, from, to, notFit, redirect }) => ({ id, from, to, notFit, redirect, title: '', text: '' })) })
-  const hidden = (name: string, value: string | undefined) => `<input type="hidden" name="${name}" value="${esc(value)}">`
+  const hidden = (name: string, value: string | undefined) => `<input type="hidden" name="${name}" value="${esc(value)}" autocomplete="off">`
   let sure = true
   const step = (s: FormStep, i: number) => {
     const certain = sure && !s.showIf
