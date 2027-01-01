@@ -6,7 +6,8 @@ let known = null
 /** Asked again after a while, because the machine changes about once a day. Everybody who comes meanwhile waits for the same answer. */
 function where(origin) {
   if (known && known.until > Date.now()) return known.said
-  known = { until: Date.now() + 60_000, said: fetch(new URL('/api/homou-door?do=where', origin), { headers: { authorization: `Bearer ${SECRET}` }, signal: AbortSignal.timeout(20_000) }).then(r => (r.ok ? r.json() : { stuck: true })).catch(() => ({})) }
+  const before = known?.said
+  known = { until: Date.now() + 60_000, said: fetch(new URL('/api/homou-door?do=where', origin), { headers: { authorization: `Bearer ${SECRET}` }, signal: AbortSignal.timeout(20_000) }).then(async r => (r.ok ? r.json() : { stuck: true, ...((await r.json().catch(() => ({}))).code === 'supabase' && await before) })).catch(() => ({})) }
   const mine = known
   void mine.said.then(({ url, home }) => { mine.until = Date.now() + (url || home ? 15_000 : 500) })
   return mine.said

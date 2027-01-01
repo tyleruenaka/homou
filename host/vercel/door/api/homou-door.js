@@ -5,9 +5,9 @@ const HOUR = 3_600_000, DAY = 24 * HOUR, BOOTS = 2 * 60_000
 const sleep = ms => new Promise(r => setTimeout(r, ms)), json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
 async function rpc(name, p) {
-  const res = await fetch(`${STORE}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: KEY, 'user-agent': 'homou-online', ...(KEY.startsWith('sb_') ? {} : { authorization: `Bearer ${KEY}` }), 'content-type': 'application/json', 'content-profile': 'crm', 'accept-profile': 'crm' }, body: JSON.stringify({ p }), signal: AbortSignal.timeout(8_000) }).catch(err => ({ status: err.name }))
-  if (!res.ok) throw Object.assign(new Error(`Supabase answers with ${res.status}`), { what: 'supabase' })
-  return res.json().catch(() => null)
+  const no = why => { throw Object.assign(new Error(`Supabase answers with ${why}`), { what: 'supabase' }) }
+  const res = await fetch(`${STORE}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: KEY, 'user-agent': 'homou-online', ...(KEY.startsWith('sb_') ? {} : { authorization: `Bearer ${KEY}` }), 'content-type': 'application/json', 'content-profile': 'crm', 'accept-profile': 'crm' }, body: JSON.stringify({ p }), signal: AbortSignal.timeout(8_000) }).catch(err => no(err.name))
+  return res.ok ? res.json().catch(err => no(err.name)) : no(res.status)
 }
 /** The note that says which copy is the CRM (host/vercel/keep.ts), and its number. Null: there never was one. */
 async function read() {

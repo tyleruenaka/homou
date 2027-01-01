@@ -3,7 +3,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { aMonth, goodFor, outgrown, SIZES, sizeFor, type HostView } from '../shared/host.ts'
 import { change, lookAt, shown } from '../server/host/memory.ts'
 import type { Host, Size } from '../server/host/types.ts'
@@ -71,6 +71,7 @@ describe.skipIf(process.platform === 'win32')('the memory at Vercel', () => {
     await w.lock()
     await w.connect()
   }, 120_000)
+  afterEach(() => { w.supabase.trouble = null; Object.assign(w.vercel, { most: 4, bootMs: 0, refuse: {}, wrong: {} }) })
   afterAll(async () => { await w?.end(); if (made) fs.rmSync(path.dirname(screens), { recursive: true }); fs.rmSync(dir, { recursive: true, force: true }) })
 
   it('costs nothing when the owner stays here before the first machine came, or when none was given', async () => {
@@ -121,6 +122,7 @@ describe.skipIf(process.platform === 'win32')('the memory at Vercel', () => {
   it('is changed from the computer while everybody goes on working', async () => {
     const was = await box(), before = await people(), answers: number[] = []
     let on = true
+    onTestFinished(() => { on = false })
     const saving = (async () => { for (let i = 0; on; i++) { answers.push((await olive('POST', '/api/contacts', { firstName: `Busy ${i}` })).status); await new Promise(r => setTimeout(r, 150)) } })()
     w.vercel.bootMs = 2_500
     expect(await atHome(2)).toMatchObject({ status: 200, body: { memory: { gb: 4, next: 2, problem: null } } })

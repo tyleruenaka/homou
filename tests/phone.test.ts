@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../server/app.ts'
 import { activities, calls, contacts, db, files, messages, notes, notifications, settings } from '../server/db/index.ts'
 import { seed } from '../server/db/seed.ts'
@@ -233,13 +233,15 @@ describe('texts', () => {
     await online()
     const c = createContact({ name: 'Di Unsure', phone: person() })
     fake.break(/POST .*Messages/, 'lose')
-    fake.break(/GET .*Messages/, 'fail', 6)
-    timing.lookups = [60, 5]
+    fake.break(/GET .*Messages/, 'fail', Infinity)
+    const lookups = timing.lookups = Array<number>(10_000).fill(5)
     const sending = sendMessage({ contactId: c.id, channel: 'sms', body: 'maybe' })
-    await new Promise(r => setTimeout(r, 40))
-    expect(listMessages({ contactId: c.id })[0]).toMatchObject({ status: 'sending', error: expect.stringMatching(/Checking/) })
+    await vi.waitFor(() => {
+      expect(asked(/GET .*Messages/).length).toBeGreaterThan(5)
+      expect(listMessages({ contactId: c.id })[0]).toMatchObject({ status: 'sending', error: expect.stringMatching(/Checking/) })
+    }, 10_000).finally(() => { lookups.length = 0 })
     const m = await sending
-    timing.lookups = [5, 5]
+    timing.lookups = [5, 5]; fake.trouble.length = 0
     expect(m).toMatchObject({ status: 'failed', error: expect.stringMatching(/cannot go out twice/) })
     expect(await retryMessage(m.id)).toMatchObject({ status: 'sent', providerId: fake.messages[0].sid })
     expect(asked(/POST .*Messages/)).toHaveLength(1)

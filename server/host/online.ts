@@ -25,7 +25,7 @@ export type Online = {
   needed(): boolean
   workspaces(): string[]
 }
-export type Given = { restart: () => void; reach?: Reach; noRoom?: () => string | null; prepare?: (id: string) => Promise<void> }
+export type Given = { restart: () => void; reach?: Reach; noRoom?: () => string | null; unsaved?: () => string | null; prepare?: (id: string) => Promise<void> }
 
 /** What this copy knows about itself. One row in a table that belongs to the place and never goes along (pack.ts). */
 type Note = {
@@ -73,7 +73,7 @@ function closed(request: Request, why: keyof typeof CLOSED): Response {
 type Crm = { fetch: (request: Request, env: object) => Response | Promise<Response>; standStill: () => Promise<void>; wayIn: (address: string) => string; /** Tells everything that shows an address. */ moveTo: (address: string) => void; page: () => string | null; /** Open pages load anew. */ tell: () => void; end: () => void } & Pick<typeof import('../services/pages.ts'), 'nextJob' | 'answerJob'>
 
 /** `restart`: ends this program so that the host starts it anew. Needed after a new copy came in over an old one. */
-export async function online({ restart, reach, noRoom = () => null, prepare }: Given): Promise<Online> {
+export async function online({ restart, reach, noRoom = () => null, unsaved = () => null, prepare }: Given): Promise<Online> {
   const hostKey = process.env.CRM_HOST_KEY ?? '', master = Buffer.from(process.env.CRM_MASTER_KEY ?? '', 'base64'), host = process.env.CRM_HOST as HostKey
   // No key: nobody could tell the owner's computer from a stranger, so nobody gets in.
   if (hostKey.length < LEAST) return { fetch: request => closed(request, 'locked'), stop: async () => {}, needed: () => true, workspaces: () => [] }
@@ -144,7 +144,7 @@ export async function online({ restart, reach, noRoom = () => null, prepare }: G
 
   const state = (): OnlineState => ({
     phase: trouble || failed ? 'stuck' : note.phase, host, version: VERSION, data: db && !trouble ? DATA : db ? versionOf(db) : null,
-    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, since: note.since, ...(note.workspaces && { workspaces: made() }),
+    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, unsaved: unsaved(), since: note.since, ...(note.workspaces && { workspaces: made() }),
   })
   const wrong = (error: string) => no(409, error, note.phase)
 

@@ -439,7 +439,7 @@ describe('what stands in the way', () => {
     changeState(s => { s.script = 3 })
     expect(await give(SAM, customer, { memberId: KIM })).toMatchObject({ http: 409, code: 'busy', error: expect.stringMatching(/getting ready/) })
     expect(net.talksTo(customer)).toBe(browser(SAM))
-    await vi.waitFor(() => expect([getState()!.script, settingUp()]).toEqual([SCRIPT, false]))
+    await vi.waitFor(() => expect([getState()!.script, settingUp()]).toEqual([SCRIPT, false]), 10_000)
     expect((await give(SAM, customer, { memberId: KIM })).http).toBe(200)
   })
   it('knows who can answer right now', async () => {

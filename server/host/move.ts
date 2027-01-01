@@ -762,6 +762,7 @@ async function lookNow() {
   if (s) {
     learn(s)
     askedAt = 0
+    if (s.unsaved) note = `${s.unsaved} Until that is solved, your online CRM cannot save anything new.`
     const others = await Promise.all(rest().map(id => stateThere(pace.first, id).catch(() => null))), stuck = [s, ...others].find(x => x?.phase === 'stuck')
     silent = others.includes(null) ? silent + 1 : 0
     if (silent > 1) note = `One of your workspaces at ${nameOf()} does not answer right now. Nothing in it is lost, and the others go on. It starts again by itself.`

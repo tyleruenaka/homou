@@ -1,5 +1,11 @@
 # What changed
 
+## Next
+
+**Hosting**
+- At Vercel, your CRM stays open when Supabase does not answer for a while. Before, it could say that it cannot start although it was running, and open pages loaded anew.
+- When something could not be saved there yet, Homou says so and the page stays as it is, with what you are typing.
+
 ## 1.6.0
 
 **Conversations**

@@ -237,6 +237,19 @@ world('What can go wrong there', () => {
     expect((await sent).status).toBe(200)
     await w.wait(() => times(id) === 1, 'the text, afterwards')
   })
+  it('stays open while Supabase does not answer, and says what is not saved', async () => {
+    await inside()
+    const answers: number[] = []
+    w.supabase.trouble = p => (p.startsWith('/v1') ? null : 503)
+    let on = true
+    const saving = olive('POST', '/api/contacts', { firstName: 'Later' }).finally(() => { on = false })
+    for (const from = Date.now(); on || Date.now() - from < 20_000; await sleep(500)) answers.push((await olive('GET', '/api/me')).status)
+    expect(await saving).toMatchObject({ status: 503, body: { code: 'not_saved', error: 'Supabase answers with 503. What you just did is not saved yet. The CRM keeps trying.' } })
+    expect(new Set(answers)).toEqual(new Set([200]))
+    await w.wait(async () => (await w.view()).problem === 'Supabase answers with 503. Until that is solved, your online CRM cannot save anything new.', 'the computer says why')
+    w.supabase.trouble = null
+    await w.wait(async () => { const v = await w.view(); return v.up && !v.problem }, 'it is saved again')
+  }, 120_000)
   it('loses nothing when the machine is gone from one moment to the next', async () => {
     const was = await box(), who = await person('Survivor'), id = randomUUID()
     expect((await text(who, { id })).status).toBe(200)

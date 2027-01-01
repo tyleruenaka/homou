@@ -52,7 +52,7 @@ beforeEach(async () => {
   await syncNow()
   fake.requests.length = 0; await eventsSettled(); heard.length = 0
 })
-afterEach(async () => { await eventsSettled(); await fake.close(); sqlite.exec('rollback to one; release one') })
+afterEach(async () => { vi.useRealTimers(); await eventsSettled(); await fake.close(); sqlite.exec('rollback to one; release one') })
 
 describe('whose a number is', () => {
   it('belongs to one person, and is always their default, whichever one the customer knows', async () => {
@@ -202,10 +202,10 @@ describe('who rings', () => {
     await change(MAIN, { ring: [[KIM, SAM]] }); fake.requests.length = 0
     await sendRingPlans(); await sendRingPlans()
     expect(fake.requests).toEqual([])
-    member(SAM, { away_until: Date.now() + 200 })
+    member(SAM, { away_until: Date.now() + HOUR })
     await sendRingPlans()
     expect(at(MAIN).voice_url).toMatch(/\?ring=kim222$/)
-    await new Promise(r => setTimeout(r, 220)); await sendRingPlans()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR }); await sendRingPlans()
     expect(at(MAIN).voice_url).toMatch(/\?ring=kim222_sam333$/)
     // Changed over there by hand, it is put right again.
     at(MAIN).voice_url = at(MAIN).voice_url.split('?')[0]; await syncNow(); await sendRingPlans()
