@@ -51,7 +51,7 @@ async function run() {
     if (what === 'GET mine') { await stillMine(); return Response.json({ mine: true }) }
     return new Response(null, { status: 404 })
   }
-  const notSaved = () => Response.json({ error: `${trouble.now ?? 'Supabase does not answer.'} What you just did is not saved yet. The CRM keeps trying.`, code: 'not_saved' }, { status: 503, headers: { 'cache-control': 'no-store' } })
+  const notSaved = () => away(true, `${trouble.now ?? 'Supabase does not answer.'} What you just did is not saved yet. The CRM keeps trying.`)
   async function answer(request: Request, bindings: object): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/_homou/')) return SECRET.length > 20 && same(request.headers.get('authorization') ?? '', inner.authorization) ? inside(request, url) : new Response(null, { status: 404 })
@@ -86,7 +86,7 @@ async function run() {
   const { online } = await import('../../server/host/online.ts')
   const reach: Reach = (id, request) => { const { host, pathname } = new URL(request.url); request.headers.set('x-homou-host', host); return fetch(new Request(`${env.HOMOU_LINE}/${id || 'first'}${pathname}`, request)) }
   opening = online({
-    restart, reach, unsaved: () => trouble.now, prepare: async id => (await import('../../server/services/sync.ts')).makeRoom(id),
+    restart, reach, storeTrouble: () => trouble.now, prepare: async id => (await import('../../server/services/sync.ts')).makeRoom(id),
   })
   crm = await opening
   // What the start itself changed, such as an update of the data, is up before anybody sees it.

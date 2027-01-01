@@ -50,7 +50,7 @@ export type OnlineState = {
   pack: { id: string; parts: number } | null
   /** In plain words, when something is wrong. */
   note: string | null
-  unsaved?: string | null
+  storeTrouble?: string | null
   since: number
   workspaces?: string[]
 }

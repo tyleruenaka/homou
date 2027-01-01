@@ -9,7 +9,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { gunzipSync, inflateRawSync } from 'node:zlib'
 import Database from 'better-sqlite3'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { gate } from '../host/vercel/gate.ts'
 import { program } from '../server/host/program.ts'
 import type { Made } from '../server/host/types.ts'
@@ -240,13 +240,14 @@ world('What can go wrong there', () => {
   it('stays open while Supabase does not answer, and says what is not saved', async () => {
     await inside()
     const answers: number[] = []
+    onTestFinished(() => { w.supabase.trouble = null })
     w.supabase.trouble = p => (p.startsWith('/v1') ? null : 503)
     let on = true
     const saving = olive('POST', '/api/contacts', { firstName: 'Later' }).finally(() => { on = false })
     for (const from = Date.now(); on || Date.now() - from < 20_000; await sleep(500)) answers.push((await olive('GET', '/api/me')).status)
-    expect(await saving).toMatchObject({ status: 503, body: { code: 'not_saved', error: 'Supabase answers with 503. What you just did is not saved yet. The CRM keeps trying.' } })
+    expect(await saving).toMatchObject({ status: 503, body: { error: 'Supabase answers with 503. What you just did is not saved yet. The CRM keeps trying.' } })
     expect(new Set(answers)).toEqual(new Set([200]))
-    await w.wait(async () => (await w.view()).problem === 'Supabase answers with 503. Until that is solved, your online CRM cannot save anything new.', 'the computer says why')
+    await w.wait(async () => (await w.view()).problem === 'Supabase answers with 503. Your online CRM keeps its data there, and new things may not be saved until that is solved.', 'the computer says why')
     w.supabase.trouble = null
     await w.wait(async () => { const v = await w.view(); return v.up && !v.problem }, 'it is saved again')
   }, 120_000)

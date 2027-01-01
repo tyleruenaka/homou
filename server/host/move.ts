@@ -762,8 +762,8 @@ async function lookNow() {
   if (s) {
     learn(s)
     askedAt = 0
-    if (s.unsaved) note = `${s.unsaved} Until that is solved, your online CRM cannot save anything new.`
-    const others = await Promise.all(rest().map(id => stateThere(pace.first, id).catch(() => null))), stuck = [s, ...others].find(x => x?.phase === 'stuck')
+    const others = await Promise.all(rest().map(id => stateThere(pace.first, id).catch(() => null))), stuck = [s, ...others].find(x => x?.phase === 'stuck'), store = [s, ...others].find(x => x?.storeTrouble)?.storeTrouble
+    if (store) note = `${store} Your online CRM keeps its data there, and new things may not be saved until that is solved.`
     silent = others.includes(null) ? silent + 1 : 0
     if (silent > 1) note = `One of your workspaces at ${nameOf()} does not answer right now. Nothing in it is lost, and the others go on. It starts again by itself.`
     if (stuck) { if (!seen.note) console.error('[online]', stuck.note); note = stuck === s ? await reason(new Refused(s.note ?? '', 'stuck')) : `One of your workspaces at ${nameOf()} could not start. Nothing in it is lost, and the others go on. The details are in the server log.` }
