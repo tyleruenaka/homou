@@ -4,6 +4,7 @@
 
 **Hosting**
 - Moving to Vercel, updating there and coming home now and then started one machine more than needed, which was deleted again after a few minutes at most. Two of the reasons are gone.
+- What you save at the very moment your CRM at Vercel moves to its next machine, about once a night, arrives. Before, it could fail and the page loaded anew.
 - At Vercel, your CRM stays open when Supabase does not answer for a while. Before, it could say that it cannot start although it was running.
 
 ## 1.6.0

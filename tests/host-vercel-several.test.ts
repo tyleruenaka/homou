@@ -104,7 +104,7 @@ describe.skipIf(process.platform === 'win32')('several workspaces on one machine
   it('changes the machine at night, and nobody notices in any of them', async () => {
     const was = await box(), answers: string[] = []
     let on = true
-    const asking = all().map(async id => { while (on) { answers.push(`${id} ${(await olive('GET', `${at(id)}/api/me`)).status}`); await sleep(80) } }), saving = all().map(async id => { for (let i = 0; on; i++) { answers.push(`${id} ${(await olive('POST', `${at(id)}/api/contacts`, { firstName: `Night ${i}` })).status}`); await sleep(250) } })
+    const asking = all().map(async id => { while (on) { answers.push(`${id} ${(await olive('GET', `${at(id)}/api/me`)).status}`); await sleep(80) } }), saving = [...all(), ...all(), ...all(), ...all()].map(async id => { for (let i = 0; on; i++) { answers.push(`${id} ${(await olive('POST', `${at(id)}/api/contacts`, { firstName: `Night ${i}` })).status}`); await sleep(20) } })
     await renew()
     await another(was)
     await sleep(1_500)
