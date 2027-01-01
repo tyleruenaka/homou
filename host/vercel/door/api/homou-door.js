@@ -119,7 +119,9 @@ async function answer(request) {
   if (what === 'renew') {
     const gb = url.searchParams.get('memory')
     if (gb && !['2', '4'].includes(gb)) return json({ error: 'There is no such size', code: 'door' }, 400)
-    const now = await read(), there = gb && now && !now.home ? await really(now.url) : {}
+    const now = await read(), seen = url.searchParams.get('seen')
+    if (seen !== null && now && !now.home && now.box !== seen) return json({ box: now.box })
+    const there = gb && now && !now.home ? await really(now.url) : {}
     return json({ box: await start(call, now, !there || isOver(there), gb ? Number(gb) : undefined) })
   }
   if (what === 'state') {

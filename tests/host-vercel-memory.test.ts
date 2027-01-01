@@ -71,7 +71,7 @@ describe.skipIf(process.platform === 'win32')('the memory at Vercel', () => {
     await w.lock()
     await w.connect()
   }, 120_000)
-  afterEach(() => { w.supabase.trouble = null; Object.assign(w.vercel, { most: 4, bootMs: 0, refuse: {}, wrong: {} }) })
+  afterEach(() => { w.supabase.trouble = null; Object.assign(w.vercel, { most: 4, bootMs: 0, late: null, refuse: {}, wrong: {} }) })
   afterAll(async () => { await w?.end(); if (made) fs.rmSync(path.dirname(screens), { recursive: true }); fs.rmSync(dir, { recursive: true, force: true }) })
 
   it('costs nothing when the owner stays here before the first machine came, or when none was given', async () => {
@@ -294,8 +294,11 @@ describe.skipIf(process.platform === 'win32')('the memory at Vercel', () => {
   it('is asked anew when the CRM is hosted again, and never more than what was picked last', async () => {
     const { length } = w.vercel.history
     w.supabase.trouble = (p, call) => (/sync_online_swap$/.test(p) && call.body.includes('\\"home\\":true') ? 503 : null)
+    w.vercel.bootMs = 1_500
+    w.vercel.late = async () => w.vercel.history.length > length && w.wait(async () => (await note()).memory === 4, 'the first machine has taken over')
     expect((await w.begin(4)).status).toBe(200)
     await w.wait(async () => (await note()).memory === 4, 'the first machine runs')
+    Object.assign(w.vercel, { bootMs: 0, late: null })
     expect((await w.ask('POST', '/host/cancel', {})).body.phase).toBe('here')
     expect((await w.begin()).status).toBe(200)
     await w.until('away')

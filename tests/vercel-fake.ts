@@ -35,6 +35,7 @@ export class FakeVercel {
   refuse: Record<string, [status: number, code: string, message: string]> = {}
   buildMs = 100
   bootMs = 0
+  late: (() => Promise<unknown>) | null = null
   /** Domains whose DNS leads here, that somebody at Vercel has already, and that another project of this account has. */
   dns = new Set<string>(); claimed = new Set<string>(); taken = new Set<string>()
   /** Where the machines find the program. */
@@ -206,7 +207,7 @@ export class FakeVercel {
     try {
       const still = this.live.files.get(`public${url.pathname}`)
       if (still) { res.writeHead(200); return void res.end(still) }
-      if (url.pathname === '/api/homou-door') return await end(await run(url, headers))
+      if (url.pathname === '/api/homou-door') { const said = await run(url, headers); if (url.search === '?do=state') await this.late?.(); return await end(said) }
       const said = await one.middleware(new Request(url, { method: req.method, headers })), to = said.headers.get('x-middleware-rewrite')
       if (!to) return await end(said)
       const inner = new Headers()

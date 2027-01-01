@@ -118,8 +118,8 @@ async function door<T>(address: string, secret: string, what: string, method = '
   const res = await knock(address, secret, what, method)
   return res?.ok ? res.said as T : null
 }
-async function startNext(address: string, secret: string, gb?: number): Promise<string | null> {
-  const said = (await knock(address, secret, `renew${gb ? `&memory=${gb}` : ''}`, 'POST'))?.said as No & { box?: string }
+async function startNext(address: string, secret: string, gb?: number, seen?: string): Promise<string | null> {
+  const said = (await knock(address, secret, `renew${gb ? `&memory=${gb}` : ''}${seen === undefined ? '' : `&seen=${seen}`}`, 'POST'))?.said as No & { box?: string }
   if (said?.code === 'busy') throw new AppError(`A machine with ${said.memory} GB is already starting at Vercel. Try again in a few minutes.`, { status: 409, code: 'busy' })
   if (said?.code === 'supabase') throw noStore()
   if (![400, 402, 403, 422].includes(said?.status ?? 0)) return said?.box ?? null
@@ -222,7 +222,7 @@ async function put(plan: Plan, say: (line: string) => void, keep: (parts: Record
     if (came && look!.alive?.open && look!.alive.version === plan.version && look!.now!.memory === (plan.memory ?? look!.now!.memory)) break
     // The address leads to the new door a moment after it is ready. Asked again while the machine is not the CRM yet, in case it is gone already.
     if (look && right(look) && (!asked || (Date.now() - asked > patience && (!came || look.alive?.open)))) {
-      const box = await startNext(parts.address, secret, plan.memory).catch((err: AppError) => { if (['busy', 'supabase'].includes(err.code) || Date.now() - from < patience) return null; throw err })
+      const box = await startNext(parts.address, secret, plan.memory, look.now?.box ?? '').catch((err: AppError) => { if (['busy', 'supabase'].includes(err.code) || Date.now() - from < patience) return null; throw err })
       if (box) { note({ box }); asked = Date.now() }
     }
     if (Date.now() - from > timing.start) throw new AppError(look?.alive?.trouble ?? 'It is up at Vercel, but the CRM has not started there yet. Try again in a few minutes, it goes on where it stopped.', { status: 504, code: 'slow' })
