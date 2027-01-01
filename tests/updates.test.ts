@@ -28,6 +28,7 @@ type Model = ReturnType<typeof tableList>['tables']
 const JOURNAL = (JSON.parse(fs.readFileSync(path.join(MIGRATIONS, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; when: number; tag: string }[] }).entries, LAST = JOURNAL.at(-1)!
 const modelFile = (tag: string) => path.join(VERSIONS, `${tag}.json`)
 const modelOf = (tag: string) => JSON.parse(fs.readFileSync(modelFile(tag), 'utf8')) as Model
+const BETWEEN = process.env.UPDATES === 'between', mine = (j: { idx: number }) => j.idx % 2 === (BETWEEN ? 0 : 1)
 const temp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `crm-${name}-`))
 const folders: string[] = []
 afterAll(() => { for (const f of folders) fs.rmSync(f, { recursive: true, force: true }) })
@@ -199,7 +200,7 @@ async function supabaseAt(version: number, db: Database.Database, model: Model, 
 }
 const shared = JOURNAL.filter(j => fs.existsSync(modelFile(j.tag)))
 
-describe('nobody forgets a step', () => {
+if (!BETWEEN) describe('nobody forgets a step', () => {
   it('has the same tables in schema.ts and in the migrations', () => {
     const db = new Database(':memory:'), name = (c: SQLiteColumn) => (c.keyAsName ? toSnakeCase(c.name) : c.name)
     take(db, STEPS)
@@ -255,7 +256,7 @@ describe('nobody forgets a step', () => {
 })
 
 describe('from every earlier version', () => {
-  it.each(JOURNAL.slice(2, -1).map(j => [j.tag, j.when]))('%s: a full database goes through, and a new Supabase gets all of it', async (_, version) => {
+  it.each(JOURNAL.slice(2, -1).filter(mine).map(j => [j.tag, j.when]))('%s: a full database goes through, and a new Supabase gets all of it', async (_, version) => {
     const { dir, db } = folderAt(version)
     db.close()
     const c = await start({}, dir)
@@ -267,7 +268,7 @@ describe('from every earlier version', () => {
     await expectSame(c)
   })
 
-  it.each(shared.slice(0, -1).map(j => [j.tag, j.when]))('%s: a full Supabase goes along, with what this computer had not heard of and what it had not sent', async (tag, version) => {
+  it.each(shared.slice(0, -1).filter(mine).map(j => [j.tag, j.when]))('%s: a full Supabase goes along, with what this computer had not heard of and what it had not sent', async (tag, version) => {
     const model = modelOf(tag), fresh = await freshAnatomy()
     await empty()
     const { dir, db } = folderAt(version)
@@ -291,7 +292,7 @@ describe('from every earlier version', () => {
   })
 })
 
-describe('0006, campaigns and workflows are one thing', () => {
+if (!BETWEEN) describe('0006, campaigns and workflows are one thing', () => {
   it.each(['0004', '0005'])('comes out the same on two computers and in Supabase, whichever of them brings it, from %s', async version => {
     const from = JOURNAL.find(j => j.tag.startsWith(version))!, dir = temp('old'), other = temp('old'), db = new Database(path.join(dir, 'crm.db')), at = 1_798_107_356_027, uuid = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-dddddddddddd`
     folders.push(dir, other)
@@ -378,7 +379,7 @@ describe('0006, campaigns and workflows are one thing', () => {
   })
 })
 
-describe('0013, folders', () => {
+if (!BETWEEN) describe('0013, folders', () => {
   it('says bounced where it said that emails came back, and leaves every other text alone', async () => {
     const { dir, db } = folderAt(JOURNAL[12].when), set = (table: string, column: string, full: string, bare: string) => { const ids = db.prepare(`select id from "${table}" order by rowid`).pluck().all(); [full, bare].forEach((text, i) => db.prepare(`update "${table}" set ${column} = ? where id = ?`).run(text, ids[i])) }
     set('mailboxes', 'paused_reason', '6 of its last 40 emails came back', 'You paused it when an email came back')
@@ -401,7 +402,7 @@ describe('0013, folders', () => {
   })
 })
 
-describe('the database on this computer', () => {
+if (!BETWEEN) describe('the database on this computer', () => {
   /** The bytes of the database, as another program would find them. */
   const content = (dir: string) => { const db = new Database(path.join(dir, 'crm.db'), { readonly: true }); try { return Object.fromEntries((db.prepare(`select name from pragma_table_list where schema = 'main' and type = 'table' and name not glob 'sqlite*'`).pluck().all() as string[]).map(t => [t, db.prepare(`select * from "${t}"`).all()])) } finally { db.close() } }
   const last = JOURNAL.at(-1)!.when
@@ -562,9 +563,9 @@ describe('a connected Supabase', () => {
   const data = async () => (await there('select data from crm._meta'))[0].data
   /** Lets time go by at Supabase and on these computers. */
   const later = async (ms: number, ...list: Computer[]) => { await project.db.exec(`update crm._holder set beat_at = beat_at - interval '${ms} milliseconds'; update crm._devices set joined_at = joined_at - interval '${ms} milliseconds'; update crm._meta set closing_at = closing_at - interval '${ms} milliseconds'`); for (const c of list) c.duties.age(ms) }
-  const calls = (name: string) => fake.count(new RegExp(`${name}$`))
+  const calls = (name: string) => fake.count(new RegExp(`${name}$`)), first = (BETWEEN ? () => {} : it) as typeof it
 
-  it('has exactly the same in it after an update as a new project would', async () => {
+  first('has exactly the same in it after an update as a new project would', async () => {
     const fresh = await freshAnatomy(next)
     await empty()
     const c = await update(await one())
@@ -594,7 +595,7 @@ describe('a connected Supabase', () => {
     expect(fake.calls.map(x => x.path.split('/').at(-1))).toEqual(['sync_pull'])
   })
 
-  it('reads nothing again when a version only adds something', async () => {
+  first('reads nothing again when a version only adds something', async () => {
     const adds = { folder: folderWith('CREATE TABLE `gadgets` (`id` text PRIMARY KEY NOT NULL, `size` integer DEFAULT 3 NOT NULL);--> statement-breakpoint\nALTER TABLE `tags` ADD `shared` integer DEFAULT false NOT NULL;'), schema: (real: typeof schema) => ({ ...real, gadgets: sqliteTable('gadgets', { id: id(), size: integer().notNull().default(3) }), tags: (futureSchema(real) as any).tags }) }
     const fresh = await freshAnatomy(adds)
     await empty()
@@ -607,7 +608,7 @@ describe('a connected Supabase', () => {
     expect(await anatomy()).toEqual(fresh)
   })
 
-  it('leaves alone what you added to it yourself', async () => {
+  first('leaves alone what you added to it yourself', async () => {
     const a = await one()
     await there(`alter table crm.contacts add column my_note text`)
     await there(`create table crm.my_list (id int primary key)`)
@@ -620,7 +621,7 @@ describe('a connected Supabase', () => {
     expect(c.problem()).toBeNull()
   })
 
-  it('comes out the same wherever it is cut off, and older computers never see half of it', async () => {
+  first('comes out the same wherever it is cut off, and older computers never see half of it', async () => {
     const run = async (cut: number, how: 'drop' | 'forget') => {
       await empty()
       const { dir, db } = folderAt(LAST.when)
@@ -651,7 +652,7 @@ describe('a connected Supabase', () => {
     expect(count).toBeGreaterThan(12)
   }, 600_000)
 
-  it('starts over when something is changed by hand while it is under way', async () => {
+  first('starts over when something is changed by hand while it is under way', async () => {
     const c = await update(await one())
     let done = false
     fake.trouble = p => { if (p.endsWith('sync_stage') && !done) { done = true; void project.db.exec(`update crm.contacts set first_name = 'By hand'; insert into crm.stages (id, pipeline_id, name, probability) values ('s2', 'p', 'Late', 20)`) } return null }
@@ -662,6 +663,7 @@ describe('a connected Supabase', () => {
     expect(c.all('select id, probability from stages order by id')).toEqual([{ id: 's', probability: 11 }, { id: 's2', probability: 21 }])
   })
 
+  if (!BETWEEN) return
   it('stops an older computer before it writes anything, and takes its changes in once it is updated', async () => {
     const { a, b } = await two(), a2 = await update(a)
     b.sqlite.exec(`insert into templates (id, name, channel, updated_at) values ('late', 'Late', 'sms', 5); update contacts set city = 'Oslo'; insert into stages (id, pipeline_id, name, probability) values ('s3', 'p', 'Mine', 30)`)
@@ -1093,7 +1095,7 @@ describe('a connected Supabase', () => {
   })
 })
 
-describe('the functions in Supabase', () => {
+if (!BETWEEN) describe('the functions in Supabase', () => {
   const ask = async (name: string, p: object, key = project.secret) => { const res = await fetch(`${fake.url}/project/${project.ref}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: key, 'content-type': 'application/json', 'content-profile': 'crm' }, body: JSON.stringify({ p }) }); return { status: res.status, body: await res.json().catch(() => null) } }
   const bad = `create or replace function crm._now() returns bigint language sql volatile set search_path = '' as $$ select 42::bigint $$`
   const clock = async () => Number((await there('select crm._now() n'))[0].n)

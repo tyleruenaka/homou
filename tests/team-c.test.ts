@@ -1,11 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sqlite } from '../server/db/index.ts'
 import { eventsSettled, onEvent, runAs, type CrmEvent } from '../server/lib/bus.ts'
 import { ruleOf } from '../server/lib/rights.ts'
 import { getSetting, removeSetting, setSetting } from '../server/lib/settings.ts'
 import { hoursSettings, SCRIPT, VOICE_FUNCTION } from '../server/providers/twilio-function.ts'
 import { changeState, getState, identityOf, timing, useFakeTwilio } from '../server/providers/twilio-api.ts'
-import { sendRingPlans } from '../server/providers/twilio-setup.ts'
+import { sendRingPlans, settingUp } from '../server/providers/twilio-setup.ts'
 import { syncNow } from '../server/providers/twilio-sync.ts'
 import { releaseResults, setResult } from '../server/services/call-results.ts'
 import { eyesOf, memberOf, savePerson } from '../server/services/members.ts'
@@ -269,8 +269,7 @@ describe('the script stored at Twilio', () => {
     member(KIM, { status: 'active' })
     // Until it is there Kim could not call, so she hears that instead of silence.
     expect(await say(KIM, 'GET', '/token')).toMatchObject({ status: 409, code: 'busy' })
-    await new Promise(r => setTimeout(r, 100))
-    expect([getState()!.script, service.files.length]).toEqual([SCRIPT, before + 2])
+    await vi.waitFor(() => expect([getState()!.script, service.files.length, settingUp()]).toEqual([SCRIPT, before + 2, false]), 10_000)
     expect((await say(KIM, 'GET', '/token')).status).toBe(200)
   })
 })

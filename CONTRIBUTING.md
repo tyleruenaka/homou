@@ -79,7 +79,7 @@ Everybody gets your change by themselves with the update: the database on their 
 1. Change `server/db/schema.ts` and run `npm run db:generate`. Records to convert? Add the SQL for it at the end of the new file in `server/db/migrations`. Too much for SQL? A line `SELECT in_code('name');` runs a function from `IN_CODE` in `server/db/update.ts` at that place, inside the same transaction. The rules below count for it too.
 2. Run `npm test` once. It writes `tests/versions/<your migration>.json`. Commit that too.
 
-That is all. `tests/updates.test.ts` takes a full database and a full Supabase of every earlier version through your change and compares every record. It also fails when a step is missing, and says which.
+That is all. `tests/updates.test.ts` and `tests/updates-between.test.ts`, which runs the other half of it, take a full database and a full Supabase of every earlier version through your change and compare every record. They also fail when a step is missing, and say which.
 
 - The same migration runs on several computers and on a copy of what is in Supabase. It has to come out the same everywhere: no `random()`, no current time, no `rowid`. Work ids and times out from what is in the records.
 - Renaming and dropping is fine. Never change a primary key, and never edit a migration that is already out: write another one.

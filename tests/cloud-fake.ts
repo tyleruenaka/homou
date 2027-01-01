@@ -87,7 +87,8 @@ export class FakeCloudflare {
   /** The clock at Cloudflare compared to this one. */
   private jobs: Promise<unknown>[] = []
   private dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-cloudflare-'))
-  private server = http.createServer((req, res) => void this.answer(req, res))
+  private answering = new Set<Promise<void>>()
+  private server = http.createServer((req, res) => { const job: Promise<void> = this.answer(req, res).finally(() => this.answering.delete(job)); this.answering.add(job) })
   url = ''
 
   async start(port = 0) {
@@ -96,7 +97,7 @@ export class FakeCloudflare {
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`
     return this
   }
-  stop() { this.server.closeAllConnections(); this.server.close(); fs.rmSync(this.dir, { recursive: true, force: true }) }
+  async stop() { this.server.closeAllConnections(); this.server.close(); await Promise.allSettled(this.answering); fs.rmSync(this.dir, { recursive: true, force: true }) }
 
   addAccount(name = 'Test account', opts: Partial<Pick<Account, 'subdomain' | 'verified'>> = {}) {
     const account: Account = { id: randomUUID().replaceAll('-', ''), name, subdomain: null, verified: true, workers: new Map(), databases: new Map(), files: new Map(), domains: [], card: true, agreed: true, bought: new Map(), flows: new Map(), charged: [], ...opts }
