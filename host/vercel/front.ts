@@ -13,12 +13,12 @@ import { nowhere } from '../../server/host/page.ts'
 import { AGAIN, away, DONE, REPLACED, type Alive, type News, type Order } from './between.ts'
 
 const { env } = process, SECRET = env.HOMOU_DOOR ?? '', ADDRESS = new URL(env.HOMOU_ADDRESS!)
-const HOLD = 55_000, PATIENCE = 60_000, LONG = 60_000, SOON = 10_000
+const HOLD = 55_000, PATIENCE = 60_000, LONG = 60_000, SOON = 10_000, MOMENT = 1_000
 const isSecret = (said: string | undefined) => SECRET.length > 20 && same(said ?? '', SECRET)
 const within = <T>(job: Promise<T>, ms = HOLD): Promise<T | null> => Promise.race([job, sleep(ms, null, { ref: false })])
 
 type Room = { id: string; child: ChildProcess | null; at: number | null; port: PromiseWithResolvers<number>; stage: 'begins' | 'warm' | 'open'; falls: number; mute: number; down: number; stopped: number }
-const rooms = new Map<string, Room>(), folderOf = (id: string) => path.join(env.CRM_DATA_DIR!, id && `workspaces/${id}`), opened = Promise.withResolvers<true>()
+const rooms = new Map<string, Room>(), folderOf = (id: string) => path.join(env.CRM_DATA_DIR!, id && `workspaces/${id}`), opened = Promise.withResolvers<true>(), handed = new Set<ServerResponse>()
 let next: string | null = null, leaving: Promise<void> | null = null, left = 0
 
 function open(id: string): Room {
@@ -54,6 +54,7 @@ function start(room: Room) {
   child.on('error', err => { console.error('[front]', err); if (!child.pid) over(1) })
 }
 const leave = () => (leaving ??= (async () => {
+  for (const from = Date.now(); Date.now() - from < MOMENT && [...handed].some(res => !res.headersSent); await sleep(10));
   const all = [...rooms.values()].filter(r => r.child)
   for (const { child } of all) if (child!.connected) child!.send({ leave: true } satisfies Order)
   for (; all.some(r => r.child); await sleep(50)) for (const { child, stopped } of all) if (child && stopped && Date.now() - stopped > PATIENCE && all.some(r => r.stopped && !r.child)) child.kill('SIGKILL')
@@ -101,7 +102,10 @@ async function isUp(room: Room) {
 async function bring(req: IncomingMessage, res: ServerResponse, id: string, to: string, headers: string[]) {
   const port = leaving && !rooms.get(id)?.child ? null : open(id).at ?? await within(open(id).port.promise)
   if (!port) return send(res, away(isData(req)))
-  if (!res.destroyed) pass(req, res, { host: '127.0.0.1', port, path: to }, headers)
+  if (res.destroyed) return
+  handed.add(res)
+  res.on('close', () => handed.delete(res))
+  pass(req, res, { host: '127.0.0.1', port, path: to }, headers)
 }
 async function passOn(req: IncomingMessage, res: ServerResponse) {
   const { protocol, hostname, port, host } = new URL(next!)
