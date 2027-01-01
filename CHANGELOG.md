@@ -5,6 +5,9 @@
 **Hosting**
 - At Vercel, your CRM stays open when Supabase does not answer for a while. Before, it could say that it cannot start although it was running.
 
+**Contacts**
+- Segments and Projects are always in the sidebar, each with a page of its own. Before, they only came once you had made one.
+
 ## 1.6.0
 
 **Conversations**

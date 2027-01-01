@@ -14,7 +14,7 @@ export function ProjectSwitcher() {
       <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" aria-label={`Project: ${project?.name ?? 'All projects'}. Switch`} className="w-full justify-start gap-2 px-2 font-normal text-muted-foreground"><FolderKanban /><span className="truncate">{project?.name ?? 'All projects'}</span><ChevronsUpDown className="ml-auto opacity-50" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-96 min-w-52">
         <DropdownMenuRadioGroup value={project?.id ?? ALL} onValueChange={id => setProjectId(id === ALL ? null : id)}><DropdownMenuRadioItem value={ALL}>All projects</DropdownMenuRadioItem>{open.map(p => <DropdownMenuRadioItem key={p.id} value={p.id}><span className="truncate">{p.name}</span></DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-        {may && <><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/segments?tab=projects"><Settings2 />Edit projects</Link></DropdownMenuItem></>}
+        {may && <><DropdownMenuSeparator /><DropdownMenuItem asChild><Link to="/projects"><Settings2 />Edit projects</Link></DropdownMenuItem></>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

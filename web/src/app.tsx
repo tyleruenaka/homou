@@ -91,7 +91,7 @@ setTimeout(fetchAhead, 1500)
 const router = createBrowserRouter([{
   element: <FirstRun><PhoneProvider><Shell /></PhoneProvider></FirstRun>, errorElement: <RouteError />,
   children: [
-    page('/', Home), page('/chat/:id?', Chat, 'ai'), page('/leads', FindLeads, 'leads'), page('/segments', Segments), page('/conversations/:id?', Conversations), page('/contacts', Contacts), page('/contacts/:id', Contact), page('/companies', Companies), page('/companies/:id', Company),
+    page('/', Home), page('/chat/:id?', Chat, 'ai'), page('/leads', FindLeads, 'leads'), page('/segments', Segments), page('/projects', Segments), page('/conversations/:id?', Conversations), page('/contacts', Contacts), page('/contacts/:id', Contact), page('/companies', Companies), page('/companies/:id', Company),
     page('/opportunities', Opportunities), page('/calendar', CalendarPage), page('/tasks', Tasks), page('/workflows', Workflows, 'automations', 'bulk'), page('/workflows/new', NewAutomation, 'automations'), page('/workflows/:id', WorkflowPage, 'automations'), page('/agents', Agents, 'automations'), page('/agents/:id', Agent, 'automations'),
     page('/review', Approvals), page('/reports/:id?', Reports, 'reports'), page('/files', Files), page('/sites', Sites), page('/sites/new', NewSite, 'setup'), page('/sites/:id', SitePage), page('/forms', Forms), page('/forms/:id', FormPage), page('/settings', Settings), page('/settings/phone/registration', Registration), page('/settings/:section', Settings),
     { path: '/campaigns/*', element: <Moved /> }, { path: '/automations/*', element: <Moved /> },

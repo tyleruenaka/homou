@@ -1,10 +1,9 @@
 import { FolderKanban, Plus, Search, Target } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { ProjectView, SegmentView } from '@shared/types'
 import { hasWords } from '@shared/words'
 import { EmptyState, Page } from '@/components/app/page'
 import { SearchInput } from '@/components/app/search-input'
-import { TabBar, TabButton } from '@/components/app/tab-bar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Kind } from '@/features/projects/data'
@@ -20,12 +19,11 @@ const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-x-4 px-4 @
 type Shown = { q: string; set: (patch: Record<string, string | null>) => void; may: boolean }
 
 export default function SegmentsPage() {
-  const [params, setParams] = useSearchParams(), navigate = useNavigate(), may = useMay()('setup'), { projects } = useActiveProject(), { data: segments } = useSegments()
-  const kind: Kind = params.get('tab') === 'projects' ? 'projects' : 'segments', shown: Shown = { q: params.get('q') ?? '', may, set: patch => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
+  const [params, setParams] = useSearchParams(), may = useMay()('setup')
+  const kind: Kind = useLocation().pathname === '/projects' ? 'projects' : 'segments', shown: Shown = { q: params.get('q') ?? '', may, set: patch => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
   return (
-    <Page title="Segments" flush actions={may && <Button size="sm" onClick={() => shown.set({ new: '1' })}><Plus />{kind === 'projects' ? 'New project' : 'New segment'}</Button>}>
+    <Page title={kind === 'projects' ? 'Projects' : 'Segments'} flush actions={may && <Button size="sm" onClick={() => shown.set({ new: '1' })}><Plus />{kind === 'projects' ? 'New project' : 'New segment'}</Button>}>
       <div className="flex h-full flex-col">
-        <TabBar aria-label="Segments and projects"><TabButton active={kind === 'segments'} count={segments?.length} onClick={() => void navigate('/segments')}>Segments</TabButton><TabButton active={kind === 'projects'} count={projects.length} onClick={() => void navigate('/segments?tab=projects')}>Projects</TabButton></TabBar>
         {kind === 'projects' ? <ProjectList {...shown} open={params.get('open')} /> : <SegmentList {...shown} open={params.get('open')} />}
       </div>
       <NewGroup kind={kind} open={may && params.get('new') === '1'} onClose={() => shown.set({ new: null })} onMade={id => shown.set({ new: null, open: id })} />

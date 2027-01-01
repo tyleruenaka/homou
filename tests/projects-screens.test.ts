@@ -185,10 +185,10 @@ describe('the page of segments', () => {
   })
   it('does not switch to a project it made, and can archive, delete and bring one back', async () => {
     const status = () => sqlite.prepare('select status from projects where id = ? and deleted_at is null').pluck().get(P), pick = async (what: string) => { await click(named('More for Roofs')); await click(named(what)) }
-    await show(await segments(), '/segments?tab=projects&new=1')
+    await show(await segments(), '/projects?new=1')
     await fill(document.getElementById('group-name')!, 'Solar'); await click(named('Add project'))
     expect(last('POST', '/projects')).toEqual({ name: 'Solar' }); expect(last('PUT', '/prefs/active_project')).toBeUndefined()
-    await act(async () => root!.unmount()); document.body.innerHTML = ''; await show(await segments(), '/segments?tab=projects')
+    await act(async () => root!.unmount()); document.body.innerHTML = ''; await show(await segments(), '/projects')
     await pick('Archive'); expect(status()).toBe('archived')
     await pick('Bring back'); expect(status()).toBe('active')
     await pick('Delete'); expect(status()).toBeUndefined()

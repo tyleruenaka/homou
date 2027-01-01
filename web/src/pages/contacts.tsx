@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Download, Phone, Plus, Send, Target, Upload, UserRoundSearch, Users, X, Zap } from 'lucide-react'
+import { Copy, Ellipsis, Download, Phone, Plus, Send, Upload, UserRoundSearch, Users, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { NO_VALUE_OPERATORS } from '@shared/conditions'
@@ -134,7 +134,6 @@ export default function ContactsPage() {
             {may('bulk') && <DropdownMenuItem disabled={!total} onSelect={() => setDialog('people')}><Zap />Add {narrowed || list || cold || whoseHere ? 'this list' : 'everyone'} to automation</DropdownMenuItem>}
             {may('calls') && <DropdownMenuItem disabled={!total} onSelect={() => setDialog('calls')}><Phone />Call {narrowed || list || cold || whoseHere ? 'this list' : 'everyone'} one by one</DropdownMenuItem>}
             {may('delete') && <DropdownMenuItem onSelect={() => setDialog('duplicates')}><Copy />Find duplicates</DropdownMenuItem>}
-            {may('setup') && !me?.groups && <DropdownMenuItem asChild><Link to="/segments"><Target />Segments and projects</Link></DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
         {may('write') && <Button size="sm" title="Add contact (N)" onClick={add}><Plus /><span className="@max-[25rem]:sr-only">Add contact</span></Button>}
