@@ -1,6 +1,6 @@
 # What changed
 
-## Next
+## 1.6.0
 
 **Conversations**
 - "Please stop", "wrong number, stop" and other clear ways to say it turn texts off like STOP does, and end emails too. "Remove my number" turns off texts only. When something else is said with it, such as "Stop! That sounds amazing", it is left for you to read. What stands below a reply is not taken for their own words, also when their email program speaks German, French, Spanish, Italian, Dutch or Portuguese.
@@ -17,14 +17,19 @@
 **Home**
 - While sample data is loaded, Home says so and removes all of it with one button. Notifications about the made-up people go too. Your own contacts and what belongs to them stay. What you added to a made-up contact goes with it.
 
-**Agents, MCP and organization**
-- **Connect other AI apps and your own scripts:** create a token under Settings, API & MCP, pick your app, such as Claude Code, Codex, Cursor or VS Code, and paste the text it shows. It can do what you can do, texts and emails included, and keeps to who agreed to texts and to your never-email list. Choose "Ask me first" and whatever sends, deletes or starts something waits under For review until you say yes. No token can buy anything, change a password or change your team.
+**Other AI apps**
+- **Connect Claude Code, Codex, Cursor, VS Code or a script of your own:** create a token under Settings, API & MCP, pick your app and paste the text it shows. It can do what you can do, texts and emails included, and keeps to who agreed to texts and to your never-email list. Choose "Ask me first" and whatever sends, deletes or starts something waits under For review until you say yes. No token can buy anything, change a password or change your team.
+
+**Contacts**
 - **Projects and segments:** for more than one product, or for several kinds of customers. Put contacts, companies, opportunities and pipelines into a project or a segment, one by one or many at once, and look at one project or at all of them. Every list says which one it shows. You find them in the menu of Contacts, under "Segments and projects". Until you make one, nothing looks different.
-- **For developers:** an MCP server at `POST /api/mcp` with 15 tools, one of them `homou_request` for every other route, and the whole API at `/api` with the same token. What a token may do is in docs/api.md, "Personal API tokens".
-- **Contact locks and permanent SHA-256 never-email entries:** lock a contact for 24 hours from the contact profile, the "..." menu of a conversation or `/api/locks`. Everybody sees who did it and until when. What you write by hand still goes out. Teammates, AI and tools are stopped, automations wait and then go on where they were, and planned messages fail with "Failed due to contact lock" and keep the Retry button. It holds on every computer that shares the CRM. Permanent (`sticky`) never-email entries can store SHA-256 digests.
-- **Faster pipeline counts, paged deals, and domain lookup:** `POST /api/opportunities/counts` counts in SQL, `POST /api/opportunities/query` accepts `limit` and `offset`, and `GET /api/companies/existing` also finds a company by its `domain`.
-- **CSV files through the server do what the import on screen does:** they find your own fields, further emails and phone numbers, and nobody who opted out comes in as reachable. Companies are never mixed up because both have a page on facebook.com, and the answer names everyone who was left as they were.
-- **Server CSV, live event stream, and out-of-office fallback:** import and export contacts and companies as CSV from the server, follow `{ topic, ts }` updates on `GET /api/events/stream`, and read from an out-of-office answer when somebody is back, also without AI, if it clearly says so.
+- **Lock a contact for 24 hours** when only you should write to them, from their page or the "..." menu of a conversation. Everybody sees who did it and until when. Teammates, AI and tools are stopped, automations wait and then go on where they were, and a planned message that comes due is not sent and keeps the Retry button. It holds on every computer that shares the CRM.
+- When an out-of-office answer clearly says when somebody is back, automations wait until then, also without AI.
+
+**For developers**
+- An MCP server at `POST /api/mcp` with 15 tools, one of them `homou_request` for every other route, and the whole API at `/api` with the same token. What a token may do is in docs/api.md, "Personal API tokens".
+- Contacts and companies go in and out as CSV files through the server, with your own fields and further emails and phone numbers. Nobody who opted out comes in as reachable, and the answer names everyone who was left as they were.
+- `GET /api/events/stream` tells what changed as it happens. `POST /api/opportunities/counts` counts a pipeline, `POST /api/opportunities/query` takes `limit` and `offset`, and `GET /api/companies/existing` also finds a company by its `domain`.
+- Never-email entries can be permanent (`sticky`) and can be stored as a SHA-256 digest, so the address itself is not kept.
 
 ## 1.5.0
 
