@@ -3,6 +3,7 @@
 ## Next
 
 **Hosting**
+- Moving to Vercel, updating there and coming home no longer start a machine nobody needs. It was deleted again after a moment or a few minutes.
 - At Vercel, your CRM stays open when Supabase does not answer for a while. Before, it could say that it cannot start although it was running.
 
 ## 1.6.0
