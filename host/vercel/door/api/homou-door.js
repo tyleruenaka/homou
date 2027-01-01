@@ -46,6 +46,8 @@ async function wake(call, made) {
 }
 /** Starts the next one. Its name is its number, so however many ask at once, there is one. */
 async function start(call, now, over, asked) {
+  const isHome = async () => now && !now.home && (await read())?.home
+  if (await isHome()) return null
   const { next } = await machines(call, now), there = next && await lookUp(call, next.name), age = there && Date.now() - there.sandbox.createdAt, gb = asked ?? now?.memory ?? 2, isOther = made => asked && made.session.memory !== asked * 1024
   // It never got to be the CRM.
   const lost = there && (there.sandbox.status !== 'running' || age > 5 * 60_000 || (over && (isOther(there) || (age > BOOTS && !await really(urlOf(there))))))
@@ -56,7 +58,7 @@ async function start(call, now, over, asked) {
     // Somebody else was quicker, or only the answer got lost.
   }).catch(async err => { const there = await lookUp(call, box); if (there) return there; throw err })
   if (lost) await drop(call, next.name)
-  if (now && !now.home && (await read())?.home) { await drop(call, box); return null }
+  if (await isHome()) { await drop(call, box); return null }
   await wake(call, made)
   if (isOther(made)) throw Object.assign(new Error('One of another size is on its way'), { what: 'busy', memory: made.session.memory / 1024 })
   return box

@@ -116,3 +116,22 @@ it('goes on with the machine it knows at Vercel while Supabase does not answer',
     expect(await to()).toBe(503)
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() }
 })
+
+it('starts no machine at Vercel when the CRM went home while the door was still asking', async () => {
+  vi.stubEnv('HOMOU_DOOR', 'secret')
+  vi.stubEnv('HOMOU_SUPABASE', '{"url":"https://supabase.example.com","key":"key"}')
+  const asked: string[] = []
+  let home = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
+    if (url.endsWith('/sync_online')) return Response.json({ n: 1, value: JSON.stringify({ epoch: 1, box: 'homou-1', url: 'https://machine.example.com', home }) })
+    if (url.endsWith('/_homou/alive')) { home = true; return new Response(null, { status: 502 }) }
+    return Response.json({ sandboxes: [] })
+  })
+  try {
+    const { default: { fetch: door } } = await import('../host/vercel/door/api/homou-door.js' as string) as { default: { fetch: (request: Request) => Promise<Response> } }
+    expect((await door(new Request('https://crm.example.com/api/homou-door?do=home', { method: 'POST', headers: { authorization: 'Bearer secret' } }))).status).toBe(503)
+    expect(asked).toContain('GET /_homou/alive')
+    expect(asked.filter(a => a.includes('/sandboxes'))).toEqual([])
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs() }
+}, 20_000)
