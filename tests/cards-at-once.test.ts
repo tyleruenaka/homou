@@ -77,6 +77,7 @@ it.each(FAKES)('%s', async company => {
 it('Google', async () => {
   expect(await google.connect(app)).toMatchObject({ state: 'connected' })
   await shows('google', 'on')
+  await inAccount(MAIN, checkGoogle)
   // What goes wrong later shows at once too.
   google.trouble(/./, 'drop', 999)
   for (let i = 0; i < 2; i++) await inAccount(MAIN, checkGoogle)
