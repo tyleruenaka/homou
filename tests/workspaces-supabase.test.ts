@@ -306,6 +306,7 @@ describe('workspaces on two computers with one Supabase', () => {
   it('cannot be deleted while nobody knows which data in Supabase is right', async () => {
     a.inside('', db => db.exec(`update sync_state set value = json_set(value, '$.apart', 'replaced') where key = 'link'`))
     await a.stop(); await a.start()
+    await expect.poll(async () => (await a.ask(cafe, 'GET', '/health')).status, SOON).toBe(200)
     expect(await a.ask(cafe, 'POST', '/workspaces/delete', { confirm: 'Harbor Cafe' })).toMatchObject({ status: 409, body: { code: 'supabase', error: expect.stringContaining('Choose which data to go on with') } })
     await a.stop()
     a.inside('', db => db.exec(`update sync_state set value = json_remove(value, '$.apart') where key = 'link'`))
