@@ -19,6 +19,9 @@
 - An opportunity is always in the project of its contact. Move one of them and the other goes along. A pipeline has no project of its own any more.
 - Segments and Projects moved from the sidebar into Settings, under Contacts. Old links still lead there.
 
+**Supabase**
+- When tables in Supabase were deleted and made again, the CRM could now and then take its own repair for the data of another computer. It then stopped keeping things in step and asked which data is right. It goes on by itself now.
+
 ## 1.6.1
 
 **Hosting**

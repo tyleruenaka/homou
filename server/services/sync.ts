@@ -24,7 +24,7 @@ import { removeGone } from './delete-workspace.ts'
 import { bringHere } from './workspaces.ts'
 import { holderIsOlder, isWaitedFor, mine, missingHere, resetDuty, startOfDay, theHolder, thisComputer, want, workHere, workState } from '../sync/duty.ts'
 import { forgetAttempt } from '../sync/convert.ts'
-import { forgetLive, live, logEverything, startEngine, syncIdle, syncNow, waiting } from '../sync/engine.ts'
+import { forgetLive, live, logEverything, startEngine, syncNow, waiting, whileStill } from '../sync/engine.ts'
 import { filesTooBig, filesWaiting } from '../sync/files.ts'
 import { access, link, RENEW, renewKey, saveLink, SECRET, setLink, setStandby } from '../sync/state.ts'
 import { cleanToken, createProject, emptyOut, listObjects, listProjects, lookInside, NEWER, newSecret, PUBLIC_BUCKET, removeObjects, rpc, SCHEMA, setUp, SupabaseError, TAKEN, TOKEN_PAGE, VERSION, wholeSetup, type About, type Access } from '../sync/supabase.ts'
@@ -106,7 +106,11 @@ async function setUpHere(token: string, ref: string): Promise<Access> {
   setSecret(RENEW, secret)
   return to
 }
-async function begin(to: Access, project: Pick<Project, 'name' | 'organization'> & { region?: string }, wanted: Keep, turn?: string) {
+async function begin(...how: Parameters<typeof beginNow>) {
+  await whileStill(() => beginNow(...how))
+  syncNow().catch(err => console.error('[supabase]', err))
+}
+async function beginNow(to: Access, project: Pick<Project, 'name' | 'organization'> & { region?: string }, wanted: Keep, turn?: string) {
   // Coming back under a new name. The old one must not stay behind as the computer that does the work.
   const before = link()
   if (before) await rpc(to, 'sync_leave', { device: before.device })
@@ -128,7 +132,6 @@ async function begin(to: Access, project: Pick<Project, 'name' | 'organization'>
   resetDuty()
   forgetLive()
   changed('supabase', 'connections')
-  syncNow().catch(err => console.error('[supabase]', err))
 }
 /** A new token for the same project: for a key that was revoked, tables that were deleted or a newer version that needs more. */
 export async function renew(input: string): Promise<SupabaseStatus> {
@@ -151,7 +154,6 @@ export async function renew(input: string): Promise<SupabaseStatus> {
 export async function choose(keep: Keep): Promise<SupabaseStatus> {
   const l = link(), to = access()
   if (!l || !to) throw new AppError('Connect a project first')
-  await syncIdle()
   try { await begin(to, l, keep) } catch (err) { throw err instanceof SupabaseError ? plain(err) : err }
   if (!WORKSPACE) tellOthers(keep)
   return status()
