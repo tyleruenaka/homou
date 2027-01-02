@@ -8,6 +8,6 @@ export const testProvider: MessageProvider = {
   from: () => 'practice',
   send: async message => {
     if (message.body.includes('[fail]')) throw new Error('Practice failure')
-    return { providerId: crypto.randomUUID(), threadId: message.threadId ?? crypto.randomUUID(), simulated: true }
+    return { providerId: crypto.randomUUID(), threadId: message.threadId || crypto.randomUUID(), simulated: true }
   },
 }

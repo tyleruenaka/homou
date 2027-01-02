@@ -90,6 +90,7 @@ One line each. Add yours when you decide something that the next person would as
 | In the app dialogs and side sheets stop below the row with the buttons when they would lie under them | Two crosses in one corner, one for the sheet and one for the window, is asking for the wrong click | Move every close button |
 | GitHub makes a draft, never a release | Every app out there takes a published version by itself. That stays a click by a person | |
 | The conversation you leave stays on screen until the next one has everything, for 0.7 seconds at most | An empty page and grey blocks for a twentieth of a second look like flicker | |
+| The emails of one thread are one card, at the place of its newest one. Closed, it shows that one and any that did not go out | Each on a card of its own looked like a new email, even when Gmail had it in the thread. GoHighLevel does it the same way | A small "in the same thread" on every card |
 | Checks for new mail and texts every few seconds | Being told at once needs a public address | |
 | A new task is an empty row in the table itself. Its words fill in the other cells while you type, and a cell changed by hand stays as it is | Every column is in view, and what was understood can be put right before it is saved | A form, or one line with labels under it |
 | Leaving a new row saves it when it has words in it | Nothing typed gets lost by a click somewhere else. Esc is the way to drop it | Throw it away |

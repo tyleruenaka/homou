@@ -23,6 +23,9 @@ export const notice = (text: string, options?: ExternalToast) => toast(text, { p
 /** What the team says among itself can still be put right or taken away, which nothing else in a conversation can. */
 export const comments = optimistic<MessageView>('messages')
 
+export const isEmail = (m: MessageView) => m.channel === 'email' && m.provider !== 'widget'
+export const threadOf = (m: MessageView) => (isEmail(m) && m.threadId) || m.id
+
 type Pages = InfiniteData<MessageView[], number | undefined>
 const threadKey = (contactId: string) => ['messages', 'thread', contactId]
 const PAGE = 60
@@ -131,7 +134,7 @@ export function useSend(contact: ContactView) {
       const now = Date.now()
       editThread(qc, contactId, page => [...page, {
         id: out.id, conversationId: '', contactId, channel: out.channel, direction: 'out', status: out.channel === 'comment' ? 'sent' : 'sending', subject: out.channel === 'email' ? out.subject || '(no subject)' : null, body: out.channel === 'email' ? plainText(out.draft.html) : out.draft.text, html: out.channel === 'email' ? out.draft.html : null,
-        fromAddress: out.fromNumber ?? null, toAddress: out.to ?? null, cc: out.cc ?? null, bcc: out.bcc ?? null, provider: null, providerId: null, threadId: null, rfcMessageId: null, error: null, source: 'me', runId: null, mailboxId: null, workflowId: null, stepId: null, memberId: by, mentionIds: out.mentionIds ?? null, tokenId: null, offer: false, simulated: false, scheduledAt: null, createdAt: now, call: null, files: out.draft.files,
+        fromAddress: out.fromNumber ?? null, toAddress: out.to ?? null, cc: out.cc ?? null, bcc: out.bcc ?? null, provider: null, providerId: null, threadId: (out.mode !== 'forward' && out.reply?.threadId) || null, rfcMessageId: null, error: null, source: 'me', runId: null, mailboxId: null, workflowId: null, stepId: null, memberId: by, mentionIds: out.mentionIds ?? null, tokenId: null, offer: false, simulated: false, scheduledAt: null, createdAt: now, call: null, files: out.draft.files,
       }])
     },
     onSuccess: (row, out) => {

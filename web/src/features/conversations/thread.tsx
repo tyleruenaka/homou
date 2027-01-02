@@ -15,12 +15,12 @@ import { useContact } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePatchConversation } from './actions'
 import { Composer } from './composer'
-import { canUndo, comments, useActivities, useAttach, useContactConversation, useThread } from './data'
+import { canUndo, comments, isEmail, threadOf, useActivities, useAttach, useContactConversation, useThread } from './data'
 import { getDraft, patchDraft } from './drafts'
 import { MessageItem } from './message-item'
 import { StrangerBar } from './stranger-bar'
 
-type Item = { key: string; at: number } & ({ message: MessageView; first: boolean; last: boolean } | { markers: ActivityView[] })
+type Item = { key: string; at: number } & ({ message: MessageView; emails?: MessageView[]; first: boolean; last: boolean } | { markers: ActivityView[] })
 const GROUP_MS = 5 * 60_000
 /** Messages already show themselves, so their log entries are left out. */
 const isMarker = (a: ActivityView) => !/^(sms|email|comment)_|^(call|(contact|company|opportunity)_updated)$/.test(a.type) && !(a.type === 'website_message' && a.meta.messageId)
@@ -30,10 +30,11 @@ const together = (a: MessageView | undefined, b: MessageView | undefined) => !!a
 
 function toItems(messages: MessageView[], activities: ActivityView[], complete: boolean): Item[] {
   const from = complete ? 0 : messages[0]?.createdAt ?? 0
-  const all = [...messages.map(message => ({ at: message.createdAt, message, marker: null })), ...activities.filter(a => isMarker(a) && a.createdAt >= from).map(marker => ({ at: marker.createdAt, message: null, marker }))].sort((a, b) => a.at - b.at)
+  const threads = Map.groupBy(messages.filter(isEmail), threadOf), shown = messages.filter(m => !isEmail(m) || threads.get(threadOf(m))!.at(-1) === m)
+  const all = [...shown.map(message => ({ at: message.createdAt, message, marker: null })), ...activities.filter(a => isMarker(a) && a.createdAt >= from).map(marker => ({ at: marker.createdAt, message: null, marker }))].sort((a, b) => a.at - b.at)
   const items: Item[] = []
   all.forEach((row, i) => {
-    if (row.message) return items.push({ key: row.message.id, at: row.at, message: row.message, first: !together(all[i - 1]?.message ?? undefined, row.message), last: !together(row.message, all[i + 1]?.message ?? undefined) })
+    if (row.message) return items.push({ key: threadOf(row.message), at: row.at, message: row.message, emails: threads.get(threadOf(row.message)), first: !together(all[i - 1]?.message ?? undefined, row.message), last: !together(row.message, all[i + 1]?.message ?? undefined) })
     const before = items.at(-1)
     if (before && 'markers' in before && isSameDay(before.at, row.at)) before.markers.push(row.marker)
     else items.push({ key: row.marker.id, at: row.at, markers: [row.marker] })
@@ -123,7 +124,7 @@ function Timeline({ contact }: { contact: ContactView }) {
             return (
               <div key={item.key} className={cn(i > 0 && ('message' in item && !item.first ? 'pt-1' : 'pt-4'))}>
                 {newDay && <div className="flex items-center gap-3 pt-1 pb-4 text-xs font-medium text-muted-foreground"><span className="h-px flex-1 bg-border" />{dayLabel(item.at)}<span className="h-px flex-1 bg-border" /></div>}
-                {'message' in item ? <MessageItem message={item.message} contact={contact} first={item.first} last={item.last} onToggle={hold} /> : <Markers list={item.markers} onToggle={() => hold()} />}
+                {'message' in item ? <MessageItem message={item.message} emails={item.emails} contact={contact} first={item.first} last={item.last} onToggle={hold} /> : <Markers list={item.markers} onToggle={() => hold()} />}
               </div>
             )
           })}

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ChevronDown, Download, Ellipsis, FileText, Forward, Globe, Lock, Mail, MailOpen, MessageSquare, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pencil, Reply, ReplyAll, Send, Sparkles, Trash2, Voicemail, Zap, type LucideIcon } from 'lucide-react'
+import { isSameDay } from 'date-fns'
+import { AlertCircle, ChevronDown, Download, Ellipsis, FileText, Forward, Globe, Lock, Mail, MailOpen, Maximize2, MessageSquare, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pencil, Plus, Reply, ReplyAll, Send, Sparkles, Trash2, Voicemail, Zap, type LucideIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import TextareaAutosize from 'react-textarea-autosize'
@@ -9,6 +10,7 @@ import type { Call, ContactView, FileRow, MessageView } from '@shared/types'
 import { isConfirmation } from '@shared/widget'
 import { usePeople } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { AgentMark } from '@/features/ai/agent-face'
@@ -22,12 +24,12 @@ import { ResultMenu } from '@/features/phone/results'
 import { MayLink, useMay, useMine } from '@/features/records/assign'
 import { Solve } from '@/features/settings/connection-card'
 import { api } from '@/lib/api'
-import { dateTime, duration, fileSize, phoneText, timeLabel } from '@/lib/format'
+import { dateTime, duration, fileSize, phoneText, plural, timeLabel } from '@/lib/format'
 import { at } from '@/lib/place'
 import { useMailboxes, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { focusComposer } from './composer'
-import { canUndo, comments, undoSend, useMyAddress } from './data'
+import { canUndo, comments, isEmail, undoSend, useMyAddress } from './data'
 import { getDraft, patchDraft, type ReplyRef } from './drafts'
 import { EmailBody, Linkify } from './email-body'
 import { hasOthers, splitText, wentElsewhere } from './email-html'
@@ -139,35 +141,73 @@ function TextBubble({ message: m, contact, first, last }: Props) {
   )
 }
 
-function EmailCard({ message: m, contact, onToggle }: Props & { onToggle: (opened?: HTMLElement) => void }) {
-  const [open, setOpen] = useState(false)
-  const my = useMyAddress(), mine = my.of(m), you = useWriter()(m) ?? 'You'
+type RowProps = { message: MessageView; contact: ContactView; newest: MessageView; open: boolean; onOpen: (row: HTMLElement) => void; onReply: () => void }
+function EmailRow({ message: m, contact, newest, open, onOpen, onReply }: RowProps) {
+  const my = useMyAddress(), mine = my.of(m), you = useWriter()(m) ?? 'You', may = useMay()('write')
   const out = m.direction === 'out', who = m.writer?.name ?? contact.name, Envelope = m.openedAt ? MailOpen : Mail
-  const reply = (mode: ReplyRef['mode']) => { const { files } = getDraft(contact.id); patchDraft(contact.id, { channel: 'email', files: mode === 'forward' ? [...files, ...m.files.filter(f => !files.some(x => x.id === f.id))] : files, reply: { id: m.id, mode }, from: undefined, to: undefined, cc: undefined, bcc: undefined, subject: undefined }); if (mode !== 'forward') focusComposer() }
+  const reply = (mode: ReplyRef['mode']) => { const { files } = getDraft(contact.id); patchDraft(contact.id, { channel: 'email', files: mode === 'forward' ? [...files, ...m.files.filter(f => !files.some(x => x.id === f.id))] : files, reply: { id: m.id, mode }, from: undefined, to: undefined, cc: undefined, bcc: undefined, subject: undefined }); onReply(); if (mode !== 'forward') focusComposer() }
+  const answers = ([['reply', 'Reply', Reply], ['all', 'Reply all', ReplyAll], ['forward', 'Forward', Forward]] as const).filter(([mode]) => mode !== 'all' || hasOthers(m, contact, mine, my.all))
   const people = [['From', out ? (m.fromAddress?.includes('@') ? m.fromAddress : you) : m.writer && who === m.fromAddress ? who : `${who} <${m.fromAddress ?? contact.email ?? ''}>`], ['To', m.toAddress ?? (out ? contact.email : mine)], ['Cc', m.cc], ['Bcc', m.bcc]].filter(([, v]) => v)
   return (
-    <div className={cn('flex flex-col gap-1', out ? 'items-end' : 'items-start')}>
-      <article className={cn('w-full overflow-hidden rounded-xl border bg-card', open ? 'max-w-3xl' : 'max-w-[34rem]', m.status === 'sending' && 'opacity-60')}>
-        <button type="button" aria-expanded={open} className="block w-full px-4 py-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent" onClick={e => { onToggle(open ? undefined : e.currentTarget.parentElement!); setOpen(!open) }}>
-          <span className="flex items-center gap-2 text-[13px] text-muted-foreground"><span className={cn('shrink-0', m.openedAt && 'text-brand')} title={m.openedAt ? `Opened ${dateTime(m.openedAt).replace(/^To/, 'to')}` : undefined}><Envelope className="size-3.5" />{m.openedAt && <span className="sr-only">Opened</span>}</span><span className="truncate">{out ? m.writer ? `${you} to ${who}` : wentElsewhere(m, contact) ? `${you} to ${m.toAddress}` : you : who}</span>{m.files.length > 0 && !open && <span className="shrink-0 text-xs">{m.files.length === 1 ? '1 file' : `${m.files.length} files`}</span>}<ChevronDown className={cn('ml-auto size-3.5 shrink-0 transition-transform', open && 'rotate-180')} /></span>
-          <span className="mt-0.5 block font-medium wrap-anywhere">{m.subject || '(no subject)'}</span>
-          {!open && <span className="mt-0.5 line-clamp-2 text-muted-foreground wrap-anywhere">{splitText(m.body).own ?? m.body}</span>}
+    <section className={cn('border-t', m.status === 'sending' && 'opacity-60')}>
+      <div className="flex items-start pr-2 hover:bg-accent/50">
+        <button type="button" aria-expanded={open} className="flex min-w-0 flex-1 gap-2.5 py-2.5 pr-2 pl-4 text-left outline-none focus-visible:bg-accent" onClick={e => onOpen(e.currentTarget.closest('section')!)}>
+          <span className={cn('mt-0.5 shrink-0 text-muted-foreground', m.openedAt && 'text-brand')} title={m.openedAt ? `Opened ${dateTime(m.openedAt).replace(/^To/, 'to')}` : undefined}><Envelope className="size-4" />{m.openedAt && <span className="sr-only">Opened</span>}</span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline gap-2"><span className="truncate font-medium">{out ? m.writer ? `${you} to ${who}` : wentElsewhere(m, contact) ? `${you} to ${m.toAddress}` : you : who}</span>{m.files.length > 0 && !open && <span className="shrink-0 text-xs text-muted-foreground">{plural(m.files.length, 'file')}</span>}<time className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{isSameDay(m.createdAt, newest.createdAt) ? timeLabel(m.createdAt) : dateTime(m.createdAt)}</time></span>
+            {!open && <span className="block truncate text-muted-foreground">{splitText(m.body).own ?? m.body}</span>}
+          </span>
         </button>
-        {open && (
-          <div className="space-y-3 px-4 pb-4">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-2 border-b pb-3 text-xs text-muted-foreground">{people.map(([k, v]) => <div key={k} className="contents"><dt>{k}</dt><dd className="wrap-anywhere">{v}</dd></div>)}<dt>Date</dt><dd>{dateTime(m.createdAt)}</dd></dl>
-            <EmailBody html={m.html} text={m.body} title={m.subject ?? 'Email'} />
-            <Files files={m.files} />
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <Button variant="outline" size="sm" onClick={() => reply('reply')}><Reply />Reply</Button>
-              {hasOthers(m, contact, mine, my.all) && <Button variant="outline" size="sm" onClick={() => reply('all')}><ReplyAll />Reply all</Button>}
-              <Button variant="outline" size="sm" onClick={() => reply('forward')}><Forward />Forward</Button>
-            </div>
-          </div>
+        {may && (
+          <span className="flex pt-2 text-muted-foreground">
+            <Button variant="ghost" size="icon-xs" aria-label="Reply" title="Reply" onClick={() => reply('reply')}><Reply /></Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label="More for this email"><Ellipsis /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" onCloseAutoFocus={e => e.preventDefault()}>{answers.map(([mode, label, Icon]) => <DropdownMenuItem key={mode} onSelect={() => reply(mode)}><Icon />{label}</DropdownMenuItem>)}</DropdownMenuContent>
+            </DropdownMenu>
+          </span>
         )}
+      </div>
+      {open && (
+        <div className="max-w-3xl space-y-3 px-4 pt-1 pb-4">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-2 border-b pb-3 text-xs text-muted-foreground">{people.map(([k, v]) => <div key={k} className="contents"><dt>{k}</dt><dd className="wrap-anywhere">{v}</dd></div>)}<dt>Date</dt><dd>{dateTime(m.createdAt)}</dd></dl>
+          <EmailBody html={m.html} text={m.body} title={m.subject ?? 'Email'} />
+          <Files files={m.files} />
+          {m === newest ? may && <div className="flex flex-wrap gap-1.5 pt-1">{answers.map(([mode, label, Icon]) => <Button key={mode} variant="outline" size="sm" onClick={() => reply(mode)}><Icon />{label}</Button>)}</div> : <EmailMeta message={m} />}
+        </div>
+      )}
+      {m.status === 'failed' && <div className="px-4 pb-3"><Failure message={m} /></div>}
+    </section>
+  )
+}
+function EmailMeta({ message: m }: { message: MessageView }) {
+  const my = useMyAddress(), mine = my.of(m)
+  return <Meta message={m} icon={m.openedAt ? MailOpen : Mail} label="Email" address={my.several && m.provider !== 'practice' && mine ? `${m.direction === 'out' ? 'from' : 'to'} ${mine}` : undefined} />
+}
+
+function EmailThread({ emails, contact, onToggle }: { emails: MessageView[]; contact: ContactView; onToggle: (opened?: HTMLElement) => void }) {
+  const newest = emails.at(-1)!, subject = emails[0].subject || '(no subject)'
+  const [all, setAll] = useState(false), [read, setRead] = useState<string[]>([]), [large, setLarge] = useState(false), open = all || read.length > 0
+  const shown = all ? emails : emails.filter(m => m === newest || m.status === 'failed'), earlier = emails.length - shown.length
+  const unfold = (card?: HTMLElement) => { onToggle(card); setAll(true); setRead(r => (r.length ? r : [newest.id])) }
+  const rows = (list: MessageView[]) => list.map(m => <EmailRow key={m.id} message={m} contact={contact} newest={newest} open={read.includes(m.id)} onReply={() => setLarge(false)} onOpen={row => { const was = read.includes(m.id); onToggle(was || large ? undefined : row); setRead(was ? read.filter(id => id !== m.id) : [...read, m.id]) }} />)
+  return (
+    <div className="flex flex-col gap-1">
+      <article className="overflow-hidden rounded-xl border bg-card">
+        <header className="flex items-center bg-muted/50 pr-2">
+          <button type="button" aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-2 pl-4 text-left outline-none focus-visible:bg-accent" onClick={e => { if (!open) return unfold(e.currentTarget.closest('article')!); onToggle(); setAll(false); setRead([]) }}><span className="truncate font-medium">{subject}</span><ChevronDown className={cn('ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} /></button>
+          <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Open larger" title="Open larger" onClick={() => { unfold(); setLarge(true) }}><Maximize2 /></Button>
+        </header>
+        {earlier > 0 && <div className="flex items-center gap-3 border-t px-4 py-1.5"><span className="h-px flex-1 bg-border" /><Button variant="outline" size="xs" className="rounded-full font-normal" onClick={e => unfold(e.currentTarget.closest('article')!)}><Plus />{plural(earlier, 'earlier email')}</Button><span className="h-px flex-1 bg-border" /></div>}
+        {rows(shown)}
       </article>
-      <Failure message={m} />
-      <Meta message={m} icon={Envelope} label="Email" address={my.several && m.provider !== 'practice' && m.provider !== 'widget' && mine ? `${out ? 'from' : 'to'} ${mine}` : undefined} />
+      <EmailMeta message={newest} />
+      <Dialog open={large} onOpenChange={setLarge}>
+        <DialogContent aria-describedby={undefined} className="flex h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl" onCloseAutoFocus={e => e.preventDefault()}>
+          <DialogTitle className="truncate py-3.5 pr-12 pl-4 text-base">{subject}</DialogTitle>
+          <div className="min-h-0 overflow-y-auto">{rows(emails)}</div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -209,9 +249,9 @@ function CallCard({ message: m, contact, onToggle }: Props & { onToggle: (opened
 }
 
 /** One thing in the timeline. `onToggle` runs before something opens, so the list can hold its place. */
-export function MessageItem(props: Props & { onToggle: (opened?: HTMLElement) => void }) {
+export function MessageItem({ emails, ...props }: Props & { emails?: MessageView[]; onToggle: (opened?: HTMLElement) => void }) {
   // Written in the chat on the website. How it can be answered does not make it an email.
-  if (props.message.channel === 'email' && props.message.provider !== 'widget') return <EmailCard {...props} />
+  if (isEmail(props.message)) return <EmailThread emails={emails ?? [props.message]} contact={props.contact} onToggle={props.onToggle} />
   if (props.message.channel === 'call') return <CallCard {...props} />
   return <TextBubble {...props} />
 }
