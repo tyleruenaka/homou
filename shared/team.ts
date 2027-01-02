@@ -85,6 +85,7 @@ export type Notices = Partial<Record<NoticeKind, Partial<Record<NoticeWay, boole
 /** What comes by email as well until somebody changes it. Everything is under the bell, and nothing goes to a phone by itself. */
 const MAILED: readonly NoticeKind[] = ['given', 'message', 'call', 'form', 'mention', 'automation', 'meeting', 'soon', 'summary']
 const WAS_PART_OF: Partial<Record<NoticeKind, NoticeKind>> = { call: 'message', form: 'message', automation: 'message', soon: 'meeting' }
+export const mergeNotices = (was: Notices, next: Notices): Notices => ({ ...was, ...Object.fromEntries(Object.entries(next).map(([kind, ways]) => [kind, { ...was[kind as NoticeKind], ...ways }])) })
 export function wantsNotice(notices: Notices, kind: NoticeKind, way: NoticeWay, alone: boolean): boolean {
   const before = kind === 'automation' && way === 'email' ? 'mention' : WAS_PART_OF[kind], chosen = notices[kind]?.[way] ?? (before && notices[before]?.[way])
   if (chosen !== undefined) return chosen

@@ -101,7 +101,7 @@ it('has a screen of its own in the settings: turning it on, one to try, and a bo
   const row = (label: string) => ['In-app', 'Push', 'Email', 'SMS'].map(way => box(`${label}, ${way}`)!.getAttribute('aria-checked'))
   expect(row('Missed calls and voicemail')).toEqual(['true', 'true', 'false', 'false']); expect(row('Daily summary')).toEqual(['false', 'false', 'false', 'false'])
   await act(async () => { box('New messages and replies, Push')!.click(); await new Promise(r => setTimeout(r, 20)) })
-  expect(saved[0].notices).toEqual({ message: { email: false, computer: false } }); expect(row('Missed calls and voicemail')).toEqual(['true', 'false', 'false', 'false'])
+  expect(saved[0].notices).toEqual({ message: { computer: false } }); expect(row('Missed calls and voicemail')).toEqual(['true', 'false', 'false', 'false'])
   queryClient.setQueryData(NEED_STATES.queryKey, { google: 'off', your_email: 'on' } as never)
   await act(async () => { await new Promise(r => setTimeout(r, 20)) })
   await act(async () => { box('A task is due, Email')!.click(); await new Promise(r => setTimeout(r, 20)) }); expect(saved).toHaveLength(1)

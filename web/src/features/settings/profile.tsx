@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import type { MeNow } from '@shared/people'
-import { FIRST_ID } from '@shared/team'
+import { FIRST_ID, mergeNotices } from '@shared/team'
 import { DateTimePicker } from '@/components/app/date-time'
 import { FieldInput } from '@/components/app/field-input'
 import { Face } from '@/components/app/person'
@@ -27,9 +27,11 @@ import { MyNumbers } from './phone-numbers'
 import { signsIn } from './sections'
 
 type Patch = Partial<Pick<MeNow, 'name' | 'title' | 'phone' | 'email' | 'timezone' | 'signature' | 'hours' | 'daysOff' | 'awayUntil' | 'notices' | 'photoId'>>
+let saving = 0
 export const save = (patch: Patch) => {
-  queryClient.setQueryData(ME.queryKey, old => old && { ...old, ...patch })
-  return api.patch<MeNow>('/me', patch).then(now => { queryClient.setQueryData(ME.queryKey, now); return true }, (err: ApiError) => { if (err.code === 'cancelled') void queryClient.invalidateQueries({ queryKey: ['me'] }); else putBack('me')(err); return false })
+  saving++
+  queryClient.setQueryData(ME.queryKey, old => old && { ...old, ...patch, ...(patch.notices && { notices: mergeNotices(old.notices, patch.notices) }) })
+  return api.patch<MeNow>('/me', patch).finally(() => { saving-- }).then(now => { if (!saving) queryClient.setQueryData(ME.queryKey, now); return true }, (err: ApiError) => { if (err.code === 'cancelled') void queryClient.invalidateQueries({ queryKey: ['me'] }); else putBack('me')(err); return false })
 }
 
 export function ProfileSettings() {

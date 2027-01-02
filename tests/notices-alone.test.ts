@@ -9,7 +9,7 @@ import { pointAtFakeGoogle } from '../server/providers/google-auth.ts'
 import { changeState, useFakeTwilio } from '../server/providers/twilio-api.ts'
 import { notify } from '../server/services/activity.ts'
 import { savePerson } from '../server/services/members.ts'
-import { sendNotices } from '../server/services/notices.ts'
+import { mailAnswer, sendNotices } from '../server/services/notices.ts'
 import { SID, startFakeTwilio, TOKEN } from './fake-twilio.ts'
 import { FakeGoogle } from './google-fake.ts'
 
@@ -55,4 +55,13 @@ it('still emails when so many wrote that one line stands for all of them', async
   for (const who of ['Ann', 'Ben', 'Cid', 'Dee', 'Eve']) notify(`${who} emailed you`, { kind: 'message', group: 'messages', who, link: `/conversations/${who}` })
   later(MIN); await sendNotices(now)
   expect(emails().map(e => e[2])).toEqual(['5 people wrote to you'])
+})
+it('keeps what was chosen a moment before when the next choice comes in', async () => {
+  await ask('PATCH', '/me', { notices: { message: { email: true } } }); await ask('PATCH', '/me', { notices: { task: { text: true } } }); await ask('PATCH', '/me', { notices: { message: { text: false } } })
+  expect((await (await ask('GET', '/me')).json()).notices).toEqual({ message: { email: true, text: false }, task: { text: true } })
+})
+it('does not write about answers to a form that are on their way as an email already', () => {
+  savePerson(FIRST_ID, { notices: { form: { email: true } } })
+  for (let i = 0; i < 5; i++) { const link = `/forms/f?tab=answers&answer=${i}`; notify(`Q${i} filled in "Quote"`, { kind: 'form', group: 'forms', who: `Q${i}`, link }); mailAnswer(`${i}`, link) }
+  expect(db.select().from(notifications).all().map(n => [n.title, n.mail])).toEqual([['5 answers to your forms', null]])
 })

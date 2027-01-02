@@ -81,8 +81,18 @@ it('goes to another address or number, unless that one does not want to hear fro
   const stopped = person({ phone: '+14155550144' }); setDnd(stopped.id, { sms: true }); block(['gone@example.com'])
   expect(await go({ ...other, phone: '+1 415 555 0144' })).toBe('Skipped: +1 415 555 0144 does not want to hear from you')
   expect(await go({ type: 'email', custom: true, address: 'gone@example.com', subject: 'New lead', html: '<p>x</p>' })).toBe('Skipped: gone@example.com does not want to hear from you')
-  expect(await go({ ...other, phone: '12' })).toBe('Skipped: "12" is not a phone number')
   expect([texts().length, emails().length, bell()]).toEqual([1, 1, []])
+  expect(await go({ ...other, phone: '12' })).toBe('Skipped: "12" is not a phone number, so it is under the bell instead')
+  expect(bell().map(b => [b.title, b.body])).toEqual([['New lead', '"12" is not a phone number.']])
+})
+it('leaves out of the copies who wants no email from you, and what is no address', async () => {
+  setDnd(person({ email: 'stopped@client.test' }).id, { all: true }); block(['never@client.test'])
+  await go({ type: 'email', subject: 'New lead', html: '<p>x</p>', cc: 'Boss <boss@example.com>, stopped@client.test, nonsense', bcc: 'never@client.test' })
+  expect(emails()).toEqual([['robin@example.com', 'Boss <boss@example.com>', 'New lead']])
+  expect(JSON.stringify([...google.mail.values()].map(m => m.payload.headers))).not.toContain('never@client.test')
+})
+it('sends nothing when there is no text left once it is filled in', async () => {
+  expect(await go({ type: 'sms', message: '{{contact.city}}' })).toBe('Skipped: there is no text in it'); expect([texts(), bell()]).toEqual([[], []])
 })
 it('stands under the bell when it cannot go out, says why, and the automation goes on', async () => {
   setAccount({ ownerPhone: '' })
@@ -120,6 +130,12 @@ it('reaches the teammates it is for, each once, with followers on top, and whoev
   expect(texts().map(t => t[1])).toEqual(['+14155550122']); expect(bell().map(b => [b.to, b.body])).toEqual([[LEE, 'Lee Novak has no phone number.']])
   await go({ type: 'email', to: only(KIM, LEE), subject: 'Both', html: '<p>x</p>', cc: 'boss@example.com' })
   expect(emails()).toEqual([['kim@example.com', 'boss@example.com', 'Both'], ['lee@example.com', undefined, 'Both']])
+})
+it('tells followers next to an address of its own, and writes to nobody who has not joined yet', async () => {
+  team(); db.update(members).set({ status: 'invited' }).where(eq(members.id, LEE)).run()
+  const contact = person(); db.insert(contactFollowers).values([{ contactId: contact.id, memberId: KIM }, { contactId: contact.id, memberId: LEE }]).run()
+  expect(await go({ type: 'email', custom: true, address: 'desk@example.com', followers: true, subject: 'New lead', html: '<p>x</p>' }, contact)).toBe('Emailed desk@example.com and Kim Lee: New lead. Lee Novak has not joined yet, so it is under the bell instead')
+  expect(emails().map(e => e[0])).toEqual(['desk@example.com', 'kim@example.com'])
 })
 it('tells the admins when nobody it is for is there', async () => {
   team()

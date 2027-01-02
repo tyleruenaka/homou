@@ -7,7 +7,7 @@ import { AppError, needs, notFound } from '../lib/errors.ts'
 import { normalizePhone } from '../lib/phone.ts'
 import { notify } from '../services/activity.ts'
 import { buildContext } from '../services/context.ts'
-import { findByAddress } from '../services/contacts.ts'
+import { everybodyAt } from '../services/contacts.ts'
 import { ensureConversation } from '../services/conversations.ts'
 import { acting, alone, firstPerson, memberOf, who as whom } from '../services/members.ts'
 import { htmlToText } from '../services/messages.ts'
@@ -17,8 +17,8 @@ import { listOpportunities } from '../services/opportunities.ts'
 import { locate } from './graph.ts'
 import { isAddress } from './people.ts'
 import { getWorkflow } from './runs.ts'
-import { attached, idsOf, short, text, type Plan, type Visit } from './steps.ts'
-import { called, names, toldAbout } from './team.ts'
+import { attached, idsOf, short, skip, text, type Plan, type Visit } from './steps.ts'
+import { called, keepers, names, toldAbout } from './team.ts'
 import { renderHtml } from './text.ts'
 
 type Channel = 'email' | 'sms'
@@ -37,8 +37,8 @@ function landing({ run, config }: Visit) {
   const deal = config.page === 'opportunity' && (run.opportunityId ?? listOpportunities({ contactId, status: 'open' })[0]?.id)
   return deal ? `/opportunities?deal=${deal}` : config.page === 'conversation' ? `/conversations/${ensureConversation(contactId).id}` : `/contacts/${contactId}`
 }
-function meantBy(c: Visit) {
-  const { meant, told } = toldAbout(c.w, idsOf(c), c.config.to), followers = c.config.followers ? toldAbout(c.w, idsOf(c), { kind: 'followers' }).told : []
+function meantBy(c: Visit, onlyFollowers = false) {
+  const { meant, told } = onlyFollowers ? { meant: [], told: [] } : toldAbout(c.w, idsOf(c), c.config.to), followers = c.config.followers ? toldAbout(c.w, idsOf(c), { kind: 'followers' }).told : []
   return { meant, told: [...new Set([...told, ...followers])] }
 }
 const nobody = (meant: string[]) => (meant.length ? `. ${names(meant)} ${meant.length > 1 ? 'do' : 'does'} not see this contact` : '. Nobody it is for is here')
@@ -54,18 +54,20 @@ function inApp(c: Visit): Plan {
 
 const connected = (channel: Channel) => (channel === 'email' ? canMail() : canText())
 const addressOf = (channel: Channel, id: string) => { const p = memberOf(id); return (channel === 'email' ? p?.email : p?.phone) || null }
+const optedOut = (channel: Channel, address: string) => (channel === 'email' && !!blockedAs(address)) || everybodyAt(channel === 'email' ? { email: address } : { phone: address }).some(({ dnd }) => dnd.all || dnd[channel])
+const bare = (address: string) => (/<([^<>]+)>/.exec(address)?.[1] ?? address).trim().toLowerCase()
+const copies = (addresses = '') => addresses.split(',').map(a => a.trim()).filter(a => isAddress(bare(a)) && !optedOut('email', bare(a))).join(', ') || undefined
 function recipients(c: Visit, channel: Channel): { people: Recipient[]; note: string } {
-  const typed = String(c.config[channel === 'email' ? 'address' : 'phone'] ?? '').trim()
-  if (c.config.custom) return { people: [{ id: null, name: typed, address: channel === 'email' ? (isAddress(typed) ? typed : null) : normalizePhone(typed) }], note: '' }
-  const { meant, told } = alone() ? { meant: [], told: [FIRST_ID] } : meantBy(c), ids = told.length ? told : whom({ kind: 'admins' })
-  return { people: ids.map(id => ({ id, name: called(id), address: addressOf(channel, id) })), note: told.length ? '' : nobody(meant) }
+  const typed = String(c.config[channel === 'email' ? 'address' : 'phone'] ?? '').trim(), { custom } = c.config, { meant, told } = alone() ? { meant: [], told: custom ? [] : [FIRST_ID] } : meantBy(c, custom)
+  const ids = told.length || custom ? told : whom({ kind: 'admins' }), people = ids.map((id): Recipient => ({ id, name: called(id), address: addressOf(channel, id) }))
+  if (custom) people.unshift({ id: null, name: typed, address: channel === 'email' ? (isAddress(typed) ? typed : null) : normalizePhone(typed) })
+  return { people, note: told.length || custom ? '' : nobody(meant) }
 }
 function refused(channel: Channel, { id, name, address }: Recipient): string | null {
   const says = SAYS[channel]
   if (!connected(channel)) return needText(says.need)
+  if (id && memberOf(id)?.status !== 'active') return `${upper(name)} has not joined yet`
   if (!address) return id ? `${upper(name)} ${name === 'you' ? 'have' : 'has'} no ${says.address}` : `"${name}" is not ${channel === 'email' ? 'an email address' : 'a phone number'}`
-  const dnd = id ? null : findByAddress(channel === 'email' ? { email: address } : { phone: address })?.dnd
-  if (!id && (dnd?.all || dnd?.[channel] || (channel === 'email' && blockedAs(address)))) return `${name} does not want to hear from you`
   const lately = (sentTo.get(address) ?? []).filter(at => at > Date.now() - HOUR)
   if (lately.length >= MOST_AN_HOUR[channel]) return `${upper(name)} already got ${lately.length} of them in the last hour`
   sentTo.set(address, [...lately, Date.now()])
@@ -79,16 +81,17 @@ function written({ config, ctx }: Pick<Visit, 'config' | 'ctx'>, channel: Channe
 
 function outside(c: Visit, channel: Channel): Plan {
   const message = written(c, channel, attached(c)), title = short(message.subject ?? message.body), { people, note } = recipients(c, channel), { does, did } = SAYS[channel]
+  if (!message.body && !message.files.length) return skip('there is no text in it')
   const cutOff = c.vars.started?.stepId === c.step.id ? 'The CRM closed while this was going out, so it may not have arrived' : null
   return { would: `${does} ${list(people.map(p => p.name))}: ${title}`, send: async () => {
-    const reached = new Map<string, string>(), missed: { id: string | null; why: string }[] = []
+    const reached = new Map<string, string>(), missed: { to: string[]; why: string }[] = [], cc = copies(c.config.cc), bcc = copies(c.config.bcc)
     for (const person of people) {
       const { id, name, address } = person
       if (address && reached.has(address)) continue
-      const why = cutOff ?? refused(channel, person) ?? await deliver(channel, address!, message, reached.size ? {} : { cc: c.config.cc, bcc: c.config.bcc }).then(() => null, err => (err as Error).message)
-      if (why) missed.push({ id, why }); else reached.set(address!, name)
+      const no = !id && !!address && optedOut(channel, address), why = no ? `${name} does not want to hear from you` : cutOff ?? refused(channel, person) ?? await deliver(channel, address!, message, reached.size ? {} : { cc, bcc }).then(() => null, err => { sentTo.set(address!, sentTo.get(address!)!.slice(0, -1)); return (err as Error).message })
+      if (why) missed.push({ to: id ? [id] : no ? [] : keepers(c.w), why }); else reached.set(address!, name)
     }
-    const whys = [...new Set(missed.map(m => m.why.replace(/\.$/, '')))].join('. '), inside = missed.flatMap(m => m.id ?? [])
+    const whys = [...new Set(missed.map(m => m.why.replace(/\.$/, '')))].join('. '), inside = [...new Set(missed.flatMap(m => m.to))]
     if (inside.length) notify(title, { to: inside, kind: 'automation', mail: false, about: c.run.contactId, body: `${whys}.`, link: landing(c) })
     const instead = inside.length ? `${whys}, so it is under the bell instead` : whys
     return reached.size ? { detail: `${did} ${list([...reached.values()])}: ${title}${note}${instead && `. ${instead}`}` } : { status: 'skipped', detail: `Skipped: ${instead}` }

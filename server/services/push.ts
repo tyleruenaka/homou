@@ -1,4 +1,4 @@
-import { and, gt, inArray } from 'drizzle-orm'
+import { gt, inArray } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { pushInput } from '../../shared/inputs.ts'
 import { FIRST_ID } from '../../shared/team.ts'
@@ -10,7 +10,6 @@ import { duty } from '../lib/duty.ts'
 import { AppError } from '../lib/errors.ts'
 import { getSetting, setSecret } from '../lib/settings.ts'
 import { memberOf, wants } from './members.ts'
-import { unread } from './notices.ts'
 import { sessionWorks } from './sign-in.ts'
 
 type Phone = Pick<z.infer<typeof pushInput>, 'endpoint' | 'keys'> & { sessionId: string; memberId: string }
@@ -19,7 +18,7 @@ type News = Pick<typeof notifications.$inferSelect, 'id' | 'title' | 'body' | 'l
 
 const SETTING = 'push', { subtle } = crypto
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' }, ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }
-const HOUR = 3_600_000, MOST_OFF = 50, DAY_IN_SECONDS = 86_400, RECORD_SIZE = 4096, LAST_RECORD = 2
+const HOUR = 3_600_000, MOST_OFF = 50, LOOKS_BACK = 600_000, DAY_IN_SECONDS = 86_400, RECORD_SIZE = 4096, LAST_RECORD = 2
 const bytes = (base64url: string) => new Uint8Array(Buffer.from(base64url, 'base64url'))
 const text = (words: string) => new Uint8Array(Buffer.from(words))
 const join = (...parts: Uint8Array[]) => new Uint8Array(Buffer.concat(parts))
@@ -71,8 +70,9 @@ export async function pushView({ person, sessionId }: Visitor): Promise<PushView
 }
 export async function addPhone({ person, sessionId }: Visitor, { endpoint, keys, again }: z.infer<typeof pushInput>) {
   if (!sessionId) throw new AppError('Open the CRM on your phone and sign in there first')
-  const { off = [] } = await push()
+  const { off = [], phones } = await push()
   if (again && off.includes(endpoint)) return
+  if (!phones.length) unseen()
   keep(phones => [...phones.filter(p => p.sessionId !== sessionId && p.endpoint !== endpoint), { endpoint, keys, sessionId, memberId: person.id }], off.filter(e => e !== endpoint))
 }
 export function removePhone({ person }: Visitor, sessionId: string) {
@@ -98,13 +98,16 @@ export async function tryPush({ person, sessionId }: Visitor) {
   })
 }
 
-let told = Date.now()
+const lineOf = (n: typeof notifications.$inferSelect) => `${n.id} ${n.createdAt}`
+let seen = new Set<string>()
+function unseen() {
+  const lately = db.select().from(notifications).where(gt(notifications.createdAt, Date.now() - LOOKS_BACK)).orderBy(notifications.createdAt).all(), fresh = lately.filter(n => !seen.has(lineOf(n)))
+  seen = new Set(lately.map(lineOf))
+  return fresh.filter(n => !n.readAt || n.readAt <= n.createdAt)
+}
 export async function pushNews() {
-  const phones = duty.here() ? saved()?.phones ?? [] : []
-  if (!phones.length) { told = Date.now(); return }
-  const news = db.select().from(notifications).where(and(gt(notifications.createdAt, told), unread())).orderBy(notifications.createdAt).all()
-  if (!news.length) return
-  told = news.at(-1)!.createdAt
+  const phones = saved()?.phones ?? [], news = phones.length ? unseen() : []
+  if (!news.length || duty.asleep() || duty.held()) return
   const signedIn = sessionsOf(phones)
   await Promise.all(news.flatMap(n => {
     const person = memberOf(n.memberId ?? FIRST_ID)
@@ -112,4 +115,7 @@ export async function pushNews() {
     return phones.filter(p => p.memberId === person.id && signedIn.has(p.sessionId)).map(p => send(p, n).catch(err => console.error('[push]', (err as Error).message)))
   }))
 }
-export const startPush = () => onTopics(topics => { if (topics.includes('notifications')) void pushNews() })
+export function startPush() {
+  unseen()
+  onTopics(topics => { if (topics.includes('notifications')) void pushNews() })
+}

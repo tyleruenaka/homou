@@ -69,17 +69,27 @@ it('leaves out what is not chosen for push, and what was there before the phone'
   expect(sent.map(s => phone.read(s.body).title).sort()).toEqual(['Due now: Call Ava', 'Your OK is needed'])
 })
 
-it('stops with the sign-in, when it is turned off, when the phone is gone, and while another computer does the work', async () => {
+it('stops with the sign-in, when it is turned off, when the phone is gone, and while the CRM is somewhere else or on hold', async () => {
   const say = async () => { sent = []; now += MIN; vi.setSystemTime(now); notify(`News ${now}`); await pushNews(); return sent.map(s => s.to.split('/').at(-1)).sort() }
   for (const id of ['a', 'b', 'c']) { signIn(id); await addPhone(visitor(id), makePhone(id).subscription) }
   expect((await pushView(visitor('b'))).phones).toEqual(['a', 'b', 'c'].map(id => ({ id, device: 'Safari on iPhone', here: id === 'b' })))
   expect(await say()).toEqual(['a', 'b', 'c'])
   db.delete(sessions).run(); signIn('b'); signIn('c'); expect(await say()).toEqual(['b', 'c'])
   removePhone(visitor('b'), 'b'); expect(await say()).toEqual(['c'])
-  const here = vi.spyOn(duty, 'here').mockReturnValue(false); expect(await say()).toEqual([])
-  here.mockRestore(); expect(await say()).toEqual(['c'])
+  for (const why of ['asleep', 'held'] as const) { const spy = vi.spyOn(duty, why).mockReturnValue(true); expect(await say()).toEqual([]); spy.mockRestore() }
+  const mine = vi.spyOn(duty, 'mine').mockReturnValue(false); expect(await say()).toEqual(['c']); mine.mockRestore()
+  expect(await say()).toEqual(['c'])
   answer = 410; expect(await say()).toEqual(['c']); expect(await say()).toEqual([])
   expect((await pushView(visitor('c'))).phones).toEqual([])
+})
+
+it('also brings what another computer wrote down earlier, or with a clock that runs ahead, and each line once', async () => {
+  const phone = makePhone('two-computers'); signIn('s3'); await addPhone(visitor('s3'), phone.subscription)
+  const comes = async (title: string, createdAt: number) => { db.insert(notifications).values({ title, kind: 'message', createdAt }).run(); await pushNews() }
+  now += MIN; vi.setSystemTime(now)
+  await comes('Here', now); await comes('Came late', now - 30_000); await comes('Runs ahead', now + 5 * MIN); await comes('Here again', now + 1); await comes('From last week', now - 7 * 24 * 60 * MIN)
+  now += 2 * MIN; vi.setSystemTime(now); await pushNews()
+  expect(sent.map(s => phone.read(s.body).title)).toEqual(['Here', 'Came late', 'Runs ahead', 'Here again'])
 })
 
 it('stays off when it was turned off from another device, until the phone itself turns it on again', async () => {

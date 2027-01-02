@@ -44,7 +44,7 @@ function forEverybody(n: News) {
   return db.select({ who: notifications.memberId }).from(notifications).where(and(eq(notifications.link, n.link), eq(notifications.kind, n.kind!), gt(notifications.createdAt, n.createdAt - MIN), lte(notifications.createdAt, n.createdAt + MIN))).all().some(o => o.who !== n.memberId)
 }
 /** Whoever wants nothing of a kind under the bell gets it there as read from the start, and may still want it by email. */
-export const unread = () => or(isNull(notifications.readAt), lte(notifications.readAt, notifications.createdAt))
+const unread = () => or(isNull(notifications.readAt), lte(notifications.readAt, notifications.createdAt))
 const mark = (rows: News[], mail: News['mail']) => { db.update(notifications).set({ mail }).where(inArray(notifications.id, rows.map(n => n.id))).run() }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : '')
@@ -89,11 +89,11 @@ async function byEmail(p: Person, now: number) {
   }
 }
 
-const ANSWERS = 'answers_to_mail', waiting = () => getSetting<string[]>(ANSWERS) ?? []
+const ALL_FORMS = '/forms', ANSWERS = 'answers_to_mail', waiting = () => getSetting<string[]>(ANSWERS) ?? []
 export const mailsAnswers = (on: boolean | undefined) => on ?? mailSender(everyday()).connected()
 export function mailAnswer(id: string, link: string) {
   setSetting(ANSWERS, [...waiting(), id].slice(-100))
-  db.update(notifications).set({ mail: null }).where(and(eq(notifications.link, link), bellOf(firstPerson()), eq(notifications.mail, 'due'))).run()
+  db.update(notifications).set({ mail: null }).where(and(inArray(notifications.link, [link, ALL_FORMS]), bellOf(firstPerson()), eq(notifications.mail, 'due'))).run()
 }
 async function mailAnswers(now: number) {
   const ids = waiting(), { email } = firstPerson()

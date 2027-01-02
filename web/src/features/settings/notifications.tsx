@@ -89,7 +89,7 @@ function BySms({ me }: { me: MeNow }) {
 function Choices({ me }: { me: MeNow }) {
   const email = [useNeed('email'), useNeed('your_email')], text = [useNeed('texts'), useNeed('your_phone')]
   const lacks = { crm: undefined, computer: undefined, email: email.find(n => n.missing), text: text.find(n => n.missing) }
-  const choose = (kind: NoticeKind, way: NoticeWay, on: boolean) => void save({ notices: { ...me.notices, [kind]: { ...me.notices[kind], [way]: on } } })
+  const choose = (kind: NoticeKind, way: NoticeWay, on: boolean) => void save({ notices: { [kind]: { [way]: on } } })
   const areas = AREAS.map(a => ({ ...a, rows: a.rows.filter(r => !r.team || !me.alone) })).filter(a => a.rows.length)
   return (
     <div className="rounded-lg border">
