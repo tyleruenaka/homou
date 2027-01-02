@@ -319,13 +319,31 @@ describe.each(['cloudflare', 'vercel'] as const)('the whole way with three works
     expect([await kept('Made online'), await kept('After the update')]).toEqual([[1, 1, 1, 0], [1, 1, 1, 1]])
   }, 400_000)
 
+  it('deletes one there with all it had, but never the first, which everything runs through', async () => {
+    const [, , third] = ids, had = await totals(there)
+    expect((await there('', 'GET', '/workspaces/leaving')).stop.text).toContain('Bring it back to your computer first')
+    expect(await olive.go('POST', at('', '/workspaces/delete'), { confirm: 'Example Studio' })).toMatchObject({ status: 409, body: { code: 'in_use' } })
+    await there(third, 'POST', '/backups', {})
+    expect(await there(third, 'POST', '/workspaces/delete', { confirm: 'Third' })).toEqual({ startsAgain: null, heir: null })
+    ids.splice(2, 1); people.splice(2, 1); had.splice(2, 1)
+    expect((await there('', 'GET', '/workspaces')).map((x: WorkspaceView) => x.name)).toEqual(['Example Studio', 'Harbor Cafe', 'Born online'])
+    await w.wait(async () => (await olive.go('GET', `/w/${third}/contacts`)).status === 404, 'its address leads nowhere', 60_000)
+    expect(await w.supabase.byHand(w.project, `select count(*)::int n from crm_${third}.contacts`)).toEqual([{ n: 0 }])
+    if (host === 'vercel') await w.wait(() => [...w.supabase.others].every(([bucket, all]) => !bucket.endsWith(third) || !all.size), 'nothing of it is left in Supabase', 90_000)
+    await there('', 'POST', '/supabase/sync', {})
+    expect(await totals(there)).toEqual(had)
+    expect((await there('', 'GET', '/workspaces')).map((x: WorkspaceView) => x.id)).toEqual(ids)
+    expect(fs.existsSync(file(third))).toBe(true)
+  }, 200_000)
+
   it('brings all of them home, the one from there too, with every row as it was', async () => {
     const was = await totals(there)
     await w.ask('POST', '/host/back', {})
     await w.until('here')
     await w.wait(async () => { expect(await totals(home)).toEqual(was); return true }, 'all of them are open at home')
     expect(was).toEqual([...people.map(n => n + 2), 2])
-    for (const id of ids.slice(0, 3)) {
+    await w.wait(() => fs.readdirSync(path.join(dir, 'data/workspaces')).sort().join() === ids.slice(1).sort().join(), 'the deleted one is gone at home too')
+    for (const id of ids.filter(id => before[id])) {
       const after = rows(id)
       for (const [t, list] of Object.entries(before[id])) expect((after[t] as { id: string; later?: null }[]).filter(r => (list as { id: string }[]).some(x => x.id === r.id)).map(({ later: _, ...r }) => r), `${id} ${t}`).toEqual(list)
       expect(after.tasks).toHaveLength(before[id].tasks.length + 1)

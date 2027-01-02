@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { copyOf } from '@shared/host'
+import { FIRST_ID } from '@shared/team'
 import { useConfirm } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,6 +16,7 @@ import { Stored } from '@/features/needs/stored'
 import { useGo, useNeed } from '@/features/needs/use-need'
 import { playOpening } from '@/features/opening/play'
 import { useSetup } from '@/features/setup/first-run'
+import { DeleteWorkspace } from '@/features/workspaces/delete'
 import { api, showError } from '@/lib/api'
 import { dateTime, fileSize } from '@/lib/format'
 import { START_IT } from '@/lib/keys'
@@ -26,9 +28,9 @@ import { Group } from './group'
 import { useSample } from './sample'
 
 type Backup = { name: string; size: number; createdAt: number }
-const startedAt = () => api.get<{ since: number }>('/health').then(h => h.since)
+export const startedAt = () => api.get<{ since: number }>('/health').then(h => h.since)
 /** The CRM starts anew to go back to a backup. Waits for the new one, because the old one still answers for a moment. */
-async function startedAfter(before: number) {
+export async function startedAfter(before: number) {
   for (const until = Date.now() + 90_000; Date.now() < until;) {
     if (await startedAt().then(since => since !== before, () => false)) return
     await new Promise(done => setTimeout(done, 300))
@@ -51,6 +53,7 @@ export function DataSettings() {
       <DesktopApp />
       <Checklist />
       <Again />
+      {me?.id === FIRST_ID && <DeleteWorkspace />}
     </div>
   )
 }

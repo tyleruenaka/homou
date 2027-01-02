@@ -13,6 +13,8 @@ export const listAccounts = (): Account[] => getSetting<Account[]>(ACCOUNTS) ?? 
 const isThere = (id: string) => listAccounts().some(a => a.id === id)
 const ofElsewhere = (id: string) => (WORKSPACE ? !id.startsWith(`account-${WORKSPACE}-`) : keeper.ids().some(other => id.startsWith(`account-${other}-`)))
 export const goneAccounts = () => (getSetting<string[]>(GONE) ?? []).filter(id => !isThere(id))
+export const allAccounts = () => [...listAccounts().map(a => a.id), ...goneAccounts()]
+export const forgetAccounts = (ids: string[]) => { if (ids.length) setSetting(GONE, [...new Set([...goneAccounts(), ...ids])].slice(-50)) }
 
 const signers: ((id: string) => void)[] = []
 export const onSignedIn = (fn: (id: string) => void) => { signers.push(fn) }

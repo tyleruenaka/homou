@@ -80,7 +80,8 @@ export async function readRows<T>(access: Access, table: string, columns: string
   if (res.ok) return json
   throw new SupabaseError(troubleOf(res.status, String(json?.code ?? '')), String(json?.message ?? `HTTP ${res.status}`), res.status)
 }
-const object = (access: Access, file: string) => `${urls.project(access.ref)}/storage/v1/object/${BUCKET}${file && `/${encodeURIComponent(file)}`}`
+const bucketOf = ({ workspace }: Access) => (workspace === undefined ? BUCKET : nameFor(workspace, 'crm-files'))
+const object = (access: Access, file: string) => `${urls.project(access.ref)}/storage/v1/object/${bucketOf(access)}${file && `/${encodeURIComponent(file)}`}`
 /** Whether Storage wants the key a second time, the way Supabase's own library sends it. The docs only promise `apikey`. */
 let twice = false
 async function storage(access: Access, url: string, init: RequestInit): Promise<Response> {
@@ -101,7 +102,7 @@ export async function download(access: Access, name: string, file: string) {
   await fs.promises.rename(`${file}.part`, file)
   return true
 }
-export const listObjects = async (access: Access, offset: number) => await (await storage(access, `${urls.project(access.ref)}/storage/v1/object/list/${BUCKET}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }) })).json() as { name: string; created_at: string }[]
+export const listObjects = async (access: Access, offset: number) => await (await storage(access, `${urls.project(access.ref)}/storage/v1/object/list/${bucketOf(access)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }) })).json() as { name: string; created_at: string }[]
 export const removeObjects = async (access: Access, names: string[]) => { await storage(access, object(access, ''), { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: names }) }) }
 
 // ---- The account, with the token that is pasted once ----

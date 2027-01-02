@@ -266,6 +266,14 @@ describe('the address of a workspace', () => {
     expect([p.goElsewhere('/w/acme2345/'), p.goElsewhere('/'), went]).toEqual([false, true, ['/']])
     expect((await from('/w/acme2345')).here()).toBe('/')
   })
+  it('takes only its own things out of the browser when it is deleted, and those of whoever moves in go along', async () => {
+    const left = () => { const keys = Object.keys(localStorage).filter(k => /^(crm-|theme)/.test(k)).sort().map(k => `${k}=${localStorage.getItem(k)}`); localStorage.clear(); return keys }
+    const fill = () => { for (const [key, value] of [['theme', 'dark'], ['crm-drafts', 'first'], ['crm-recent', 'first'], ['crm-drafts-acme2345', 'acme'], ['crm-drafts-zeta6789', 'zeta']]) localStorage.setItem(key, value) }
+    fill(); (await from('/w/acme2345/')).forgetHere(['', 'acme2345', 'zeta6789'])
+    expect(left()).toEqual(['crm-drafts=first', 'crm-drafts-zeta6789=zeta', 'crm-recent=first', 'theme=dark'])
+    fill(); (await from('/')).forgetHere(['', 'acme2345', 'zeta6789'], 'acme2345')
+    expect(left()).toEqual(['crm-drafts=acme', 'crm-drafts-zeta6789=zeta', 'theme=dark'])
+  })
   it('goes along with every request', async () => {
     await from('/w/acme2345/'); const asked: [string, any][] = []
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => { asked.push([url, init.headers]); return Response.json({}) })

@@ -7,15 +7,14 @@ import type { DnsNote } from '../../shared/domains.ts'
 import type { SiteRedirect } from '../../shared/sites.ts'
 import { slug } from '../../shared/slug.ts'
 import { AppError } from '../lib/errors.ts'
-import { WORKSPACE } from '../lib/paths.ts'
 import { bytesOf, type SiteAsset } from '../services/site-build.ts'
-import { attachedTo, cloudflare, CloudflareError, letGo, openPublic, orNull, timing, type Keys, type Place } from './cloud-setup.ts'
+import { attachedTo, cloudflare, CloudflareError, letGo, openPublic, orNull, own, timing, type Keys, type Place } from './cloud-setup.ts'
 
 export type Page = Keys & Place & { token: string }
 export type Home = { account: string; worker: string; workerId: string; url: string }
 export type Hosted = Home & { mark: string }
 
-const OWN = WORKSPACE && `-${WORKSPACE}`, TAG = `homou-site${OWN}`, tagOf = (siteId: string) => `homou-site-${siteId}`
+const tag = () => `homou-site${own()}`, tagOf = (siteId: string) => `homou-site-${siteId}`
 const FILES = 20_000, BIGGEST = 25 * 1024 * 1024, AT_ONCE = 8 * 1024 * 1024
 const HEADERS = `/*
   X-Content-Type-Options: nosniff
@@ -37,17 +36,17 @@ const digest = (...parts: (string | Buffer)[]) => { const hash = createHash('sha
 type Worker = { id: string; name: string; tags?: string[]; subdomain?: { enabled?: boolean } }
 const workers = (account: string) => `/accounts/${account}/workers`
 const findWorker = (page: Page, by: string) => orNull(cloudflare<Worker>(page.token, 'GET', `${workers(page.accountId)}/workers/${by}`))
-export const isOurs = async (page: Page, name: string) => name === page.workerName || !!(await findWorker(page, name))?.tags?.includes(TAG)
+export const isOurs = async (page: Page, name: string) => name === page.workerName || !!(await findWorker(page, name))?.tags?.includes(tag())
 
-export const workerFor = (wish: string) => { const name = slug(wish, 30); if (!name) throw new AppError('Use letters, numbers and dashes for the address', { code: 'invalid' }); return `${name}${OWN}` }
+export const workerFor = (wish: string) => { const name = slug(wish, 30); if (!name) throw new AppError('Use letters, numbers and dashes for the address', { code: 'invalid' }); return `${name}${own()}` }
 export async function makeHome(page: Page, siteId: string, name: string, wish?: string): Promise<Home> {
-  const reachable = { enabled: true, previews_enabled: false }, all = `${workers(page.accountId)}/workers`, first = `${slug(name, 30) || `site-${siteId.slice(0, 8)}`}${OWN}`
+  const reachable = { enabled: true, previews_enabled: false }, all = `${workers(page.accountId)}/workers`, first = `${slug(name, 30) || `site-${siteId.slice(0, 8)}`}${own()}`
   const homeOf = ({ id, name }: Worker): Home => ({ account: page.accountId, worker: name, workerId: id, url: `https://${name}.${new URL(page.url).hostname.split('.').slice(1).join('.')}` })
-  for (const wanted of wish ? [workerFor(wish)] : [...(OWN ? [] : ['www']), first, ...[2, 3, 4, 5].map(n => `${first}-${n}`), `${first}-${randomBytes(3).toString('hex')}`]) {
+  for (const wanted of wish ? [workerFor(wish)] : [...(own() ? [] : ['www']), first, ...[2, 3, 4, 5].map(n => `${first}-${n}`), `${first}-${randomBytes(3).toString('hex')}`]) {
     const there = await findWorker(page, wanted)
     if (there && !there.tags?.includes(tagOf(siteId))) continue
     if (there) return homeOf(there.subdomain?.enabled ? there : await cloudflare<Worker>(page.token, 'PATCH', `${all}/${there.id}`, { subdomain: reachable }))
-    const made = await cloudflare<Worker>(page.token, 'POST', all, { name: wanted, tags: [TAG, tagOf(siteId)], subdomain: reachable, observability: { enabled: false } }).catch(err => { if (err instanceof CloudflareError && err.answer === 409) return null; throw err })
+    const made = await cloudflare<Worker>(page.token, 'POST', all, { name: wanted, tags: [tag(), tagOf(siteId)], subdomain: reachable, observability: { enabled: false } }).catch(err => { if (err instanceof CloudflareError && err.answer === 409) return null; throw err })
     if (made) return homeOf(made)
   }
   throw new AppError(wish ? `Something else in your Cloudflare account has the name ${workerFor(wish)} already. Pick another one.` : `Your Cloudflare account already has several Workers called ${first}. Give this website another name, then try again.`, { status: 409, code: 'name_taken' })

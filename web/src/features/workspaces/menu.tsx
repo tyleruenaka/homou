@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { outgrown } from '@shared/host'
 import { FIRST_ID } from '@shared/team'
-import { baseOf } from '@shared/workspaces'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,10 +19,9 @@ import { api, showError } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { useAccount, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { workspaceName } from './name'
+import { homeOf, workspaceName } from './name'
 import { useWorkspaces } from './together'
 
-const homeOf = (id: string) => `${baseOf(id)}/`
 const LINKS = [
   { section: 'team', to: '/settings/team', label: 'Members', icon: Users },
   { section: 'team', to: '/settings/team?add=1', label: 'Invite people', icon: UserPlus },

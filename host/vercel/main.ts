@@ -14,7 +14,7 @@ if (env.HOMOU_CHILD) await run()
 else await import('./front.ts')
 
 async function run() {
-  const [{ serve }, { gate }, { begin, end, Gone, inBackground, keepBackups, note, saved, stats, stillMine }, { trouble }] = await Promise.all([import('@hono/node-server'), import('./gate.ts'), import('./keep.ts'), import('./store.ts')])
+  const [{ serve }, { gate }, { begin, end, Gone, inBackground, keepBackups, note, saved, stats, stillMine }, { clear, trouble }] = await Promise.all([import('@hono/node-server'), import('./gate.ts'), import('./keep.ts'), import('./store.ts')])
   const real = globalThis.fetch, inner = { authorization: `Bearer ${SECRET}`, [WHICH]: WORKSPACE }, tell = (news: News) => { if (process.connected) process.send!(news) }
   const fail = (err: unknown): never => { console.error('[main]', err instanceof Gone ? 'another copy is the CRM now' : err); process.exit(err instanceof Gone ? REPLACED : 1) }
   process.on('unhandledRejection', err => { if (err instanceof Gone) fail(err); console.error('[unhandled]', err) })
@@ -29,7 +29,7 @@ async function run() {
     } catch (err) { fail(err) }
   })
 
-  type Crm = { fetch(request: Request, env?: object): Response | Promise<Response>; stop(): Promise<void>; needed(): boolean; workspaces(): string[] }
+  type Crm = { fetch(request: Request, env?: object): Response | Promise<Response>; stop(): Promise<void>; needed(): boolean; dropped(): boolean; workspaces(): string[] }
   const opened = Promise.withResolvers<void>()
   let crm: Crm | null = null, opening: Promise<Crm> | null = null, stopped = false, leaving: Promise<void> | null = null, go = () => {}
   const within = <T,>(job: Promise<T>, ms: number) => Promise.race([job.then(() => true), sleep(ms, false, { ref: false })])
@@ -43,7 +43,7 @@ async function run() {
     await end()
     console.log('[main] has stopped', JSON.stringify(stats))
   })().catch(fail))
-  const restart = () => void leave().then(() => process.exit(!WORKSPACE || crm?.needed() ? AGAIN : DONE))
+  const restart = () => void leave().then(async () => { if (crm?.dropped()) await clear() }).then(() => process.exit(!WORKSPACE || crm?.needed() ? AGAIN : DONE))
 
   async function inside(request: Request, url: URL): Promise<Response> {
     const what = `${request.method} ${url.pathname.slice('/_homou/'.length).split('/')[0]}`

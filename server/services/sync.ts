@@ -11,21 +11,23 @@ import { isWorkspaceId } from '../../shared/workspaces.ts'
 import { changed, currentActor, onTopics, tabsOpen } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
 import { AppError } from '../lib/errors.ts'
+import { isGone } from '../lib/gone.ts'
 import { ask, keeper } from '../lib/inside.ts'
 import { ROOT, WORKSPACE } from '../lib/paths.ts'
-import { getSetting, removeSetting, setSecret, setSetting } from '../lib/settings.ts'
+import { getSetting, removeSetting, setQuietly, setSecret, setSetting } from '../lib/settings.ts'
 import { ownUrl } from '../providers/cloud.ts'
 import { connectedMailboxIds, mainEmailAccount, providerMailbox } from '../providers/email-adapter.ts'
 import { choiceOf, inOrder } from '../providers/twilio-setup.ts'
 import { phone } from '../providers/twilio.ts'
 import { notify } from './activity.ts'
+import { removeGone } from './delete-workspace.ts'
 import { bringHere } from './workspaces.ts'
 import { holderIsOlder, isWaitedFor, mine, missingHere, resetDuty, startOfDay, theHolder, thisComputer, want, workHere, workState } from '../sync/duty.ts'
 import { forgetAttempt } from '../sync/convert.ts'
 import { forgetLive, live, logEverything, startEngine, syncIdle, syncNow, waiting } from '../sync/engine.ts'
 import { filesTooBig, filesWaiting } from '../sync/files.ts'
 import { access, link, RENEW, renewKey, saveLink, SECRET, setLink, setStandby } from '../sync/state.ts'
-import { cleanToken, createProject, emptyOut, listProjects, lookInside, NEWER, newSecret, PUBLIC_BUCKET, rpc, SCHEMA, setUp, SupabaseError, TAKEN, TOKEN_PAGE, VERSION, wholeSetup, type About, type Access } from '../sync/supabase.ts'
+import { cleanToken, createProject, emptyOut, listObjects, listProjects, lookInside, NEWER, newSecret, PUBLIC_BUCKET, removeObjects, rpc, SCHEMA, setUp, SupabaseError, TAKEN, TOKEN_PAGE, VERSION, wholeSetup, type About, type Access } from '../sync/supabase.ts'
 import { partsOf, stopWatching, tableOf, TABLES, watchChanges, type Wire } from '../sync/tables.ts'
 
 mine.reach = () => {
@@ -70,7 +72,8 @@ async function inspect(token: string, ref: string) {
   if (taken) throw new AppError(TAKEN, { status: 409, code: 'taken' })
   if ([about, ...others.map(o => o.about)].some(a => a && (a.version > VERSION || (a.data ?? 0) > DATA))) throw new AppError(NEWER, { status: 409, code: 'newer' })
   if (openBucket) throw new AppError(PUBLIC_BUCKET, { status: 409, code: 'taken' })
-  return { project, about, others, found: foundIn(about, ...others.map(o => o.about)) }
+  const isOld = !!about && deadPlaces().some(d => d.ref === ref && d.epoch === about.epoch), dead = [...(isOld ? [''] : []), ...others.filter(o => isGone(o.id) && o.about.rows).map(o => o.id)], isDead = (id: string) => isOld && dead.includes(id)
+  return { project, about: isOld ? null : about, others, dead, isOld, found: foundIn(isOld ? null : about, ...others.filter(o => !isDead(o.id)).map(o => o.about)) }
 }
 /** What is in a project, and what would be made. Changes nothing. */
 export async function look(token: string, ref: string): Promise<ProjectLook> {
@@ -86,11 +89,12 @@ export async function connect(input: { token: string; ref: string; keep?: Keep }
   if (connecting) throw new AppError('It is being connected already', { status: 409, code: 'busy' })
   connecting = true
   try {
-    const token = cleanToken(input.token), { project, about, others, found } = await inspect(token, input.ref), keep = found && input.keep
+    const token = cleanToken(input.token), { project, about, others, dead, isOld, found } = await inspect(token, input.ref), keep = found && input.keep
     if (found && !keep) throw hasCrm(found)
     // The token is used for this and forgotten. Only the project's own secret key is kept.
     const to = await setUpHere(token, input.ref)
     if (keep === 'mine') for (const { id } of others) if (!keeper.ids().includes(id)) await emptyOut(token, input.ref, id)
+    if (isOld || keep === 'mine') for (const id of dead) await clearPlace({ ...to, workspace: id })
     await begin(to, project, about?.rows ? keep! : 'mine')
     tellOthers(keep ?? null)
     return status()
@@ -110,6 +114,7 @@ async function begin(to: Access, project: Pick<Project, 'name' | 'organization'>
   const keep = about.rows || about.computers.length ? wanted : 'mine'
   if (keep === 'mine' && about.rows) { await rpc(to, 'sync_reset', {}); about = await rpc<About>(to, 'sync_about', undefined) }
   setSecret(SECRET, to.key)
+  removeSetting(LEFT)
   db.delete(syncFiles).run()
   setStandby(false)
   forgetAttempt()
@@ -174,6 +179,7 @@ async function leave() {
     await rpc(to, 'sync_leave', { device: l.device, secret: getSetting(RENEW) }).catch(() => {})
   }
   // Without this, both copies would send the same follow-ups.
+  setQuietly(LEFT, { ref: l.ref, epoch: l.epoch, name: l.name, alone: l.alone } satisfies Left)
   setStandby(!link()!.alone || l.apart === 'replaced')
   setLink(null)
   removeSetting(SECRET)
@@ -186,6 +192,8 @@ async function leave() {
   changed('supabase', 'connections')
 }
 
+type Left = { ref: string; epoch: string; name: string; alone: boolean }
+const LEFT = 'supabase_left', DEAD = 'supabase_dead'
 const LOOK = 5 * 60_000, PASSES = ['offline', 'busy', 'slow', 'failed', 'data']
 type Shared = Pick<Project, 'ref' | 'name' | 'organization'> & { region?: string; key: string; renew: string; turn?: string; keep?: Keep | null }
 export type FromFirst = Shared | 'waits' | null
@@ -200,7 +208,9 @@ function tellOthers(keep: Keep | null) {
 export const share = (look = false) => (line = line.then(() => shareNow(look)).catch(err => console.error('[supabase] other workspaces:', err)))
 async function shareNow(look: boolean) {
   const l = link(), to = access(), renew = renewKey(), stuck = !!l && (!to || !renew || (!!live.trouble && !PASSES.includes(live.trouble))), due = look || Date.now() - lookedAt > LOOK
-  if (duty.asleep() || duty.closing || (l && !stuck && (live.trouble || (l.functions ?? VERSION) < VERSION))) return
+  if (duty.asleep() || duty.closing) return
+  await removeGone()
+  if ((l && !stuck && (live.trouble || (l.functions ?? VERSION) < VERSION))) return
   if (due) { told.clear(); lookedAt = Date.now() }
   const shared: Shared | null = l && !stuck ? { ref: l.ref, name: l.name, organization: l.organization, region: l.region, key: to!.key, renew: renew! } : null, word: FromFirst = stuck ? 'waits' : shared, said = JSON.stringify(word)
   const say = (id: string, what: FromFirst) => ask(id, 'supabase', what, 120_000)
@@ -223,6 +233,35 @@ export async function makeRoom(id: string) {
   const to = access(), secret = renewKey()
   if (!to || !secret) throw new AppError('Supabase needs something first. Look at its card under Data and backup, then add the workspace once more.', { status: 409, code: 'supabase' })
   try { await rpc(to, 'sync_renew', { secret, sql: wholeSetup(undefined, id) }) } catch (err) { throw err instanceof SupabaseError ? plain(err) : err }
+}
+export async function isUsed(): Promise<boolean | null> {
+  if (!link()) return false
+  await syncNow().catch(() => {})
+  const l = link()
+  return !l || l.apart ? false : live.trouble || l.phase !== 'live' ? null : true
+}
+export const deadPlaces = () => getSetting<Left[]>(DEAD) ?? [], placeLeft = () => getSetting<Left>(LEFT)
+export async function assertAnswers() {
+  const to = access(), l = link(), wrong = wrongHere()
+  if (!l) return null
+  if (!to || wrong || l.phase === 'down') throw new AppError(`Supabase needs something in the first workspace, before one can be deleted. ${wrong?.message ?? 'It is still being copied to this computer. Try again in a few minutes.'}`, { status: 409, code: 'supabase' })
+  try { await rpc<About>(to, 'sync_about', undefined) } catch (err) { throw err instanceof SupabaseError ? plain(err) : err }
+  return to
+}
+export async function emptyPlace(id: string) {
+  const to = await assertAnswers()
+  if (to) await clearPlace({ ...to, workspace: id })
+}
+async function removeFiles(there: Access) { for (let names; (names = (await listObjects(there, 0)).map(o => o.name)).length;) await removeObjects(there, names) }
+export async function removeLateFiles(id: string) {
+  const to = access(), there = to && { ...to, workspace: id }
+  if (there && !(await rpc<About>(there, 'sync_about', undefined)).rows) await removeFiles(there)
+}
+async function clearPlace(there: Access) {
+  try {
+    await removeFiles(there)
+    await rpc(there, 'sync_reset', {})
+  } catch (err) { if (!(err instanceof SupabaseError)) throw err; if (err.kind !== 'tables') throw plain(err) }
 }
 export async function follow(word: FromFirst) {
   if (connecting) throw new AppError('It is being connected already', { status: 409, code: 'busy' })

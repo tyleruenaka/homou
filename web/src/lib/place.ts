@@ -6,6 +6,12 @@ export const BASE = baseOf(WORKSPACE)
 export const at = (path: string) => BASE + path
 export const here = () => parts().path
 export const own = (key: string) => (WORKSPACE ? `${key}-${WORKSPACE}` : key)
+const KEPT = /^(crm-|last_contact_list|setup-page)/
+export function forgetHere(others: string[], heir: string | null = null) {
+  const isMine = (key: string) => KEPT.test(key) && (WORKSPACE ? key.endsWith(`-${WORKSPACE}`) : !others.some(id => id && key.endsWith(`-${id}`)))
+  for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store).filter(isMine)) store.removeItem(key)
+  if (heir) for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store).filter(key => KEPT.test(key) && key.endsWith(`-${heir}`))) { store.setItem(key.slice(0, -heir.length - 1), store.getItem(key)!); store.removeItem(key) }
+}
 
 const LINE = 'crm-live', LINES = 'crm-lines', MOST_LINES = 4
 const linesOpen = async () => ((await navigator.locks.query()).held ?? []).filter(l => l.name?.startsWith(LINE)).length

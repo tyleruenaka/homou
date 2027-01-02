@@ -34,6 +34,8 @@ GET /team any
 * /team* admin
 GET /workspaces any
 POST /workspaces owner prove
+GET /workspaces/leaving owner
+POST /workspaces/delete owner prove
 POST /assign/check any look
 * /assign* any
 GET /contacts/:id/followers any

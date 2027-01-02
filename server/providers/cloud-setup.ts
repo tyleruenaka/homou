@@ -5,6 +5,7 @@ import { COMPATIBLE, type Built } from '../../cloud/build.ts'
 import { FORM_TABLES } from '../../cloud/forms.ts'
 import { TABLES } from '../../cloud/store.ts'
 import { AppError } from '../lib/errors.ts'
+import { idBefore } from '../lib/gone.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
@@ -13,9 +14,10 @@ const PERMISSIONS = [{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type
 /** Cloudflare's own page for a new token, with the name and the permissions filled in. */
 export const TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent('Homou')}`
 /** Marks what belongs to the CRM, so nothing else in the account is ever touched. */
-const OWN = WORKSPACE && `-${WORKSPACE}`, TAG = `crm-public-page${OWN}`
+export const own = () => { const id = WORKSPACE || idBefore(); return id ? `-${id}` : '' }
+const tag = () => `crm-public-page${own()}`
 /** The first word of the address people see. The next one is only used when something else in the account already has it. */
-const NAMES = ['go', 'page', 'crm-page', 'crm-public-page'].map(name => name + OWN)
+const names = () => ['go', 'page', 'crm-page', 'crm-public-page'].map(name => name + own())
 
 export const timing = { retry: 500, request: 30_000, /** For whole programs. */ upload: 300_000, look: 2_000, looks: 30, push: 1_500, refresh: 8_000 }
 let rewrite = (url: string) => url
@@ -110,23 +112,23 @@ export async function subdomain(token: string, accountId: string, wish: string) 
 type Worker = { id: string; name: string; tags?: string[]; subdomain?: { enabled?: boolean } }
 async function ensureWorker(token: string, accountId: string, known?: Partial<Place>): Promise<Worker> {
   const path = `/accounts/${accountId}/workers/workers`, reachable = { enabled: true, previews_enabled: false }
-  for (const name of new Set([...(known?.workerName ? [known.workerName] : []), ...NAMES])) {
+  for (const name of new Set([...(known?.workerName ? [known.workerName] : []), ...names()])) {
     const found = await orNull(cloudflare<Worker>(token, 'GET', `${path}/${name}`))
-    if (found && found.id !== known?.workerId && !found.tags?.includes(TAG)) continue
+    if (found && found.id !== known?.workerId && !found.tags?.includes(tag())) continue
     if (found) return found.subdomain?.enabled ? found : cloudflare(token, 'PATCH', `${path}/${found.id}`, { subdomain: reachable })
     // Logs would keep the addresses of people who open an email.
-    return cloudflare(token, 'POST', path, { name, tags: [TAG], subdomain: reachable, observability: { enabled: false } })
+    return cloudflare(token, 'POST', path, { name, tags: [tag()], subdomain: reachable, observability: { enabled: false } })
   }
-  throw new AppError(`Your Cloudflare account already has Workers called ${NAMES.join(', ')}. Rename one of them, then connect again.`, { status: 409, code: 'name_taken' })
+  throw new AppError(`Your Cloudflare account already has Workers called ${names().join(', ')}. Rename one of them, then connect again.`, { status: 409, code: 'name_taken' })
 }
 
 /** Everything the page needs at Cloudflare. Finds what is there from an earlier try, so it can always be repeated. */
 export async function preparePlace(token: string, account: Account, wish: string, known?: Partial<Place>): Promise<Place & { isNew: boolean }> {
   // Looked at first, so a token that may not do everything leaves nothing half done.
-  const databases = `/accounts/${account.id}/d1/database`, found = (await cloudflare<{ uuid: string; name: string }[]>(token, 'GET', `${databases}?name=${TAG}`))?.find(d => d.name === TAG)
+  const databases = `/accounts/${account.id}/d1/database`, found = (await cloudflare<{ uuid: string; name: string }[]>(token, 'GET', `${databases}?name=${tag()}`))?.find(d => d.name === tag())
   const address = await subdomain(token, account.id, wish)
   const worker = await ensureWorker(token, account.id, known?.accountId === account.id ? known : undefined)
-  const databaseId = (found ?? await cloudflare<{ uuid: string }>(token, 'POST', databases, { name: TAG })).uuid
+  const databaseId = (found ?? await cloudflare<{ uuid: string }>(token, 'POST', databases, { name: tag() })).uuid
   return { accountId: account.id, accountName: account.name, databaseId, workerId: worker.id, workerName: worker.name, url: `https://${worker.name}.${address.name}.workers.dev`, isNew: address.isNew }
 }
 

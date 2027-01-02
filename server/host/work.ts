@@ -27,6 +27,8 @@ export type Home = {
   /** The copy that is on its way, and how far it got. */
   pack: Pack | null
   others: Record<string, { pack: Pack | null; along?: string | null }>
+  gone?: string[]
+  heir?: { id: string; moves: boolean }
   lands?: string[]
   plan?: string
   memory?: { gb: number; region: string | null }
@@ -89,8 +91,31 @@ export function placeOf(id: string) {
   return { dir, db: at('crm.db'), files: at('files'), backups: at('backups'), nextDb: at('crm-online.db'), nextFiles: at('files-online'), half: at(HALF) }
 }
 export const { nextDb: NEXT_DB, nextFiles: NEXT_FILES } = placeOf('')
+const OF_ONE = ['files', 'files-removed', 'files-online', 'backups', 'claude-empty', 'sign-in-again.html', 'ai-models.json'], isOfOne = (name: string) => OF_ONE.includes(name) || /^(crm|supabase)(-\w+)*\.db/.test(name), OF_ALL = ['.key', 'online.json', 'workspaces']
+const away = (at: string) => fs.rmSync(at, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+function moveIn() {
+  const { heir } = known
+  if (!heir) return
+  const { dir, db } = placeOf(heir.id)
+  if (!heir.moves) {
+    if (!fs.existsSync(db)) return saveHome({ heir: undefined })
+    for (const name of fs.readdirSync(DATA_DIR).filter(isOfOne)) away(path.join(DATA_DIR, name))
+    saveHome({ heir: { ...heir, moves: true } })
+  }
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => !OF_ALL.includes(name)) : []) {
+    away(path.join(DATA_DIR, name))
+    replaceFile(path.join(dir, name), path.join(DATA_DIR, name))
+  }
+  away(dir)
+  saveHome({ heir: undefined })
+}
+export function sweepGone(but: string[] = []) {
+  for (const id of (known.gone ?? []).filter(id => !but.includes(id))) away(placeOf(id).dir)
+  if (known.gone) saveHome({ gone: undefined })
+}
 /** Before anything opens the database: what came back from the online copy takes the place of what was here. May be cut off at any point, the next start goes on. */
 export function land() {
+  moveIn()
   if (known.phase !== 'landing') return
   for (const { db, files, nextDb, nextFiles, half } of (known.lands ?? ['']).map(placeOf)) {
     if (fs.existsSync(nextDb)) {
@@ -104,5 +129,6 @@ export function land() {
     }
     fs.rmSync(half, { force: true })
   }
+  sweepGone(known.lands)
   saveHome({ phase: 'here', pack: null, others: {}, lands: undefined, problem: null, since: Date.now() })
 }

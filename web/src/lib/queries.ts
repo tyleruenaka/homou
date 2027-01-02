@@ -47,7 +47,7 @@ export function useLiveUpdates() {
       if (news === 'away') {
         if (stopped.forToday) return
         toast.error(TEAM_DOOR ? 'The CRM does not answer' : 'The CRM has stopped', { id: 'away', duration: Infinity, description: `Nothing new comes in. ${START_IT}, and this page carries on by itself.` })
-        return void api.get('/health').catch(() => {})
+        return void api.get('/health').catch(err => { if ((err as { code?: string }).code === 'not_found') location.reload() })
       }
       if (news === 'back') { toast.dismiss('away'); void showNewVersion(); return void qc.invalidateQueries() }
       // It goes online, or is stopped for a moment there. The same address says so, loaded anew.

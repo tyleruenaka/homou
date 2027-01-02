@@ -153,7 +153,7 @@ export class FakeSupabase {
     const key = `${p.ref}/${bucket}`, all = this.others.get(key) ?? this.others.set(key, new Map()).get(key)!
     if (method === 'DELETE') { for (const n of JSON.parse(raw.toString()).prefixes) all.delete(n); return { status: 200, value: [] } }
     if (method === 'GET') { const o = all.get(name!); return o ? { status: 200, value: o } : { status: 400, value: { statusCode: '404', error: 'not_found', message: 'Object not found' } } }
-    if (!name) { const { prefix, offset, limit } = JSON.parse(raw.toString()); return { status: 200, value: [...all.keys()].filter(n => n.startsWith(`${prefix}/`)).sort().slice(offset, offset + limit).map(n => ({ name: n.slice(prefix.length + 1) })) } }
+    if (!name) { const { prefix, offset, limit } = JSON.parse(raw.toString()), folder = prefix && `${prefix}/`; return { status: 200, value: [...all.keys()].filter(n => n.startsWith(folder)).sort().slice(offset, offset + limit).map(n => ({ name: n.slice(folder.length) })) } }
     if (raw.length > this.maxFile) return { status: 400, value: { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' } }
     if (all.has(name) && headers['x-upsert'] !== 'true') return { status: 400, value: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } }
     all.set(name, raw)

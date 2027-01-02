@@ -53,6 +53,7 @@ export type OnlineState = {
   storeTrouble?: string | null
   since: number
   workspaces?: string[]
+  gone?: string[]
 }
 
 /** One thing to know or to do before the move. `stop`: it cannot start before that is done. */

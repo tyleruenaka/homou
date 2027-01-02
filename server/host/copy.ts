@@ -4,10 +4,11 @@ import { format } from 'date-fns'
 import { sqlite, withDeleted } from '../db/index.ts'
 import { DATA, noRoom } from '../db/update.ts'
 import { COPY, type CopyOf } from '../../shared/host.ts'
-import { isWorkspaceId } from '../../shared/workspaces.ts'
-import { backupNow, startAnew } from '../lib/backup.ts'
+import { GONE, isWorkspaceId, WAS } from '../../shared/workspaces.ts'
+import { backupNow, keepDeletions, startAnew } from '../lib/backup.ts'
 import { changed } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
+import { forgetGone, idBefore } from '../lib/gone.ts'
 import { holdIn } from '../lib/hold.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
@@ -66,7 +67,7 @@ export async function useCopy(input: ReadableStream<Uint8Array>, by: string | nu
     const size = await take(4), about = JSON.parse((await take(size.length < 4 ? 0 : size.readUInt32BE())).toString() || 'null') as About & CopyOf | null, sums = {}
     if (!about) throw damaged()
     if (WORKSPACE && about.workspace !== WORKSPACE) throw new AppError('This copy is from another workspace. Open that one and use it there. Nothing was changed.', { status: 409, code: 'other_workspace' })
-    id = WORKSPACE ? '' : about.workspace ?? ''
+    id = WORKSPACE || about.workspace === idBefore() ? '' : about.workspace ?? ''
     if (id && !isWorkspaceId(id)) throw damaged()
     if (about.data > DATA) throw new AppError('This copy is from a newer version. Update this app first.', { code: 'version' })
     const { db: file, backups, half, nextDb, nextFiles } = placeOf(id), isHere = !id || fs.existsSync(file)
@@ -87,6 +88,10 @@ export async function useCopy(input: ReadableStream<Uint8Array>, by: string | nu
     setKeys(db, about.keys)
     const other = differs({ ...about, files, bytes }, aboutOf(db, nextFiles))
     if (other) { console.error('[copy]', other); throw damaged() }
+    const was = db.prepare(`select value from settings where key = '${WAS}'`).pluck().get() as string | undefined, of = about.workspace ?? (was ? JSON.parse(was) as string : '')
+    if (!WORKSPACE && !about.workspace && of !== idBefore() && (idBefore() || (of && fs.existsSync(placeOf(of).db)))) throw new AppError('This copy is from the workspace that was the first one before. It cannot take the place of the one that is first now. Nothing was changed.', { status: 409, code: 'other_workspace' })
+    if (!WORKSPACE && !id && of === idBefore()) keepDeletions(db)
+    for (const { key } of db.prepare(`select key from settings where key glob '${GONE}*'`).all() as { key: string }[]) if (!WORKSPACE && of !== idBefore() && fs.existsSync(placeOf(key.slice(GONE.length)).db)) db.prepare('delete from settings where key = ?').run(key)
     db.exec(`delete from settings where key = 'team_address'; delete from sessions; delete from sign_in_steps`)
     if ((db.pragma('table_info(api_tokens)') as unknown[]).length) db.exec('delete from api_tokens')
     holdIn(db, { name: '', createdAt: (db.prepare(`select value from settings where key = '${COPIED}'`).pluck().get() as number | undefined) ?? Date.now() }, undo)
@@ -105,6 +110,7 @@ export async function useCopy(input: ReadableStream<Uint8Array>, by: string | nu
     console.error('[copy]', err)
     throw noRoom(err) ? new AppError('The disk of this computer is full. Make some room, then try again. Nothing was changed.', { status: 507, code: 'disk_full' }) : damaged()
   } finally { void reader.cancel().catch(() => {}) }
+  if (id) forgetGone(id)
   saveHome({ phase: 'landing', lands: [id], pack: null, others: {}, problem: null, ...known })
   startAnew()
 }

@@ -46,7 +46,7 @@ function start(room: Room) {
     if (room.at) Object.assign(room, { at: null, port: Promise.withResolvers() })
     if (leaving) return
     if (code === REPLACED && !id) return void leave().then(() => { if (!next) process.exit(0) })
-    if (code === DONE && id) return void rooms.delete(id)
+    if (code === DONE && id) { known.delete(id); return void rooms.delete(id) }
     room.falls = code === AGAIN || Date.now() - since > LONG ? 0 : room.falls + 1
     setTimeout(() => start(room), room.falls && Math.min(30_000, 500 * 2 ** room.falls))
   }

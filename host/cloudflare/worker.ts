@@ -103,7 +103,7 @@ export class Crm extends DurableObject<Env> {
     const forHost = new URL(request.url).pathname.startsWith('/api/host/')
     if (!forHost && Date.now() - (this.here.usedUpAt ?? 0) < 60_000) throw new Error(USED_UP)
     // While a copy comes in, a row may arrive before the one it belongs to.
-    if (request.method === 'POST' && forHost) await this.checks(!request.url.endsWith('/api/host/take'))
+    if (request.method === 'POST' && forHost) await this.checks(!/\/api\/host\/(take|drop)$/.test(request.url))
     const answer = await this.crm.fetch(request, {})
     // It may have started just now, or stopped.
     await this.stayAwake()

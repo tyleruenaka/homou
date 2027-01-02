@@ -53,6 +53,10 @@ export async function get(bucket: string, name: string): Promise<Buffer | null> 
 export async function del(names: string[]) {
   for (let i = 0; i < names.length; i += 100) await ask(`/storage/v1/object/${PIECES}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: names.slice(i, i + 100) }) }, 'gone')
 }
+export async function clear() {
+  for (const folder of ['db', 'log', 'files', 'backups']) await del((await list(folder)).map(({ name }) => `${folder}/${name}`))
+  await rpc('sync_online_end', {})
+}
 type Listed = { name: string; created_at: string }
 export async function list(folder: string): Promise<Listed[]> {
   const out: Listed[] = []

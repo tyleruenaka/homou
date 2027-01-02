@@ -16,6 +16,7 @@ import { finishPutBack } from './lib/backup.ts'
 import { changed, eventsSettled, onTopics } from './lib/bus.ts'
 import type { Door } from './lib/door.ts'
 import { AppError } from './lib/errors.ts'
+import { idBefore } from './lib/gone.ts'
 import { inside, keeper, type Keeper } from './lib/inside.ts'
 import { DOORS, PORT, TEAM_PORT, WORKSPACE } from './lib/paths.ts'
 import { forgetLostSecrets } from './lib/settings.ts'
@@ -28,14 +29,14 @@ import { goingOut, release, standStill, startWork } from './start.ts'
 
 seed()
 inside.reach = (workspace, request) => fetch(`http://127.0.0.1:${PORT}${baseOf(workspace)}${new URL(request.url).pathname}`, request)
-function find(id: string, door: Door) {
+function find(id: string, door: Door, address = '') {
   const { phase, others } = home()
-  return !isAway() ? threads.find(id, door) : phase === 'away' ? { to: shown() } : others[id] ? { to: null } : null
+  return !isAway() ? threads.find(id, door) ?? (id === idBefore() && address.startsWith('/w/') ? { to: '', id: '' } : null) : phase === 'away' ? { to: shown() } : others[id] ? { to: null } : null
 }
 /** Which door somebody came through is decided by the port and by nothing they send. */
 const open = (door: Door, port: number, ready?: (at: AddressInfo) => void) => serve({
   fetch: (request, env) => app.fetch(request, { ...env, door }), port, hostname: '127.0.0.1',
-  ...(!WORKSPACE && { createServer: ((options: object, mine: Parameters<typeof front>[0]) => createServer(options, front(mine, (id, req) => (isHost(door, req.headers.host) ? find(id, door) : null)))) as typeof createServer }),
+  ...(!WORKSPACE && { createServer: ((options: object, mine: Parameters<typeof front>[0]) => createServer(options, front(mine, (id, req) => (isHost(door, req.headers.host) ? find(id, door, req.url) : null)))) as typeof createServer }),
 }, ready)
 const hasTeam = () => team().slice(1).some(isHere)
 /** The team has a door of its own, and only while there is somebody besides the first person. */
@@ -74,7 +75,7 @@ if (WORKSPACE) {
   // Only once the port is ours. Started a second time by mistake, it would take whatever the first one is sending right now for left over from a crash.
   const server = open(DOORS.includes('home') ? 'home' : 'team', PORT, () => {
     const wake = () => threads.openAll({ opened: id => void tellAddress([id]), team: lookAfterTeamDoor })
-    Object.assign(keeper, { ids: threads.ids, make, busy: threads.busy, rest: threads.rest, wake } satisfies Keeper)
+    Object.assign(keeper, { ids: threads.ids, make, remove: threads.remove, busy: threads.busy, rest: threads.rest, wake } satisfies Keeper)
     whenAwake(wake)
     begin()
     goOn()

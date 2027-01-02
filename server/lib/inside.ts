@@ -23,8 +23,8 @@ export async function ask<T>(workspace: string, what: string, body: unknown = {}
   return json as T
 }
 
-export type Keeper = { ids: () => string[]; make: (id: string, begin: () => Promise<unknown>) => Promise<void>; busy: () => boolean; rest: () => Promise<unknown>; wake: () => void }
-export const keeper: Keeper = { ids: () => [], busy: () => false, rest: async () => {}, wake: () => {}, make: async () => { throw away() } }
+export type Keeper = { ids: () => string[]; make: (id: string, begin: () => Promise<unknown>) => Promise<void>; remove: (id: string) => Promise<void>; busy: () => boolean; rest: () => Promise<unknown>; wake: () => void }
+export const keeper: Keeper = { ids: () => [], busy: () => false, rest: async () => {}, wake: () => {}, make: async () => { throw away() }, remove: async () => { throw away() } }
 export const others = async (): Promise<string[]> => (WORKSPACE ? (await ask<string[]>('', 'ids')).filter(id => id !== WORKSPACE) : keeper.ids())
 
 export type Uses = { voice: string | null; mail: string[]; sites: string[]; registration: string[] }

@@ -16,7 +16,7 @@ export type News = { ports?: Ports; team?: boolean }
 export type Order = { stop?: true; rest?: true; doorProblem?: string | null }
 type Room = { worker: Worker | null; ports: Ports | null; open: PromiseWithResolvers<void>; shut: boolean; said: string; team: boolean; falls: number; made: boolean; leaving: boolean }
 
-const SHUT = 78, PATIENCE = 10_000, LONG = 60_000, LATE = 25_000
+const SHUT = 78, PATIENCE = 10_000, LONG = 60_000, LATE = 25_000, GOODBYE = 1_000
 const rooms = new Map<string, Room>()
 const heard = { opened: (_id: string) => {}, team: () => {} }
 let doorProblem: string | null = null
@@ -104,6 +104,17 @@ export async function make(id: string, begin: () => Promise<unknown>) {
     takeAway(dir, 10)
     throw err
   }
+}
+
+export async function remove(id: string) {
+  const room = rooms.get(id), dir = path.join(WORKSPACES, id)
+  if (!room) return
+  rooms.delete(id)
+  fs.writeFileSync(path.join(dir, HALF), '')
+  await sleep(GOODBYE)
+  await stop(room, { rest: true })
+  takeAway(dir, 10)
+  heard.team()
 }
 
 export function find(id: string, door: Door): Promise<number> | null {

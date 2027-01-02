@@ -29,13 +29,13 @@ export function pass(req: IncomingMessage, res: ServerResponse, to: http.Request
 }
 const stay = (req: IncomingMessage, res: ServerResponse, err: AppError) => void send(res, refusal(isData(req), err.status, err.code === AWAY ? 'This workspace is starting' : 'This workspace could not be opened', err.message, err.code, { again: err.code === AWAY ? 3 : undefined }))
 
-export type Moved = { to: string | null }
+export type Moved = { to: string | null; id?: string }
 export const front = (mine: RequestListener, find: (id: string, req: IncomingMessage) => Promise<number> | Moved | null): RequestListener => (req, res) => {
   const { id, path } = addressedTo(req.url!)
   if (!id) return mine(req, res)
   const at = find(id, req)
   if (!at) return void send(res, nowhere(isData(req)))
   if ('then' in at) return void at.then(port => { if (!res.destroyed) pass(req, res, { host: '127.0.0.1', port, path }) }).catch((err: Error) => stay(req, res, err instanceof AppError ? err : new AppError('This request cannot be passed on.', { status: 400, code: 'bad' })))
-  if (!at.to || isData(req)) return void send(res, onItsWay(isData(req)))
-  res.writeHead(307, { location: `${at.to}${baseOf(id)}${path}`, 'cache-control': 'no-store' }).end()
+  if (at.to === null || isData(req)) return void send(res, onItsWay(isData(req)))
+  res.writeHead(307, { location: `${at.to}${baseOf(at.id ?? id)}${path.replace(/^[/\\]+/, '/')}`, 'cache-control': 'no-store' }).end()
 }

@@ -10,6 +10,7 @@ import { asCrm, changed, runAs } from '../lib/bus.ts'
 import type { Visitor } from '../lib/door.ts'
 import { duty } from '../lib/duty.ts'
 import { AppError } from '../lib/errors.ts'
+import { isGone } from '../lib/gone.ts'
 import { ask, keeper, usedElsewhere } from '../lib/inside.ts'
 import { BASE, WORKSPACE } from '../lib/paths.ts'
 import { getAccount, getSetting, removeSetting, setAccount, setSecret, setSetting } from '../lib/settings.ts'
@@ -41,13 +42,17 @@ export async function workspacesOf({ person, as }: Visitor): Promise<WorkspaceVi
 
 export type Beginning = { account: Partial<AccountSettings>; login: typeof memberLogins.$inferSelect | null; key: string | null; address: string | null }
 let last: Promise<unknown> = Promise.resolve()
-function inTurn<T>(job: () => Promise<T>): Promise<T> {
+export function inTurn<T>(job: () => Promise<T>): Promise<T> {
   const mine = last.then(job, job)
   last = mine
   return mine
 }
-async function make(id: string, name: string, fill: () => Promise<unknown> = async () => {}) {
+export function assertAwake() {
   if (duty.asleep() || duty.closing) throw new AppError('Your CRM is not on this computer right now', { status: 503, code: 'away' })
+  if (home().heir) throw new AppError('A workspace is being deleted right now. Try again in a moment.', { status: 409, code: 'busy' })
+}
+async function make(id: string, name: string, fill: () => Promise<unknown> = async () => {}) {
+  assertAwake()
   const { ownerName, ownerEmail, ownerPhone, timezone, currency } = getAccount()
   const login = asCrm(() => db.select().from(memberLogins).where(eq(memberLogins.memberId, FIRST_ID)).get()) ?? null
   await keeper.make(id, async () => {
@@ -60,7 +65,7 @@ async function make(id: string, name: string, fill: () => Promise<unknown> = asy
 export const addWorkspace = (name: string): Promise<{ id: string }> => (WORKSPACE ? ask('', 'add', { name }, 120_000) : inTurn(() => make(Date.now().toString(36), name)))
 export const bringHere = (found: { id: string; name: string | null }[], fill: (id: string) => Promise<unknown>) => inTurn(async () => {
   let noRoom: { names: string[]; why: string } | null = null
-  for (const { id, name } of found) if (!keeper.ids().includes(id)) await make(id, name ?? '', () => fill(id)).catch(err => {
+  for (const { id, name } of found) if (!keeper.ids().includes(id) && !isGone(id)) await make(id, name ?? '', () => fill(id)).catch(err => {
     console.error(`[workspace ${id}]`, err)
     if (err instanceof AppError && err.code === 'no_room') noRoom = { names: [...noRoom?.names ?? [], name || 'A workspace'], why: err.message }
   })

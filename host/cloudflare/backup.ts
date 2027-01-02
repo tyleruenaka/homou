@@ -44,5 +44,6 @@ export async function putBack(name: string) {
   startAnew()
   return { startsAgain: true }
 }
+export const startsAgain = true, keepDeletions = () => {}
 export const startAnew = () => { setTimeout(place.restart, 500) }
 export const finishPutBack = () => {}

@@ -40,7 +40,7 @@ import * as shelf from './shelf.ts'
 import { NOT_CLEARED, type Made, type Size } from './types.ts'
 import { accountOf, needsStore } from './accounts.ts'
 import { emptyAt, tryOut } from './update.ts'
-import { ending, home, NEXT_FILES, placeOf, saveHome, sayProblem, wake, type Home, type Pack } from './work.ts'
+import { ending, home, NEXT_FILES, placeOf, saveHome, sayProblem, sweepGone, wake, type Home, type Pack } from './work.ts'
 
 /**
  * The move: this computer's side of it. One step after the other, each written down (work.ts) before it changes who does the work, and each can be done again.
@@ -111,7 +111,8 @@ export async function askPages(what: string, signal: AbortSignal, { id, json }: 
   return said
 }
 const stateThere = async (patience?: number, id?: string) => await (await ask('GET state', { id, patience })).json() as OnlineState
-function learn({ workspaces: ids }: Pick<OnlineState, 'workspaces'>) {
+function learn({ workspaces: ids, gone }: Pick<OnlineState, 'workspaces' | 'gone'>) {
+  if (gone && gone.join() !== home().gone?.join()) saveHome({ gone })
   if (ids && ids.join() !== rest().join()) saveHome({ others: Object.fromEntries(ids.map(id => [id, home().others[id] ?? { pack: null }])) })
 }
 /** Waits for the copy to be somewhere. The new program takes a moment to be there after it went up. */
@@ -657,6 +658,7 @@ export async function giveUp(gone = false): Promise<HostView> {
     saveHome({ ...known, phase: 'here', pack: null, others: {} })
   })
   clearTimeout(later)
+  sweepGone()
   wake()
   keeper.wake()
   void restThere()

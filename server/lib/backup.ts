@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { format } from 'date-fns'
+import { TODAYS } from '../../shared/workspaces.ts'
 import { sqlite } from '../db/index.ts'
 import { refuseNewer } from '../db/update.ts'
 import { AppError } from './errors.ts'
@@ -44,6 +45,10 @@ function keepPeople(copy: Database.Database) {
     for (const row of sqlite.prepare(`select * from settings where key in ('held_logins', 'held_logins_taken')`).all()) copy.prepare('insert or replace into settings (key, value, secret, updated_at) values (@key, @value, @secret, @updated_at)').run(row)
   })()
 }
+export function keepDeletions(copy: Pick<Database.Database, 'exec' | 'prepare'>) {
+  copy.exec(`delete from settings where ${TODAYS}`)
+  for (const row of sqlite.prepare(`select * from settings where ${TODAYS}`).all()) copy.prepare('insert into settings (key, value, secret, updated_at) values (@key, @value, @secret, @updated_at)').run(row)
+}
 /** An online copy knows in there whether it is open and under which address. That is about now, whenever the backup is from. */
 function keepPlace(copy: Database.Database) {
   if (!process.env.CRM_HOST) return
@@ -80,6 +85,7 @@ export async function backupIfDue() {
 const NEXT = path.join(DATA_DIR, 'crm-next.db')
 /** Windows cannot start a program in the place of a running one, so there you start the CRM yourself. The desktop app does it for you everywhere. */
 const inApp = !!process.env.CRM_APP, startsAgain = !!WORKSPACE || inApp || process.platform !== 'win32'
+export { startsAgain }
 let waiting = false, anew = false
 /** Goes back to a backup. So much of the data is in use that only a fresh start can do it. What is here now is saved first. */
 export async function putBack(name: string) {
@@ -97,7 +103,7 @@ export async function putBack(name: string) {
     throw new AppError(/newer version/.test(String(err)) ? 'That backup is from a newer version of the CRM. Update the CRM first.' : 'That backup is damaged. Nothing was changed.')
   }
   const undo = await backupNow(), copy = new Database(NEXT)
-  try { holdIn(copy, to, undo); keepPeople(copy); keepPlace(copy) } finally { copy.close() }
+  try { holdIn(copy, to, undo); keepPeople(copy); keepDeletions(copy); keepPlace(copy) } finally { copy.close() }
   waiting = true
   return { startsAgain }
 }

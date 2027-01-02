@@ -92,6 +92,7 @@ async function computer(name: string) {
       await new Promise<void>((done, fail) => { mine.stdout!.on('data', d => { said += d; if (/is running/.test(said)) done() }); mine.stderr!.on('data', d => { said += d }); mine.once('exit', () => fail(new Error(said))) })
     },
     stop: () => new Promise<void>(done => { if (server.exitCode !== null || server.signalCode !== null) return done(); server.once('exit', () => done()); server.kill('SIGTERM') }),
+    since: async () => (await ask('', 'GET', '/health').catch(() => null))?.body.since as number | undefined,
     workspaces: async () => ((await ask('', 'GET', '/workspaces')).body as WorkspaceView[]).map(w => w.name),
     idOf: async (called: string) => ((await ask('', 'GET', '/workspaces')).body as WorkspaceView[]).find(w => w.name === called)!.id,
     names: async (id: string) => ((await ask(id, 'POST', '/contacts/query', {})).body.rows as { firstName: string }[])?.map(r => r.firstName).sort(),
@@ -259,12 +260,95 @@ describe('workspaces on two computers with one Supabase', () => {
     expect((await a.ask(cafe, 'POST', '/supabase/choose', { keep: 'theirs' })).status).toBe(200)
     await live(a, '', cafe)
   })
+  it('are gone everywhere once one computer deletes them, with what was in Supabase, and do not come back', async () => {
+    const later = await a.make('Short lived')
+    await a.add(later, 'Gus')
+    await fetch(`${a.at(later)}/api/files?name=short.txt`, { method: 'POST', headers: { 'x-crm': '1' }, body: 'short' })
+    await live(a, later)
+    await b.sync('')
+    await expect.poll(b.workspaces, SOON).toContain('Short lived')
+    await live(b, later)
+    const files = () => fake.others.get(`${project.ref}/crm-files-${later}`)?.size ?? 0
+    await expect.poll(files, SOON).toBe(1)
+    fake.trouble = p => (p.includes('/rest/') ? 503 : null)
+    expect((await a.ask(later, 'POST', '/workspaces/delete', { confirm: 'Short lived' })).status).toBe(502)
+    fake.trouble = null
+    expect(await a.names(later)).toEqual(['Gus'])
+    expect((await a.ask(later, 'POST', '/workspaces/delete', { confirm: 'Short lived' })).status).toBe(200)
+    expect([await there(later), files(), await a.workspaces()]).toEqual([[], 0, expect.not.arrayContaining(['Short lived'])])
+    await live(a, '')
+    await expect.poll(async () => { await b.sync(''); return b.workspaces() }, SOON).not.toContain('Short lived')
+    for (const c of [a, b]) { await expect.poll(() => fs.existsSync(path.join(c.data, 'workspaces', later)), SOON).toBe(false); await c.sync(''); expect(await c.workspaces()).not.toContain('Short lived') }
+    expect([await there(later), await a.names(cafe)]).toEqual([[], await b.names(cafe)])
+  })
+  it('stay where somebody took one into use again before hearing that it was deleted', async () => {
+    const again = await a.make('Used again')
+    await a.add(again, 'Hal')
+    await live(a, again)
+    await b.sync('')
+    await expect.poll(b.workspaces, SOON).toContain('Used again')
+    await live(b, again)
+    let blocked = false
+    fake.trouble = p => (blocked && /rpc\/sync_(push|pull)$/.test(p) ? 503 : null)
+    expect((await a.ask(again, 'POST', '/workspaces/delete', { confirm: 'Used again' })).status).toBe(200)
+    blocked = true
+    await expect.poll(async () => (await b.sync(again)).problem?.fix, SOON).toBe('choose')
+    expect((await b.ask(again, 'POST', '/supabase/choose', { keep: 'mine', confirm: 'replace' })).status).toBe(200)
+    await live(b, again)
+    blocked = false
+    fake.trouble = null
+    await b.sync('')
+    await new Promise(done => setTimeout(done, 3_000))
+    await b.sync('')
+    expect([await b.names(again), await there(again)]).toEqual([['Hal'], ['Hal']])
+    await expect.poll(async () => { await a.sync(''); return a.workspaces() }, SOON).toContain('Used again')
+  })
+  it('cannot be deleted while nobody knows which data in Supabase is right', async () => {
+    a.inside('', db => db.exec(`update sync_state set value = json_set(value, '$.apart', 'replaced') where key = 'link'`))
+    await a.stop(); await a.start()
+    expect(await a.ask(cafe, 'POST', '/workspaces/delete', { confirm: 'Harbor Cafe' })).toMatchObject({ status: 409, body: { code: 'supabase', error: expect.stringContaining('Choose which data to go on with') } })
+    await a.stop()
+    a.inside('', db => db.exec(`update sync_state set value = json_remove(value, '$.apart') where key = 'link'`))
+    await a.start()
+    await live(a, '', cafe)
+  })
+  it('give the place of the first one to another only without Supabase, which that one then connects', async () => {
+    const stop = async () => (await a.ask('', 'GET', '/workspaces/leaving')).body.stop
+    expect(await stop()).toMatchObject({ text: expect.stringContaining('Another computer uses the same Supabase'), link: '/settings/connections#supabase' })
+    expect((await b.ask('', 'POST', '/supabase/disconnect')).status).toBe(200)
+    await expect.poll(async () => { await a.sync(''); return (await stop()).text }, SOON).toContain('Supabase is connected in this workspace')
+    expect(await a.ask('', 'POST', '/workspaces/delete', { confirm: 'Northwind' })).toMatchObject({ status: 409, body: { code: 'in_use' } })
+    expect((await a.ask('', 'POST', '/supabase/disconnect')).status).toBe(200)
+    const { takesOver } = (await a.ask('', 'GET', '/workspaces/leaving')).body, heir = await a.idOf(takesOver), people = await a.names(heir), had = (await a.workspaces()).length
+    const was = await a.since()
+    expect((await a.ask('', 'GET', '/workspaces/leaving')).body.stays).toEqual([expect.stringContaining('The copy in your Supabase project Shared')])
+    expect((await a.ask('', 'POST', '/workspaces/delete', { confirm: 'Northwind' })).body).toEqual({ startsAgain: process.platform !== 'win32', heir })
+    if (process.platform === 'win32') { await a.stop(); await a.start() }
+    await expect.poll(async () => (await a.since()) ?? was, SOON).not.toBe(was)
+    await a.add('', 'Newest')
+    people.push('Newest'); people.sort()
+    expect([await a.names(''), (await a.workspaces()).length]).toEqual([people, had - 1])
+    const body = { token, ref: project.ref }, { found } = (await a.ask('', 'POST', '/supabase/look', body)).body
+    expect((await a.ask('', 'POST', '/supabase/connect', { ...body, ...(found && { keep: 'theirs' }) })).status).toBe(200)
+    await live(a, '')
+    await a.sync('')
+    expect([await a.names(''), await there(''), await there(heir), (await a.workspaces()).length]).toEqual([people, people, [], had - 1])
+    await b.add(heir, 'Only here')
+    expect((await b.ask('', 'POST', '/supabase/connect', { ...body, keep: 'theirs' })).status).toBe(200)
+    await live(b, '')
+    await expect.poll(async () => { await b.sync(''); return fs.existsSync(path.join(b.data, 'workspaces', heir)) }, SOON).toBe(false)
+    await a.sync('')
+    for (const c of [a, b]) expect([await c.names(''), (await c.workspaces()).filter(name => name === 'Harbor Cafe')]).toEqual([people, ['Harbor Cafe']])
+    await expect.poll(() => there(heir), SOON).toEqual([])
+    const saved = (file: string) => { const db = new Database(file, { readonly: true }); try { return db.prepare(`select count(*) from contacts where first_name = 'Only here'`).pluck().get() } finally { db.close() } }
+    expect(fs.readdirSync(path.join(b.data, 'backups')).filter(f => f.endsWith('.db')).some(f => saved(path.join(b.data, 'backups', f)))).toBe(true)
+  })
   it('never say a key, a token or the way in', async () => {
     const secrets = [token, project.secret]
     for (const c of [a, b]) {
       expect(secrets.filter(s => c.said().includes(s))).toEqual([])
-      for (const id of ['', cafe]) { const said = JSON.stringify([await c.status(id), (await c.ask(id, 'GET', '/connections/cards')).body]); expect(secrets.filter(s => said.includes(s))).toEqual([]) }
+      for (const id of ['']) { const said = JSON.stringify([await c.status(id), (await c.ask(id, 'GET', '/connections/cards')).body]); expect(secrets.filter(s => said.includes(s))).toEqual([]) }
     }
-    expect(secrets.filter(s => fs.readFileSync(a.file(cafe)).includes(s))).toEqual([])
+    expect(secrets.filter(s => fs.readFileSync(a.file('')).includes(s))).toEqual([])
   })
 })

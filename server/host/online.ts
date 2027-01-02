@@ -1,16 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import Database from 'better-sqlite3'
 import type { PageAnswer } from '../../shared/accounts.ts'
 import type { HostKey, OnlinePhase, OnlineState } from '../../shared/host.ts'
+import { GONE } from '../../shared/workspaces.ts'
 import { bringUpToDate, DATA, versionOf } from '../db/update.ts'
 import { duty } from '../lib/duty.ts'
 import { AppError } from '../lib/errors.ts'
 import type { Keeper, Reach } from '../lib/inside.ts'
-import { BASE, DB_FILE, ROOT, WORKSPACE } from '../lib/paths.ts'
+import { BACKUP_DIR, BASE, DB_FILE, ROOT, WORKSPACE } from '../lib/paths.ts'
 import { BESIDE, hasKey, LEAST, WHICH } from './key.ts'
 import { aboutOf, differs, emptyOut, markOf, readPart, setKeys, sumOf, writePart, type About, type Cursor } from './pack.ts'
-import { page } from './page.ts'
+import { nowhere, page, wantsData } from './page.ts'
 import { wake } from './work.ts'
 
 /**
@@ -23,6 +25,7 @@ export type Online = {
   stop(): Promise<void>
   /** False: it is empty, or everything went home. Then nothing has to run here. */
   needed(): boolean
+  dropped(): boolean
   workspaces(): string[]
 }
 export type Given = { restart: () => void; reach?: Reach; noRoom?: () => string | null; storeTrouble?: () => string | null; prepare?: (id: string) => Promise<void> }
@@ -46,6 +49,7 @@ type Note = {
   heard?: number
   workspaces?: { id: string; made: boolean }[]
 }
+const GOODBYE = 1_000, AGAIN = 60_000
 const EMPTY: Note = { phase: 'empty', since: 0, pack: null, mark: null, address: null }
 /** What `POST take` is told first, and what it is told last. */
 export type Begin = { id: string; data: number; mark: string; address: string; from: string; workspaces?: string[] }
@@ -76,7 +80,7 @@ type Crm = { fetch: (request: Request, env: object) => Response | Promise<Respon
 export async function online({ restart, reach, noRoom = () => null, storeTrouble = () => null, prepare }: Given): Promise<Online> {
   const hostKey = process.env.CRM_HOST_KEY ?? '', master = Buffer.from(process.env.CRM_MASTER_KEY ?? '', 'base64'), host = process.env.CRM_HOST as HostKey
   // No key: nobody could tell the owner's computer from a stranger, so nobody gets in.
-  if (hostKey.length < LEAST) return { fetch: request => closed(request, 'locked'), stop: async () => {}, needed: () => true, workspaces: () => [] }
+  if (hostKey.length < LEAST) return { fetch: request => closed(request, 'locked'), stop: async () => {}, needed: () => true, dropped: () => false, workspaces: () => [] }
 
   let /** It cannot be opened at all. */ trouble: string | null = null, /** It is open, and did not start. */ failed: string | null = null, db: Database.Database | null = null, crm: Crm | null = null, note = EMPTY, loading: Promise<Crm> | null = null
   const keep = (patch: Partial<Note>) => { const next = { ...note, ...patch }; db!.prepare(`insert into host_state (key, value) values ('note', ?) on conflict (key) do update set value = excluded.value`).run(JSON.stringify(next)); return next }
@@ -108,6 +112,12 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
   }
   const listed = () => note.workspaces ?? [], made = () => listed().filter(w => w.made).map(w => w.id), list = (workspaces: Note['workspaces']) => { note = keep({ workspaces }) }
   const drop = (id: string) => tell(id, 'POST drop', {}).then(() => list(listed().filter(w => w.id !== id)))
+  const dropSurely = (id: string): Promise<void> => drop(id).catch(err => { say(err); setTimeout(() => void dropSurely(id), AGAIN).unref?.() })
+  const remove: Keeper['remove'] = async id => {
+    list(listed().map(w => (w.id === id ? { id, made: false } : w)))
+    await sleep(GOODBYE)
+    await dropSurely(id)
+  }
   let making: Promise<unknown> = Promise.resolve()
   const make: Keeper['make'] = (id, fill) => {
     const why = noRoom()
@@ -132,10 +142,10 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
     const [{ app }, { startWork, standStill }, { stopAll }, { linkForFirst }, { sqlite }, { changed }, { setSetting }, { ownUrl }, { finishPutBack }, { inside, keeper }, { seed }, { tellAddress }, { nextJob, answerJob }] = await Promise.all([import('../app.ts'), import('../start.ts'), import('../lib/ticker.ts'), import('../services/logins.ts'), import('../db/index.ts'), import('../lib/bus.ts'), import('../lib/settings.ts'), import('../providers/cloud.ts'), import('../lib/backup.ts'), import('../lib/inside.ts'), import('../db/seed.ts'), import('../services/workspaces.ts'), import('../services/pages.ts')])
     seed()
     if (reach) inside.reach = reach
-    if (reach && !WORKSPACE) Object.assign(keeper, { ids: made, make } satisfies Partial<Keeper>)
+    if (reach && !WORKSPACE) Object.assign(keeper, { ids: made, make, remove } satisfies Partial<Keeper>)
     startWork()
     if (made().length) void tellAddress()
-    for (const { id } of listed().filter(w => !w.made)) void drop(id).catch(say)
+    for (const { id } of listed().filter(w => !w.made)) void dropSurely(id)
     return { fetch: (request, env) => app.fetch(request, env), nextJob, answerJob, standStill, wayIn: linkForFirst, page: ownUrl, moveTo: address => { setSetting('team_address', address + BASE); changed('host', 'team', 'me', 'needs', 'calendars', 'cloud', 'google'); changed('moved') }, tell: () => changed('moved'), end: () => { stopAll(); sqlite.close(); finishPutBack() } }
   }
   /** Once, however many ask for it. One that fails is tried again by whoever asks next. */
@@ -144,8 +154,9 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
 
   const state = (): OnlineState => ({
     phase: trouble || failed ? 'stuck' : note.phase, host, version: VERSION, data: db && !trouble ? DATA : db ? versionOf(db) : null,
-    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, storeTrouble: storeTrouble(), since: note.since, ...(note.workspaces && { workspaces: made() }),
+    pack: note.pack && { id: note.pack.id, parts: note.pack.parts }, note: trouble ?? failed, storeTrouble: storeTrouble(), since: note.since, ...(note.workspaces && { workspaces: made(), gone: goneHere() }),
   })
+  const goneHere = () => (trouble ? [] : (db!.prepare(`select substr(key, ${GONE.length + 1}) id from settings where key glob '${GONE}*' order by 1`).all() as { id: string }[]).map(r => r.id))
   const wrong = (error: string) => no(409, error, note.phase)
 
   /** Goes on with what is here, after it stood still. */
@@ -233,11 +244,13 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
     try { await start() } catch { return no(500, failed!, 'stuck') }
     return json(state())
   }
-  function empty(): Response {
-    crm?.end()
-    emptyOut(db!)
-    go('empty', { pack: null, mark: null })
-    setTimeout(restart, 200)
+  async function empty(): Promise<Response> {
+    try {
+      if (crm) { go('pausing'); crm.tell(); await crm.standStill().catch(say); crm.end() }
+      emptyOut(db!)
+      for (const name of fs.existsSync(BACKUP_DIR) ? fs.readdirSync(BACKUP_DIR) : []) fs.rmSync(path.join(BACKUP_DIR, name), { recursive: true, force: true })
+      go('empty', { pack: null, mark: null })
+    } finally { setTimeout(restart, 200) }
     return json(state())
   }
   async function pause(request: Request, update: boolean): Promise<Response> {
@@ -316,6 +329,7 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
       const away = elsewhere(request, url)
       if (away) return away
       await goOnAlone()
+      if (WORKSPACE && note.phase === 'empty') return nowhere(wantsData(url.pathname, request.headers.get('accept')))
       if (trouble) return closed(request, note.phase === 'empty' ? 'locked' : 'stuck')
       if (note.phase === 'working') { try { await start() } catch { return closed(request, 'stuck') } return crm!.fetch(request, { ...env, door: 'team' }) }
       if (['empty', 'taking', 'ready'].includes(note.phase)) return closed(request, 'locked')
@@ -334,6 +348,7 @@ export async function online({ restart, reach, noRoom = () => null, storeTrouble
       crm?.end()
     },
     needed: () => !['empty', 'given'].includes(note.phase),
+    dropped: () => !!WORKSPACE && note.phase === 'empty',
     workspaces: made,
   }
   /** The door says whether it is an owner, and only then answers. */
