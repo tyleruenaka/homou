@@ -25,7 +25,7 @@ import { assign, checkAssign, follow, followersOf, undoAssign, unfollow } from '
 import { note } from '../services/audit.ts'
 import { calendarAccess, googleCalendarList, switchCalendar } from '../providers/google-calendar.ts'
 import { bookingLink, bookingPreview, manageUrl, newsFor, newsInput, tellGuest } from '../services/booking.ts'
-import { getReminders, remindersInput, setReminders } from '../workflows/booking-reminders.ts'
+import { getReminders, setReminders } from '../workflows/booking-reminders.ts'
 import * as cal from '../services/calendars.ts'
 import * as companies from '../services/companies.ts'
 import * as bulk from '../services/contact-bulk.ts'
@@ -279,7 +279,7 @@ crm.patch('/calendars/:id', async c => c.json(cal.updateCalendar(c.req.param('id
 crm.delete('/calendars/:id', c => { cal.deleteCalendar(c.req.param('id')); return c.json(ok) })
 crm.get('/calendars/rules', c => c.json(cal.getBookingRules()))
 crm.get('/calendars/:id/reminders', c => c.json(getReminders(c.req.param('id'))))
-crm.patch('/calendars/:id/reminders', async c => c.json(setReminders(c.req.param('id'), await body(c, remindersInput))))
+crm.patch('/calendars/:id/reminders', async c => c.json(setReminders(c.req.param('id'), await body(c, input.remindersInput))))
 crm.get('/calendars/:id/link', c => { const contactId = c.req.query('contactId'); return c.json(bookingLink(cal.getCalendar(c.req.param('id')), contactId ? people.getContact(contactId) : null)) })
 /** The public page as it looks right now. It works without any connection, and nothing in it is sent. */
 crm.get('/calendars/:id/preview', c => {

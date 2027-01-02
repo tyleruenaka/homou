@@ -11,7 +11,7 @@ import { asSeen } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { domainsView } from '../services/domains.ts'
 import { FORM_RULES, formPlan, problemsOf, toContent } from '../services/form-writer.ts'
-import { getForm, listForms, makeForm, publishForm, updateForm } from '../services/forms.ts'
+import { formOffline, getForm, listAnswers, listForms, makeForm, publishForm, updateForm } from '../services/forms.ts'
 import { compactHtml, fillFacts, parse } from '../services/site-build.ts'
 import { CODE_RULES, DESIGN_RULES, faultsIn, groundOf, mend, newCode, PAGE_RULES, sectionHtml, sectionList, templateList, themeList, TRUTH, WAY } from '../services/site-guide.ts'
 import { cleanPath, mimeOf } from '../services/site-files.ts'
@@ -282,11 +282,12 @@ const planOf = (f: FormView) => ({
   steps: f.content.steps.map(s => ({ id: s.id, title: s.title, text: s.text, questions: s.fields.map(q => ({ id: q.id, type: q.type, label: q.label, help: q.help, required: q.required, half: q.half, options: q.options?.map(o => ({ label: o.label, points: o.points })), other: q.other, low: q.from, high: q.to, max: q.max, onlyIf: q.showIf?.when[0] && { question: fieldsIn(f.content).find(x => x.id === q.showIf!.when[0].field)?.label ?? '', answer: q.showIf.when[0].value } })) })),
   ends: f.content.ends.map(e => ({ id: e.id, title: e.title, text: e.text, from: e.from })),
 })
+const answersText = (formId: string) => fence('answers to a form', listAnswers(formId).rows.map(r => `${when(r.createdAt)}${r.contactName ? `, ${r.contactName}` : ''}${r.result ? `, result: ${r.result}` : ''}\n${r.answers.map(x => `- ${x.label}: ${[x.value].flat().join(', ') || x.files?.map(f => f.name).join(', ') || 'left empty'}`).join('\n')}`).join('\n\n') || 'Nobody yet.', 20_000)
 const formState = (f: { live: unknown; changed: boolean }) => (f.live ? `online${f.changed ? ', with changes that are not online yet' : ''}` : 'not online')
 add({
-  ...READ, name: 'list_forms', label: 'Look at your forms', wide: true, description: 'Forms, surveys and quizzes with how many people answered. With formId: all of its questions with their ids, as change_form takes them.',
-  input: z.object({ formId: formId.optional() }), title: a => (a.formId ? `Look at the form "${formFor(a.formId).name}"` : 'Look at your forms'),
-  run: a => { if (!a.formId) return lines(listForms().map(f => `${formLink(f)}, ${FORM_WORDS[f.kind].one}, ${formState(f)}, ${f.answers} answers${f.lastAt ? `, the last on ${when(f.lastAt)}` : ''} (formId ${f.id})`), 'No forms yet. build_form makes one.'); const f = formFor(a.formId); return `${formLink(f)} (formId ${f.id}), ${FORM_WORDS[f.kind].one}, ${formState(f)}, ${f.answers} answers.\n${JSON.stringify(planOf(f))}` },
+  ...READ, name: 'list_forms', label: 'Look at your forms', wide: true, description: 'Forms, surveys and quizzes with how many people answered. With formId: all of its questions with their ids, as change_form takes them, and with answers what the last 50 people wrote.',
+  input: z.object({ formId: formId.optional(), answers: z.boolean().optional() }), title: a => (a.formId ? `Look at ${a.answers ? 'the answers to ' : ''}the form "${formFor(a.formId).name}"` : 'Look at your forms'),
+  run: a => { if (!a.formId) return lines(listForms().map(f => `${formLink(f)}, ${FORM_WORDS[f.kind].one}, ${formState(f)}, ${f.answers} answers${f.lastAt ? `, the last on ${when(f.lastAt)}` : ''} (formId ${f.id})`), 'No forms yet. build_form makes one.'); const f = formFor(a.formId); return `${formLink(f)} (formId ${f.id}), ${FORM_WORDS[f.kind].one}, ${formState(f)}, ${f.answers} answers.\n${a.answers ? answersText(f.id) : JSON.stringify(planOf(f))}` },
 })
 const steps = formPlan.shape.steps, ends = formPlan.shape.ends
 briefs.set(steps, 'As in get_site_guide with forms: true')
@@ -306,6 +307,11 @@ own({
   ...WRITE, name: 'put_form_online', label: 'Put a form online', careful: () => true, description: 'Lets people open and send a form, or puts the changes to it online. The owner always says yes to this first.',
   input: z.object({ formId }), title: a => { const f = formFor(a.formId); return f.live ? `Put the changes to the form "${f.name}" online` : `Put the form "${f.name}" online` },
   run: a => { const f = publishForm(formFor(a.formId).id); return `${formLink(f)} is online${f.url ? ` at ${f.url}` : ''}.` },
+})
+own({
+  ...WRITE, name: 'take_form_offline', label: 'Take a form offline', careful: () => true, description: 'Nobody can open or send the form any more. It and its answers stay here, and it can go online again.',
+  input: z.object({ formId }), title: a => `Take the form "${formFor(a.formId).name}" offline`,
+  run: a => { const f = formFor(a.formId); if (!f.live) return `${formLink(f)} is not online.`; formOffline(f.id); return `${formLink(f)} is offline now.` },
 })
 
 const IDEAS = ['Make this page more convincing', 'What is missing on this website?', 'Write a page about our prices']

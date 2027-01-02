@@ -62,8 +62,16 @@ export const briefs = new Map<z.ZodType, string>()
 
 export const id = z.string().min(1).max(64)
 export const contactId = id.describe('From a /contacts/<id> link')
+export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export function pick<T extends { id: string; name: string }>(rows: T[], value: string, what: string): T {
+  const found = rows.find(r => r.id === value) ?? rows.find(r => same(r.name, value))
+  if (!found) throw new AppError(`There is no ${what} called "${value}".${rows.length ? ` There is: ${rows.slice(0, 40).map(r => r.name).join(', ')}` : ''}`, { status: 404, code: 'not_found' })
+  return found
+}
 /** Claude often knows the name and not the id. */
 export const ref = (what: string) => z.string().min(1).max(200).describe(`${what} id or exact name`)
+export const groupName = z.string().min(1).max(200)
+export const groupInput = { projectId: groupName.nullish().describe('Id or name'), segmentId: groupName.nullish() }
 /** Several people: by id, a saved list or a filter. */
 export const who = { contactIds: z.array(id).max(2000).optional(), list: z.string().max(200).optional().describe('A saved contact list'), filters: conditionGroup.optional() }
 export const RANGE_WORDS = 'today, week, 7d, 30d, 90d, 12m, month, last_month, quarter, last_quarter, year, last_year, all, or two days as 2026-01-01..2026-03-31'

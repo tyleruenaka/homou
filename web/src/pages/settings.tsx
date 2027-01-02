@@ -15,6 +15,7 @@ import { PhoneNumbers } from '@/features/settings/phone-numbers'
 import { PipelineSettings } from '@/features/settings/pipelines'
 import { ProfileSettings } from '@/features/settings/profile'
 import { sectionsFor, SETTINGS_SECTIONS } from '@/features/settings/sections'
+import { ProjectSettings, SegmentSettings } from '@/features/settings/segments'
 import { TagSettings } from '@/features/settings/tags'
 import { TeamSettings } from '@/features/settings/team'
 import { TemplateSettings } from '@/features/settings/templates'
@@ -25,7 +26,7 @@ import { useAccount, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const SCREENS: Record<string, ComponentType> = {
-  profile: ProfileSettings, business: BusinessSettings, team: TeamSettings, connections: ConnectionSettings, phone: PhoneNumbers, appearance: AppearanceSettings, tags: TagSettings, fields: FieldSettings, values: ValueSettings, pipelines: PipelineSettings, calendars: CalendarSettings, templates: TemplateSettings, widget: WidgetSettings, ai: AiSettings, knowledge: KnowledgeSettings, 'api-mcp': ApiMcpSettings, data: DataSettings,
+  profile: ProfileSettings, business: BusinessSettings, team: TeamSettings, connections: ConnectionSettings, phone: PhoneNumbers, appearance: AppearanceSettings, tags: TagSettings, segments: SegmentSettings, projects: ProjectSettings, fields: FieldSettings, values: ValueSettings, pipelines: PipelineSettings, calendars: CalendarSettings, templates: TemplateSettings, widget: WidgetSettings, ai: AiSettings, knowledge: KnowledgeSettings, 'api-mcp': ApiMcpSettings, data: DataSettings,
 }
 /** Details about yourself stood under Your business once. Links from before still arrive. */
 const MOVED = ['#ownerName', '#ownerEmail', '#ownerPhone', '#signature']

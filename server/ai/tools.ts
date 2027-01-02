@@ -21,25 +21,41 @@ import { listTemplates } from '../services/lists.ts'
 import { alone, eyesOf, memberOf, who as whom } from '../services/members.ts'
 import { sendMessage } from '../services/messages.ts'
 import { createOpportunity, getOpportunity, listOpportunities, listPipelines, updateOpportunity } from '../services/opportunities.ts'
+import { listProjects } from '../services/projects.ts'
 import { overview, todayView } from '../services/reports.ts'
 import { search } from '../services/search.ts'
+import { listSegments } from '../services/segments.ts'
 import { addTag, deleteTag, listTags, removeTag } from '../services/tags.ts'
 import { createNote, createTask, deleteNote, deleteTask, getTask, listNotes, listTasks, updateTask } from '../services/tasks.ts'
 import { deleteCompany, deleteContacts, deleteOpportunity } from '../services/trash.ts'
 import { listWorkflows } from '../workflows/index.ts'
 import { personsOf } from '../workflows/people.ts'
-import { assignedTo, contactLink, conversationText, describeContact, money } from './context.ts'
+import { assignedTo, contactLink, conversationText, describeContact, groupNames, money, projectLine, segmentLine } from './context.ts'
 import { fence, inline, when } from './voice.ts'
-import { add, contactId, id, isOffer, limit, lines, short, time, toMs, dueMs, usedBy, type ToolContext } from './registry.ts'
+import { add, contactId, groupInput, groupName, id, isOffer, limit, lines, pick, same, short, time, toMs, dueMs, usedBy, type ToolContext } from './registry.ts'
 
 export * from './registry.ts'
 
 type Args = Record<string, any>
 // ---- Shared pieces ----
 
+function only<T extends { id: string; name: string }>(all: T[], value: string, what: string, say: (x: T) => string, near: T[] = []): T {
+  const close = near.filter(x => same(x.name, value)), named = close.length ? close : all.filter(x => same(x.name, value))
+  if (named.length > 1 && !all.some(x => x.id === value)) throw new AppError(`Several ${what}s are called "${value}": ${named.map(say).join('; ')}. Say which one by id`)
+  return pick(named.length === 1 && !all.some(x => x.id === value) ? named : all, value, what)
+}
+export const projectFor = (value: string) => only(listProjects(), value, 'project', projectLine)
+export const segmentFor = (value: string, projectId?: string | null) => { const all = listSegments({ includeIgnored: true }); return only(all, value, 'segment', segmentLine, projectId ? all.filter(s => s.projectId === projectId) : []) }
+type Groups = { projectId?: string | null; segmentId?: string | null }
+export function groups({ projectId, segmentId }: Groups): Groups {
+  const project = projectId && projectFor(projectId).id
+  return { ...(projectId !== undefined && { projectId: project || null }), ...(segmentId !== undefined && { segmentId: segmentId ? segmentFor(segmentId, project).id : null }) }
+}
+const within = (a: { projectId?: string; segmentId?: string }) => groups(a) as typeof a
+const inGroup = { projectId: groupName.optional().describe('Id or name'), segmentId: groupName.optional() }
 const who = (contact: string | null | undefined) => findContact(contact)?.name ?? 'someone'
 /** Ids mean nothing on an approval card. */
-const NAMES: Record<string, (id: string) => string> = { contactId: i => who(i), companyId: i => getCompany(i).name, opportunityId: i => getOpportunity(i).name, pipelineId: i => listPipelines().find(p => p.id === i)?.name ?? i }
+const NAMES: Record<string, (id: string) => string> = { projectId: i => projectFor(i).name, segmentId: i => segmentFor(i).name, contactId: i => who(i), companyId: i => getCompany(i).name, opportunityId: i => getOpportunity(i).name, pipelineId: i => listPipelines().find(p => p.id === i)?.name ?? i }
 const named = (args: Args) => Object.fromEntries(Object.entries(args).map(([k, v]) => (NAMES[k] && v !== undefined ? [k.slice(0, -2), v ? NAMES[k](v) : 'none'] : [k, v])))
 const WORDS: Record<string, string> = { dueAt: 'due date', expectedCloseAt: 'expected close date', custom: 'fields', valueCents: 'value' }
 const changedList = (args: Args) => Object.entries(named(args)).filter(([, v]) => v !== undefined).map(([k, v]) => `${WORDS[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase()} to "${short(typeof v === 'object' && v ? Object.entries(v).map(([a, b]) => `${a}: ${b}`).join(', ') : String(v), 80)}"`).join(', ')
@@ -58,6 +74,15 @@ function stage(value: string | undefined, pipelineId?: string) {
   return { stageId: found.id, pipelineId: found.pipelineId }
 }
 const tagIds = (value: unknown) => { const all = listTags(); return [value].flat().map(v => all.find(t => t.id === v || t.name.toLowerCase() === String(v).toLowerCase())?.id ?? String(v)) }
+const every = (rows: { id: string; name: string }[], value: string, what: string) => { const named = rows.filter(r => r.id === value || same(r.name, value)); return named.length ? named.map(r => r.id) : [pick(rows, value, what).id] }
+const IDS_OF: Partial<Record<string, (value: string) => string[]>> = {
+  project_id: v => [projectFor(v).id], segment_id: v => [segmentFor(v).id], tag_ids: v => tagIds(v),
+  stage_id: v => every(asSeen(listPipelines).flatMap(p => p.stages), v, 'stage'), pipeline_id: v => every(asSeen(listPipelines), v, 'pipeline'),
+}
+export const withIds = ({ match, conditions }: z.infer<typeof conditionGroup>) => ({ match, conditions: conditions.map((c): Condition => {
+  const ids = IDS_OF[c.field.split('.')[1]]
+  return ids && c.value != null ? { ...c, op: c.op === 'is' ? 'includes_any' : c.op === 'is_not' ? 'includes_none' : c.op, value: [c.value].flat().flatMap(v => ids(String(v))) } : c
+}) })
 
 // ---- Look things up ----
 
@@ -71,8 +96,7 @@ add({
   description: 'Lists contacts that fit a search or filters.',
   input: z.object({ search: z.string().max(200).optional(), filters: conditionGroup.optional(), sort: z.enum(['name', 'createdAt', 'lastActivityAt']).optional(), dir: z.enum(['asc', 'desc']).optional(), limit }), title: a => `Find contacts${a.search ? ` matching "${a.search}"` : ''}`,
   run: ({ filters, limit = 20, ...q }) => {
-    const conditions = filters?.conditions.map((c): Condition => (c.field === 'contact.tag_ids' ? { ...c, value: tagIds(c.value) } : c))
-    const { total, rows } = listContacts({ ...q, filters: filters && { match: filters.match, conditions: conditions! }, limit })
+    const { total, rows } = listContacts({ ...q, filters: filters && withIds(filters), limit })
     return `${total} found.${rows.length ? `\n${lines(rows.map(c => `${contactLink(c)} ${c.type}, ${[inline(c.companyName, 60), formatPhone(c.phone), inline(c.email, 80), c.tags.map(t => inline(t.name, 40)).join('/'), c.lastActivityAt && `last active ${when(c.lastActivityAt)}`].filter(Boolean).join(', ')}${assignedTo(c.assignedId)}`))}` : ''}`
   },
 })
@@ -96,18 +120,18 @@ add({
 })
 add({
   name: 'find_companies', label: 'Find companies', group: 'Look up', risk: 'read', wide: true, description: 'Lists companies, or reads one with its people.',
-  input: z.object({ search: z.string().max(200).optional(), companyId: id.optional() }), title: a => (a.companyId ? 'Read a company' : `Find companies${a.search ? ` matching "${a.search}"` : ''}`),
+  input: z.object({ search: z.string().max(200).optional(), companyId: id.optional(), ...inGroup }), title: a => (a.companyId ? 'Read a company' : `Find companies${a.search ? ` matching "${a.search}"` : ''}`),
   run: a => {
     const line = (c: ReturnType<typeof getCompany>) => `[${inline(c.name).replace(/[[\]]/g, '')}](/companies/${c.id}) ${[inline(c.industry, 60), inline(c.website, 80), [c.city, c.state].filter(Boolean).map(v => inline(v)).join(' '), `${c.contactCount} contacts`, `${money(c.openValueCents)} open`].filter(Boolean).join(', ')}`
-    if (!a.companyId) return lines(listCompanies({ search: a.search }).map(line), undefined, 30)
+    if (!a.companyId) return lines(listCompanies({ search: a.search, ...within(a) }).map(line), undefined, 30)
     const c = getCompany(a.companyId)
-    return `${line(c)}${c.description ? `\n${fence('company description', c.description)}` : ''}\nPeople:\n${lines(listContacts({ companyId: c.id, limit: 50 }).rows.map(contactLink), 'Nobody yet.')}`
+    return `${line(c)}${groupNames(c)}${c.description ? `\n${fence('company description', c.description)}` : ''}\nPeople:\n${lines(listContacts({ companyId: c.id, limit: 50 }).rows.map(contactLink), 'Nobody yet.')}`
   },
 })
 add({
   name: 'find_opportunities', label: 'Find opportunities', group: 'Look up', risk: 'read', description: 'Lists opportunities (deals) with value and stage.',
-  input: z.object({ contactId: contactId.optional(), search: z.string().max(200).optional(), status: z.enum(['open', 'won', 'lost', 'abandoned']).optional(), pipelineId: id.optional(), limit }), title: () => 'Find opportunities',
-  run: ({ limit = 30, ...q }) => { const rows = listOpportunities(q); return `${rows.length} found, ${money(rows.reduce((n, o) => n + o.valueCents, 0))} in total.\n${lines(rows.sort((a, b) => b.valueCents - a.valueCents).map(dealLine), '', limit)}` },
+  input: z.object({ contactId: contactId.optional(), search: z.string().max(200).optional(), status: z.enum(['open', 'won', 'lost', 'abandoned']).optional(), pipelineId: id.optional(), ...inGroup, limit }), title: () => 'Find opportunities',
+  run: ({ limit = 30, ...q }) => { const rows = listOpportunities({ ...q, ...within(q) }); return `${rows.length} found, ${money(rows.reduce((n, o) => n + o.valueCents, 0))} in total.\n${lines(rows.sort((a, b) => b.valueCents - a.valueCents).map(dealLine), '', limit)}` },
 })
 add({
   name: 'list_tasks', label: 'List tasks', group: 'Look up', risk: 'read', description: 'Tasks, soonest first. Open ones unless done is true.',
@@ -126,10 +150,12 @@ add({
 })
 add({
   name: 'list_options', label: 'Look up tags, stages, calendars and more', group: 'Look up', risk: 'read', description: 'Names and ids of what is set up.',
-  input: z.object({ kind: z.enum(['tags', 'pipelines', 'calendars', 'workflows', 'custom_fields', 'custom_values', 'templates']) }), title: a => `Look up ${a.kind === 'workflows' ? 'automations' : a.kind.replace('_', ' ')}`,
-  run: ({ kind }) => lines({
+  input: z.object({ kind: z.enum(['tags', 'projects', 'segments', 'pipelines', 'calendars', 'workflows', 'custom_fields', 'custom_values', 'templates']) }), title: a => `Look up ${a.kind === 'workflows' ? 'automations' : a.kind.replace('_', ' ')}`,
+  run: ({ kind }, { agentId }) => lines({
     tags: () => listTags().map(t => `${t.name} (${t.contactCount} contacts)`),
-    pipelines: () => listPipelines().map(p => `${p.name} (pipelineId ${p.id}): ${p.stages.map(s => `${s.name} (stageId ${s.id})`).join(' > ')}`),
+    projects: () => listProjects().map(p => (agentId ? `${p.name} (projectId ${p.id})` : projectLine(p))),
+    segments: () => listSegments({ includeIgnored: true }).map(s => (agentId ? `${s.name} (segmentId ${s.id})` : segmentLine(s))),
+    pipelines: () => listPipelines().map(p => `${p.name} (pipelineId ${p.id})${groupNames({ projectId: p.projectId, segmentId: null })}: ${p.stages.map(s => `${s.name} (stageId ${s.id})`).join(' > ')}`),
     calendars: () => listCalendars().filter(c => c.active).map(c => `${c.name}, ${c.durationMin} min (calendarId ${c.id})`),
     workflows: () => listWorkflows().map(w => `${w.name}, ${w.status === 'published' ? 'on' : w.status === 'paused' ? 'paused' : 'off'} (workflowId ${w.id})`),
     custom_fields: () => listFields().map(f => `${f.object}.${f.key}: ${f.name}, ${f.type}${f.options.length ? `, one of ${f.options.join(' | ')}` : ''}${f.folder ? `, in the folder "${f.folder}"` : ''}`),
@@ -160,15 +186,15 @@ add({
 // ---- Change the CRM ----
 
 // Whose something is only changes with a tool of its own, which is there with a team.
-const companyPatch = companyInput.omit({ assignedId: true, domain: true, projectId: true, segmentId: true })
-const contactPatch = contactInput.omit({ assignedId: true, dnd: true, aiMode: true, tags: true, companyId: true, additionalEmails: true, additionalPhones: true })
+const companyPatch = companyInput.omit({ assignedId: true, domain: true }).extend(groupInput)
+const contactPatch = contactInput.omit({ assignedId: true, dnd: true, aiMode: true, tags: true, companyId: true, additionalEmails: true, additionalPhones: true }).extend(groupInput)
 add({
   name: 'create_contact', label: 'Add a contact', group: 'Contacts', risk: 'write', description: 'Adds a person. Search first so nobody is added twice.',
-  input: contactPatch.extend({ tags: contactInput.shape.tags }), title: a => `Add ${a.name || [a.firstName, a.lastName].filter(Boolean).join(' ') || a.email || a.phone || 'a contact'} as a contact`, run: a => `Added ${contactLink(createContact(a))}`,
+  input: contactPatch.extend({ tags: contactInput.shape.tags }), title: a => `Add ${a.name || [a.firstName, a.lastName].filter(Boolean).join(' ') || a.email || a.phone || 'a contact'} as a contact`, run: a => `Added ${contactLink(createContact({ ...a, ...groups(a) }))}`,
 })
 add({
   name: 'update_contact', label: 'Update a contact', group: 'Contacts', risk: 'write', description: 'Changes details. Custom fields go in custom, by key.',
-  input: contactPatch.extend({ contactId }), title: ({ contactId: c, ...rest }) => `Update ${who(c)}: ${changedList(rest)}`, run: ({ contactId: c, ...rest }) => `Updated ${contactLink(updateContact(c, rest))}`,
+  input: contactPatch.extend({ contactId }), title: ({ contactId: c, ...rest }) => `Update ${who(c)}: ${changedList(rest)}`, run: ({ contactId: c, ...rest }) => `Updated ${contactLink(updateContact(c, { ...rest, ...groups(rest) }))}`,
 })
 add({
   name: 'add_tag', label: 'Add a tag', group: 'Contacts', risk: 'write', description: 'Tags a contact. Use an existing tag when one fits.',
@@ -179,19 +205,19 @@ add({
   input: z.object({ contactId, tag: z.string().min(1).max(100) }), title: a => `Remove the tag "${a.tag}" from ${who(a.contactId)}`, run: a => { removeTag(a.contactId, a.tag); return 'Tag removed' },
 })
 add({
-  name: 'set_do_not_disturb', label: 'Set do not disturb', group: 'Contacts', risk: 'write', description: 'Stops (true) or allows (false) texts, emails or calls to a contact. Turn it on when someone asks not to be contacted.',
-  input: z.object({ contactId, all: z.boolean().optional(), sms: z.boolean().optional(), email: z.boolean().optional(), call: z.boolean().optional() }),
-  title: ({ contactId: c, ...dnd }) => Object.entries(dnd).filter(([, v]) => v !== undefined).map(([k, v]) => `${v ? 'Stop' : 'Allow'} ${{ all: 'all contact', sms: 'texts', email: 'emails', call: 'calls' }[k]}`).join(', ') + ` ${Object.values(dnd).includes(true) ? 'to' : 'with'} ${who(c)}`,
+  name: 'set_do_not_disturb', label: 'Set do not disturb', group: 'Contacts', risk: 'write', description: 'Stops (true) or allows (false) texts, emails or calls to a contact, or with ai the replies AI writes to them. Turn it on when someone asks not to be contacted.',
+  input: z.object({ contactId, all: z.boolean().optional(), sms: z.boolean().optional(), email: z.boolean().optional(), call: z.boolean().optional(), ai: z.boolean().optional() }),
+  title: ({ contactId: c, ...dnd }) => Object.entries(dnd).filter(([, v]) => v !== undefined).map(([k, v]) => `${v ? 'Stop' : 'Allow'} ${{ all: 'all contact', sms: 'texts', email: 'emails', call: 'calls', ai: 'AI replies' }[k]}`).join(', ') + ` ${Object.values(dnd).includes(true) ? 'to' : 'with'} ${who(c)}`,
   // Someone who asked to be left alone is only contacted again when the owner says so.
-  careful: ({ contactId: _, ...dnd }) => Object.values(dnd).includes(false), run: ({ contactId: c, ...dnd }) => { setDnd(c, dnd); return 'Done' },
+  careful: ({ contactId: _, ...dnd }) => Object.values(dnd).includes(false), run: ({ contactId: c, ai, ...dnd }) => { if (Object.keys(dnd).length) setDnd(c, dnd); if (ai !== undefined) updateContact(c, { aiMode: ai ? 'off' : 'suggest' }); return 'Done' },
 })
 add({
   name: 'create_company', label: 'Add a company', group: 'Contacts', risk: 'write', description: 'Adds a company.', input: companyPatch, title: a => `Add the company ${a.name ?? ''}`,
-  run: a => { const c = createCompany(a); return `Added [${c.name}](/companies/${c.id})` },
+  run: a => { const c = createCompany({ ...a, ...groups(a) }); return `Added [${c.name}](/companies/${c.id})` },
 })
 add({
   name: 'update_company', label: 'Update a company', group: 'Contacts', risk: 'write', description: 'Changes details on a company.', input: companyPatch.extend({ companyId: id }),
-  title: ({ companyId, ...rest }) => `Update ${getCompany(companyId).name}: ${changedList(rest)}`, run: ({ companyId, ...rest }) => { updateCompany(companyId, rest); return 'Updated' },
+  title: ({ companyId, ...rest }) => `Update ${getCompany(companyId).name}: ${changedList(rest)}`, run: ({ companyId, ...rest }) => { updateCompany(companyId, { ...rest, ...groups(rest) }); return 'Updated' },
 })
 add({
   name: 'add_note', label: 'Add a note', group: 'Notes and tasks', risk: 'write', description: 'Writes a note on a contact, company or opportunity. Only the owner sees it.', input: noteInput.omit({ mentionIds: true }).extend({ body: z.string().min(1).max(20_000) }),
@@ -207,16 +233,16 @@ add({
   title: ({ taskId, done, dueAt, ...rest }) => { const t = getTask(taskId).title, more = changedList({ ...rest, dueAt: dueAt && when(dueMs(dueAt)) }); return `${done ? 'Mark done' : done === false ? 'Reopen' : 'Update'} "${t}"${more ? `: ${more}` : ''}` },
   run: ({ taskId, done, dueAt, ...a }) => { updateTask(taskId, { ...a, ...(dueAt ? { dueAt: dueMs(dueAt) } : {}), ...(done === undefined ? {} : { completedAt: done ? Date.now() : null }) }); return 'Task updated' },
 })
-const dealFields = opportunityInput.omit({ assignedId: true, projectId: true, segmentId: true, valueCents: true, expectedCloseAt: true, position: true }).extend({ value: z.number().min(0).optional().describe('1500 is $1,500'), stageId: id.optional().describe('Stage id or exact name'), expectedCloseAt: time.optional() })
+const dealFields = opportunityInput.omit({ assignedId: true, valueCents: true, expectedCloseAt: true, position: true }).extend({ ...groupInput, value: z.number().min(0).optional().describe('1500 is $1,500'), stageId: id.optional().describe('Stage id or exact name'), expectedCloseAt: time.optional() })
 add({
   name: 'create_opportunity', label: 'Create an opportunity', group: 'Opportunities', risk: 'write', description: 'Adds a deal to a pipeline.', input: dealFields,
   title: a => `Create the opportunity "${a.name ?? who(a.contactId)}"${a.value ? ` worth ${money(a.value * 100)}` : ''}`,
-  run: ({ value, stageId, expectedCloseAt, ...a }) => `Created ${dealLine(createOpportunity({ ...a, ...cents(value), ...stage(stageId, a.pipelineId), ...(expectedCloseAt ? { expectedCloseAt: toMs(expectedCloseAt) } : {}) }))}`,
+  run: ({ value, stageId, expectedCloseAt, ...a }) => `Created ${dealLine(createOpportunity({ ...a, ...groups(a), ...cents(value), ...stage(stageId, a.pipelineId), ...(expectedCloseAt ? { expectedCloseAt: toMs(expectedCloseAt) } : {}) }))}`,
 })
 add({
   name: 'update_opportunity', label: 'Update or move an opportunity', group: 'Opportunities', risk: 'write', description: 'Changes a deal: move it to another stage, set the value, or mark it won or lost.', input: dealFields.extend({ opportunityId: id }),
   title: ({ opportunityId, stageId, value, expectedCloseAt, ...rest }) => `Update "${getOpportunity(opportunityId).name}": ${changedList({ stage: stageId && (listPipelines().flatMap(p => p.stages).find(s => s.id === stageId)?.name ?? stageId), value: value === undefined ? undefined : money(value * 100), expectedCloseAt: expectedCloseAt && when(toMs(expectedCloseAt)).split(',')[0], ...rest })}`,
-  run: ({ opportunityId, value, stageId, expectedCloseAt, ...a }) => `Updated ${dealLine(updateOpportunity(opportunityId, { ...a, ...cents(value), ...stage(stageId, a.pipelineId ?? getOpportunity(opportunityId).pipelineId), ...(expectedCloseAt ? { expectedCloseAt: toMs(expectedCloseAt) } : {}) }))}`,
+  run: ({ opportunityId, value, stageId, expectedCloseAt, ...a }) => `Updated ${dealLine(updateOpportunity(opportunityId, { ...a, ...groups(a), ...cents(value), ...stage(stageId, a.pipelineId ?? getOpportunity(opportunityId).pipelineId), ...(expectedCloseAt ? { expectedCloseAt: toMs(expectedCloseAt) } : {}) }))}`,
 })
 add({
   // Google may email the person an invitation, so agents start by asking.
@@ -234,9 +260,12 @@ add({
   },
 })
 add({
-  name: 'update_conversation', label: 'Close, star or snooze a conversation', group: 'Conversations', risk: 'write', description: 'Tidies the inbox: open or close, star, or snooze until a time.', input: conversationPatch.pick({ status: true, starred: true }).extend({ contactId, snoozedUntil: time.optional() }),
-  title: ({ contactId: c, snoozedUntil, ...rest }) => `${snoozedUntil ? `Snooze until ${when(toMs(snoozedUntil))}` : rest.status === 'closed' ? 'Close' : rest.status === 'open' ? 'Open' : rest.starred ? 'Star' : 'Unstar'} the conversation with ${who(c)}`,
-  run: ({ contactId: c, snoozedUntil, ...rest }) => { updateConversation(ensureConversation(c).id, { ...rest, ...(snoozedUntil ? { snoozedUntil: toMs(snoozedUntil) } : {}) }); return 'Done' },
+  name: 'update_conversation', label: 'Close, star or snooze a conversation', group: 'Conversations', risk: 'write', description: 'Tidies the inbox: open or close, star, mark as read or unread, or snooze until a time.', input: conversationPatch.pick({ status: true, starred: true }).extend({ contactId, unread: z.boolean().optional(), snoozedUntil: time.optional() }),
+  title: ({ contactId: c, snoozedUntil, unread, status, starred }) => {
+    const it = `the conversation with ${who(c)}`, parts = [snoozedUntil && `snooze until ${when(toMs(snoozedUntil))}`, status && (status === 'closed' ? 'close' : 'open'), starred !== undefined && (starred ? 'star' : 'unstar'), unread !== undefined && `mark as ${unread ? 'unread' : 'read'}`].filter(Boolean) as string[]
+    return parts.length === 1 ? parts[0].replace(/^(\w)(\w*)/, (_, first: string, rest: string) => `${first.toUpperCase()}${rest} ${it}`) : `Change ${it}: ${parts.join(', ') || 'nothing'}`
+  },
+  run: ({ contactId: c, snoozedUntil, unread, ...rest }) => { updateConversation(ensureConversation(c).id, { ...rest, ...(unread === undefined ? {} : { unread: unread ? 1 : 0 }), ...(snoozedUntil ? { snoozedUntil: toMs(snoozedUntil) } : {}) }); return 'Done' },
 })
 add({
   name: 'add_comment', label: 'Leave a comment in a conversation', group: 'Conversations', risk: 'write', description: 'An internal comment inside the conversation. The contact never sees it. Good for handing over to the owner.', input: z.object({ contactId, body: z.string().min(1).max(5000) }),

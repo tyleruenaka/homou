@@ -384,32 +384,32 @@ export function tokenLacks(asks: boolean, rule: Rule, c: Context, body: unknown)
 /** What somebody needs for each AI tool, by the same words as the routes. `look`: it only reads. A tool that is not here is refused, and a test fails. Ask AI is only ever told about the ones they may use. */
 const TOOL_LINES = `
 search_knowledge read_knowledge_page search_code read_code share: any look
-search_crm find_contacts get_contact read_conversation find_conversations find_companies find_opportunities list_tasks list_appointments free_times list_options get_today list_notes find_files read_file get_activity find_scheduled list_booking_pages get_booking_link open_screen check_setup list_team: any look
+search_crm find_contacts get_contact read_conversation find_conversations find_companies find_opportunities list_tasks list_appointments free_times list_options get_today list_notes find_files read_file get_activity find_scheduled find_duplicates list_booking_pages get_booking_link open_screen check_setup list_team: any look
 get_report list_metrics run_report list_dashboards: reports look
 build_dashboard update_dashboard: reports
-create_contact update_contact add_tag remove_tag set_do_not_disturb create_company update_company add_note create_task update_task repeat_task create_opportunity update_opportunity book_appointment update_appointment update_conversation add_comment cancel_scheduled notify_owner send_sms send_email save_template save_list: any
+create_contact update_contact add_tag remove_tag set_do_not_disturb create_company update_company add_note create_task update_task repeat_task create_opportunity update_opportunity book_appointment update_appointment update_conversation add_comment cancel_scheduled change_scheduled change_note change_file save_addresses switch_project notify_owner send_sms send_email save_template save_list: any
 set_call_result: calls
-assign: give
-tag_people message_people add_people_to_workflow add_to_workflow: bulk
-delete_record merge_contacts: delete
-set_custom_value save_tag save_pipeline save_field save_calendar set_days_off delete_setup: setup
+assign follow_contact: give
+tag_people change_many message_people add_people_to_workflow add_to_workflow: bulk
+delete_record merge_contacts bring_back: delete
+set_custom_value save_tag save_project save_segment save_knowledge change_website_chat save_pipeline save_field save_calendar set_days_off delete_setup: setup
 update_business: admin
 list_sites get_site read_site_file get_site_guide site_stats list_forms: any look
 scan_website: setup look
-create_site write_site_page change_site_file add_site_section change_site_look publish_site take_site_offline build_form change_form put_form_online: setup
+create_site write_site_page change_site_file add_site_section change_site_look publish_site take_site_offline build_form change_form put_form_online take_form_offline: setup
 get_agents list_workflows get_workflow workflow_stats: automations look
-create_agent change_agent run_agent draft_workflow change_workflow write_emails set_workflow_settings switch_workflow remove_from_workflow label_answer: automations`
+create_agent change_agent run_agent draft_workflow change_workflow write_emails set_workflow_settings switch_workflow remove_from_workflow label_answer never_email: automations`
 export const TOOL_RIGHTS: Record<string, Right | 'admin' | 'any'> = Object.fromEntries(TOOL_LINES.trim().split('\n').flatMap(line => { const [names, right] = line.split(': '); return names.split(' ').map(n => [n, right.split(' ')[0] as Right]) }))
 /** The ones that only read. For everything else somebody needs the right to change things. */
 export const TOOLS_THAT_LOOK = new Set(TOOL_LINES.trim().split('\n').filter(line => line.endsWith(' look')).flatMap(line => line.split(': ')[0].split(' ')))
 /** The two tools that delete take many kinds of things. For these it needs the same as the button on the screen. */
-const TO_DELETE: Record<string, Right | '/notes/:id' | '/files/:id'> = { tag: 'setup', workflow: 'automations', agent: 'automations', note: '/notes/:id', file: '/files/:id' }
+const TO_DELETE: Record<string, Right | '/notes/:id' | '/files/:id'> = { tag: 'setup', workflow: 'automations', agent: 'automations', dashboard: 'reports', note: '/notes/:id', file: '/files/:id' }
 /** What they lack to use this tool. Null: they may. */
 export function toolLacks(who: Person, tool: string, args: unknown): Right | 'admin' | null {
   const right = TOOL_RIGHTS[tool] ?? 'admin'
   if (!TOOLS_THAT_LOOK.has(tool) && !can(who, 'write')) return 'write'
   if (right === 'admin' ? !isAdmin(who) : right !== 'any' && !can(who, right)) return right as Right | 'admin'
-  const { type, id } = (args ?? {}) as { type?: string; id?: string }, more = tool === 'delete_record' || tool === 'delete_setup' ? TO_DELETE[type ?? ''] : undefined
+  const { type, noteId, id = noteId } = (args ?? {}) as { type?: string; id?: string; noteId?: string }, more = noteId ? '/notes/:id' : tool === 'delete_record' || tool === 'delete_setup' ? TO_DELETE[type ?? ''] : undefined
   if (more === '/notes/:id' || more === '/files/:id') { if (!isAdmin(who) && sqlite.prepare(WHOSE[more]).pluck().get(id) !== who.id) return 'admin' } else if (more && !can(who, more)) return more
   return under('assignedId', args).some(id => id !== who.id) && !can(who, 'give') ? 'give' : null
 }

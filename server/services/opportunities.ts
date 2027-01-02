@@ -137,7 +137,7 @@ export function listOpportunities(q: OpportunityQuery = {}) {
   )
   const inSql = !needle && !filters?.conditions.length && (q.limit !== undefined || q.offset !== undefined)
   if (inSql) return query(where, { limit: q.limit, offset: q.offset })
-  const rows = query(where).filter(o => (!needle || hasWords(`${o.name} ${o.contactName ?? ''} ${o.companyName ?? ''}`, needle)) && matches({ opportunity: opportunityRecord(o) }, filters))
+  const there = groupsThere(), rows = query(where).filter(o => (!needle || hasWords(`${o.name} ${o.contactName ?? ''} ${o.companyName ?? ''}`, needle)) && matches({ opportunity: opportunityRecord(o, there) }, filters))
   if (q.limit === undefined && q.offset === undefined) return rows
   const offset = q.offset ?? 0
   return rows.slice(offset, q.limit !== undefined ? offset + q.limit : undefined)
@@ -165,10 +165,12 @@ export function getOpportunity(id: string) {
   if (!row) throw notFound('Opportunity')
   return row
 }
-export function opportunityRecord(o: OpportunityView) {
+const groupsThere = () => new Set(db.all<{ id: string }>(sql`select id from projects where deleted_at is null union all select id from segments where deleted_at is null`).map(r => r.id))
+export function opportunityRecord(o: OpportunityView, there = groupsThere()) {
+  const kept = (id: string | null) => (id && there.has(id) ? id : null)
   return {
     assigned_id: o.assignedId, ...o.custom, id: o.id, name: o.name, pipeline_id: o.pipelineId, stage_id: o.stageId, pipeline_name: o.pipelineName, stage_name: o.stageName, status: o.status,
-    value: o.valueCents / 100, source: o.source, lost_reason: o.lostReason, expected_close_at: o.expectedCloseAt, created_at: o.createdAt, stage_changed_at: o.stageChangedAt, closed_at: o.closedAt,
+    project_id: kept(o.projectId), segment_id: kept(o.segmentId), value: o.valueCents / 100, source: o.source, lost_reason: o.lostReason, expected_close_at: o.expectedCloseAt, created_at: o.createdAt, stage_changed_at: o.stageChangedAt, closed_at: o.closedAt,
   } as Record<string, any>
 }
 /** Checks the stage belongs to the pipeline, falling back to the first stage. */

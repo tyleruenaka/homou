@@ -1,4 +1,4 @@
-import type { ContactView, MessageView } from '../../shared/types.ts'
+import type { ContactView, MessageView, ProjectView, SegmentView } from '../../shared/types.ts'
 import { formatPhone } from '../lib/phone.ts'
 import { sayResult } from '../services/call-results.ts'
 import { listAppointments, findAppointment } from '../services/calendars.ts'
@@ -10,6 +10,8 @@ import { alone, nameOf } from '../services/members.ts'
 import { listFields } from '../services/fields.ts'
 import { neverEmail } from '../services/never-email.ts'
 import { findOpportunity, listOpportunities } from '../services/opportunities.ts'
+import { groupsInUse } from '../services/projects.ts'
+import { segmentNames } from '../services/segments.ts'
 import { listNotes, listTasks } from '../services/tasks.ts'
 import { getAccount } from '../lib/settings.ts'
 import { fence, inline, when } from './voice.ts'
@@ -19,6 +21,15 @@ export type ContextParts = { conversation?: boolean; notes?: boolean }
 export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: getAccount().currency, maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 export const contactLink = (c: { id: string; name: string }) => `[${inline(c.name).replace(/[[\]]/g, '')}](/contacts/${c.id})`
 
+export function groupNames({ projectId, segmentId }: { projectId: string | null; segmentId: string | null }) {
+  const project = projectId && groupsInUse()?.projects.find(p => p.id === projectId), segment = segmentId && segmentNames().find(s => s.id === segmentId)
+  return [project && `in the project ${inline(project.name)}`, segment && `in the segment ${inline(segment.name)}`].filter(Boolean).map(x => `, ${x}`).join('')
+}
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+export const held = (x: ProjectView | SegmentView) => [plural(x.contactCount, 'contact'), plural(x.companyCount, 'company', 'companies'), plural(x.opportunityCount, 'opportunity', 'opportunities')].join(', ')
+export const projectLine = (p: ProjectView) => `${inline(p.name)} (projectId ${p.id})${p.status === 'archived' ? ', archived' : ''}: ${held(p)}${p.domain ? `, ${inline(p.domain)}` : ''}${p.description ? `. ${inline(p.description, 200)}` : ''}`
+export const segmentLine = (s: SegmentView) => `${inline(s.name)} (segmentId ${s.id})${s.projectName ? ` of the project ${inline(s.projectName)}` : ''}, ${SEGMENT_STATUS[s.status]}: ${held(s)}${s.icpSummary ? `. Who they are: ${inline(s.icpSummary, 300)}` : ''}${s.disqualifiers ? `. Who does not fit: ${inline(s.disqualifiers, 300)}` : ''}${s.notes ? `. Notes: ${inline(s.notes, 300)}` : ''}`
+export const SEGMENT_STATUS = { active: 'active', testing: 'testing', paused: 'on hold', ignored: 'not now' } as const
 export const assignedTo = (id: string | null) => (id ? `, assigned to ${inline(nameOf(id)) || 'you'}` : alone() ? '' : ', unassigned')
 
 /** One line per message, oldest first. What they wrote is fenced, what the business wrote is not. */
@@ -36,7 +47,7 @@ export function conversationText(messages: MessageView[], name: string) {
 export function describeContact(ids: ContextIds, parts: ContextParts = {}): string {
   const appointment = findAppointment(ids.appointmentId), opportunity = findOpportunity(ids.opportunityId ?? appointment?.opportunityId)
   const c = findContact(ids.contactId ?? opportunity?.contactId ?? appointment?.contactId)
-  const deal = (o: NonNullable<typeof opportunity>) => `${inline(o.name)}: ${money(o.valueCents)}, ${o.status}, ${o.pipelineName} / ${o.stageName}, in this stage since ${when(o.stageChangedAt)} (opportunityId ${o.id})`
+  const deal = (o: NonNullable<typeof opportunity>) => `${inline(o.name)}: ${money(o.valueCents)}, ${o.status}, ${o.pipelineName} / ${o.stageName}, in this stage since ${when(o.stageChangedAt)}${groupNames(o)} (opportunityId ${o.id})`
   const visit = (a: NonNullable<typeof appointment>) => `${inline(a.title)}: ${when(a.startAt)}, ${a.status}, ${a.calendarName} (appointmentId ${a.id})`
   return [
     c && describePerson(c),
@@ -64,7 +75,7 @@ function describePerson(c: ContactView) {
   const fields = listFields('contact').filter(f => c.custom[f.key] != null && c.custom[f.key] !== '').map(f => `${f.name}: ${inline(c.custom[f.key], 500)}`)
   const details = [c.jobTitle && `Job: ${c.jobTitle}`, c.companyName && `Company: ${c.companyName}`, (c.city || c.state) && `Place: ${[c.city, c.state].filter(Boolean).join(', ')}`, c.source && `Came from: ${c.source}`, ...fields].filter(Boolean)
   return [
-    `Contact: ${contactLink(c)} (contactId ${c.id}), ${c.type}, added ${when(c.createdAt)}${assignedTo(c.assignedId)}`,
+    `Contact: ${contactLink(c)} (contactId ${c.id}), ${c.type}, added ${when(c.createdAt)}${groupNames(c)}${assignedTo(c.assignedId)}`,
     `Phone: ${formatPhone(c.phone) || 'none'}. Email: ${inline(c.email) || 'none'}.`,
     c.tags.length && `Tags: ${c.tags.map(t => inline(t.name)).join(', ')}`,
     no.length && `They asked you not to ${no.join(' or ')}.`,

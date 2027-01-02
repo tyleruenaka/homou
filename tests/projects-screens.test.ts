@@ -2,7 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sqlite } from '../server/db/index.ts'
@@ -156,10 +156,10 @@ it('brings a deleted stage back with Undo, once', async () => {
   sqlite.prepare('update pipelines set project_id = null where id = ?').run(SHARED.pipeline)
 })
 
-describe('the page of segments', () => {
-  const segments = async () => createElement((await import('../web/src/pages/segments')).default)
+describe('segments and projects in Settings', () => {
+  const screens = () => import('../web/src/features/settings/segments'), segments = async () => createElement((await screens()).SegmentSettings), projects = async () => createElement((await screens()).ProjectSettings)
   it('opens one to change it, in plain words, and its status is only a label', async () => {
-    await show(await segments(), '/segments'); await click(named('Homes'))
+    await show(await segments(), '/settings/segments'); await click(named('Homes'))
     expect(address().get('open')).toBe(S); expect(text()).toContain('Only a label. It does not start or stop anything.'); expect(text()).not.toMatch(/ICP|AEO|score|disqualif|pause/i)
     await click(document.getElementById('segment-status')!); expect(all('[role=option]').map(o => o.textContent)).toEqual(['Active', 'Testing', 'On hold', 'Not now'])
     await click(all('[role=option]')[2]); expect(last('PATCH', `/segments/${S}`)).toEqual({ status: 'paused' })
@@ -168,7 +168,7 @@ describe('the page of segments', () => {
     expect(last('PATCH', `/segments/${S}`)).toEqual({ notes: 'Call after five' })
   })
   it('keeps "None" as the project of a new one', async () => {
-    await choose(P); await show(await segments(), '/segments?new=1')
+    await choose(P); await show(await segments(), '/settings/segments?new=1')
     await click(document.getElementById('group-project')!); expect(document.querySelector('[role=option][data-state=checked]')!.textContent).toBe('Roofs')
     await click(all('[role=option]').find(o => o.textContent === 'None')!)
     await fill(document.getElementById('group-name')!, 'Offices'); await click(named('Add segment'))
@@ -177,7 +177,7 @@ describe('the page of segments', () => {
   it('asks before it deletes one that a smart list uses, and deletes any other at once', async () => {
     put('smart_lists', { id: 'no-homes', name: 'No homes', filters: { match: 'all', conditions: [{ field: 'contact.segment_id', op: 'includes_none', value: [S] }] } }); put('segments', { id: 'offices', slug: 'offices', name: 'Offices', status: 'active' })
     const left = () => sqlite.prepare('select name from segments where deleted_at is null order by name').pluck().all(), remove = async (name: string) => { await click(named(`More for ${name}`)); await click(named('Delete')) }, question = () => document.querySelector('[role=alertdialog]')?.textContent
-    await show(await segments(), '/segments')
+    await show(await segments(), '/settings/segments')
     await remove('Homes'); expect(question()).toContain('Delete the segment "Homes"?1 smart list uses it and will show the wrong people.')
     await click(named('Cancel')); expect(left()).toEqual(['Homes', 'Offices'])
     await remove('Offices'); expect([question(), left()]).toEqual([undefined, ['Homes']])
@@ -185,13 +185,30 @@ describe('the page of segments', () => {
   })
   it('does not switch to a project it made, and can archive, delete and bring one back', async () => {
     const status = () => sqlite.prepare('select status from projects where id = ? and deleted_at is null').pluck().get(P), pick = async (what: string) => { await click(named('More for Roofs')); await click(named(what)) }
-    await show(await segments(), '/projects?new=1')
+    await show(await projects(), '/settings/projects?new=1')
     await fill(document.getElementById('group-name')!, 'Solar'); await click(named('Add project'))
     expect(last('POST', '/projects')).toEqual({ name: 'Solar' }); expect(last('PUT', '/prefs/active_project')).toBeUndefined()
-    await act(async () => root!.unmount()); document.body.innerHTML = ''; await show(await segments(), '/projects')
+    await act(async () => root!.unmount()); document.body.innerHTML = ''; await show(await projects(), '/settings/projects')
     await pick('Archive'); expect(status()).toBe('archived')
     await pick('Bring back'); expect(status()).toBe('active')
     await pick('Delete'); expect(status()).toBeUndefined()
     await undo(); expect(status()).toBe('active')
+  })
+  it('stand under Contacts, also for a teammate who only looks at them', async () => {
+    const { sectionsFor } = await import('../web/src/features/settings/sections'), under = async (who: string) => sectionsFor(await (await ask(who, 'GET', '/me')).json()).filter(s => s.group === 'Contacts').map(s => s.label)
+    await ask(FIRST_ID, 'PATCH', `/team/${SAM}`, { rights: { ...ALL, setup: false } })
+    expect([await under(FIRST_ID), await under(SAM)]).toEqual([['Tags', 'Segments', 'Projects', 'Fields', 'Custom values'], ['Segments', 'Projects']])
+  })
+  it('are found at their old addresses', async () => {
+    await show(createElement('p'))
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const { router } = await import('../web/src/app').finally(() => vi.useRealTimers())
+    for (const old of ['/segments', '/projects']) {
+      await router.navigate(`${old}?open=x&q=roof`)
+      const { element } = router.state.matches.at(-1)!.route
+      await act(async () => root!.unmount()); document.body.innerHTML = ''
+      await show(createElement(Routes, null, createElement(Route, { path: old, element }), createElement(Route, { path: '*', element: null })), `${old}?open=x&q=roof`)
+      expect(window.location.pathname + window.location.search).toBe(`/settings${old}?open=x&q=roof`)
+    }
   })
 })

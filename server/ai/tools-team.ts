@@ -5,17 +5,17 @@ import { activities, db } from '../db/index.ts'
 import { currentActor } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { formatPhone } from '../lib/phone.ts'
-import { assign } from '../services/assign.ts'
+import { assign, follow, unfollow } from '../services/assign.ts'
 import { getAppointment, listAppointments } from '../services/calendars.ts'
 import { getCompany } from '../services/companies.ts'
-import { findContact, listContacts } from '../services/contacts.ts'
+import { findContact, getContact, listContacts } from '../services/contacts.ts'
 import { listConversations } from '../services/conversations.ts'
 import { acting, alone, firstPerson, isHere, lite, nameOf, team, type Person } from '../services/members.ts'
 import { EVENTS } from '../services/metric-sources.ts'
 import { getOpportunity, listOpportunities } from '../services/opportunities.ts'
 import { getTask, listTasks } from '../services/tasks.ts'
 import { contactLink, money } from './context.ts'
-import { id, lines, own, who } from './registry.ts'
+import { contactId, id, lines, own, who } from './registry.ts'
 import { people } from './tools-setup.ts'
 import { dealLine, taskLine, visitLine } from './tools.ts'
 import { inline, when } from './voice.ts'
@@ -77,4 +77,10 @@ own({
     const { given } = assign({ what: a.what, ids: things(a), to: give, also: a.also }), got = Object.entries(given).filter(([, n]) => n).map(([p, n]) => `${nameOf(p) || 'You'} got ${n}`)
     return to.length ? `Done. ${got.join(', ') || 'Nothing changed'}` : 'Done. They belong to nobody now'
   },
+})
+own({
+  name: 'follow_contact', label: 'Make a teammate follow a contact', group: 'Contacts', risk: 'write', available, description: 'Lets a teammate see a contact and hear of it without giving it to them, or ends that.',
+  input: z.object({ contactId, person: z.string().min(1).max(200).describe('Name or id of a teammate, or "me"'), stop: z.boolean().optional() }),
+  title: a => `${a.stop ? 'Stop' : 'Make'} ${person(a.person).name || 'you'} ${a.stop ? 'from following' : 'follow'} ${getContact(a.contactId).name}`,
+  run: a => { const p = person(a.person); if (a.stop) unfollow(a.contactId, p.id); else follow(a.contactId, [p.id]); return 'Done' },
 })
