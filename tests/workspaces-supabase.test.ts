@@ -327,7 +327,8 @@ describe('workspaces on two computers with one Supabase', () => {
     await expect.poll(async () => (await a.since()) ?? was, SOON).not.toBe(was)
     await a.add('', 'Newest')
     people.push('Newest'); people.sort()
-    expect([await a.names(''), (await a.workspaces()).length]).toEqual([people, had - 1])
+    expect(await a.names('')).toEqual(people)
+    await expect.poll(async () => (await a.workspaces()).length, SOON).toBe(had - 1)
     const body = { token, ref: project.ref }, { found } = (await a.ask('', 'POST', '/supabase/look', body)).body
     expect((await a.ask('', 'POST', '/supabase/connect', { ...body, ...(found && { keep: 'theirs' }) })).status).toBe(200)
     await live(a, '')

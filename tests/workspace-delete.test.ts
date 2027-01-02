@@ -27,7 +27,7 @@ const make = async (name: string, person: string) => { const { body } = await as
 
 const copyOf = async (at: string, id: string, file: string) => {
   const program = `const { copyStream } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'server/host/copy.ts')).href)}); (await import('node:fs')).writeFileSync(${JSON.stringify(file)}, Buffer.from(await new Response(copyStream().body).arrayBuffer())); process.exit(0)`
-  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], { cwd: ROOT, env: { ...process.env, VITEST: '', CRM_DB_MEMORY: '', CRM_WORKSPACE: id, CRM_DATA_DIR: path.join(at, id && `workspaces/${id}`), CRM_MASTER_KEY: fs.readFileSync(path.join(at, '.key'), 'utf8').trim() } })
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], { cwd: ROOT, env: { ...process.env, VITEST: '', CRM_DB_MEMORY: '', CRM_WORKSPACE: id, CRM_DATA_DIR: path.join(at, id && `workspaces/${id}`), CRM_MASTER_KEY: fs.readFileSync(path.join(at, '.key')).toString('base64') } })
 }
 const useCopy = async (file: string) => { const res = await fetch(`${at('')}/api/host/use-copy`, { method: 'POST', headers: { 'x-crm': '1' }, body: fs.readFileSync(file) }); return { status: res.status, body: await res.json() as any } }
 beforeAll(async () => { fs.mkdirSync(home); port = await freePort(); await start() }, 60_000)
@@ -65,7 +65,9 @@ describe('deleting a workspace', { timeout: 90_000 }, () => {
     expect((await ask('', 'POST', `/backups/${was}/restore`)).status).toBe(200)
     await ended()
     await start()
-    expect([setting('', `workspace_gone:${cafe}`), await list()]).toEqual([expect.any(Number), expect.arrayContaining(['Third'])])
+    expect(setting('', `workspace_gone:${cafe}`)).toEqual(expect.any(Number))
+    await expect.poll(async () => (await list()).length, { timeout: 30_000 }).toBe(2)
+    expect(await list()).toContain('Third')
     const put = (sql: string) => { const db = new Database(path.join(folder(''), 'crm.db')); try { db.exec(sql) } finally { db.close() } }
     put(`insert into settings (key, value, secret, updated_at) values ('workspace_gone:${third}', '1', 0, 1)`)
     const { name } = (await ask('', 'POST', '/backups', {})).body
@@ -81,7 +83,7 @@ describe('deleting a workspace', { timeout: 90_000 }, () => {
     fs.writeFileSync(path.join(data, 'mine.txt'), 'not of the CRM')
     await fetch(`${at('')}/api/files?name=first.txt`, { method: 'POST', headers: { 'x-crm': '1' }, body: 'of the first' })
     const film = (await (await fetch(`${at(third)}/api/files?name=third.txt`, { method: 'POST', headers: { 'x-crm': '1' }, body: 'of the third' })).json() as { id: string }).id
-    const key = fs.readFileSync(path.join(data, '.key'), 'utf8')
+    const key = fs.readFileSync(path.join(data, '.key'), 'base64')
     await copyOf(data, '', path.join(dir, 'first.homou'))
     await copyOf(data, third, path.join(dir, 'third.homou'))
     expect(await leaving('')).toMatchObject({ only: false, stop: null, takesOver: 'Third' })
@@ -92,7 +94,7 @@ describe('deleting a workspace', { timeout: 90_000 }, () => {
     expect([await names(''), others()]).toEqual([['Cleo'], [last]])
     expect(await (await fetch(`${at('')}/api/files/${film}/content`)).text()).toBe('of the third')
     expect(fs.readdirSync(path.join(data, 'files'))).toHaveLength(1)
-    expect([fs.readFileSync(path.join(data, '.key'), 'utf8') === key, fs.readFileSync(path.join(data, 'mine.txt'), 'utf8')]).toEqual([true, 'not of the CRM'])
+    expect([fs.readFileSync(path.join(data, '.key'), 'base64') === key, fs.readFileSync(path.join(data, 'mine.txt'), 'utf8')]).toEqual([true, 'not of the CRM'])
     expect([setting('', 'workspace_was'), setting('', `workspace_gone:${cafe}`)]).toEqual([third, expect.any(Number)])
     expect(setting('', `workspace_gone:${third}`)).toBe('moved')
     expect(await ask(third, 'GET', '/me')).toMatchObject({ status: 503, body: { code: 'away' } })
