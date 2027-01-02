@@ -31,6 +31,8 @@ export function tablesOf(db: Db): string[] {
   const all = db.prepare(`select name, sql from sqlite_master where type = 'table' order by name`).all() as { name: string; sql: string | null }[], words = all.filter(t => /^create virtual/i.test(t.sql ?? '')).map(t => t.name)
   return all.map(t => t.name).filter(name => !/^(sqlite_|_|host_)/.test(name) && !words.some(w => name === w || name.startsWith(`${w}_`)))
 }
+export const STAYS_HERE = "key glob 'bluebox*'"
+const goesAlong = (table: string) => (table === 'settings' ? `not (${STAYS_HERE})` : '1')
 const columnsOf = (db: Db, table: string) => db.pragma(`table_info("${table}")`) as { name: string; type: string; pk: number }[]
 const files = (db: Db, from: string, limit: number) => db.prepare('select distinct path from files where path >= ? order by path limit ?').all(from, limit).map(r => (r as { path: string }).path)
 
@@ -41,7 +43,7 @@ export function aboutOf(db: Db, dir?: string): About {
   for (const name of files(db, '', -1)) { const size = shelf.size(name, dir); if (size !== null) { count++; bytes += size } }
   return {
     data: versionOf(db as Database.Database), files: count, bytes, loose: (db.pragma('foreign_key_check') as unknown[]).length,
-    tables: Object.fromEntries(tablesOf(db).map(t => [t, (db.prepare(`select count(*) n from "${t}"`).get() as { n: number }).n])),
+    tables: Object.fromEntries(tablesOf(db).map(t => [t, (db.prepare(`select count(*) n from "${t}" where ${goesAlong(t)}`).get() as { n: number }).n])),
     keys: Object.fromEntries((db.prepare('select name, seq from sqlite_sequence order by name').all() as { name: string; seq: number }[]).map(k => [k.name, k.seq])),
   }
 }
@@ -59,7 +61,7 @@ function readRows(db: Db, at: { t: string; after: number }, dir?: string): Part 
   const lines: string[] = []
   let size = 0, rows = 0, next: Cursor = { f: '', at: 0 }
   tables: for (const t of tablesOf(db).filter(name => name >= at.t)) {
-    const names = columnsOf(db, t).map(c => c.name), read = db.prepare(`select rowid, ${names.map(n => `"${n}"`).join(', ')} from "${t}" where rowid > ? order by rowid limit ?`).raw()
+    const names = columnsOf(db, t).map(c => c.name), read = db.prepare(`select rowid, ${names.map(n => `"${n}"`).join(', ')} from "${t}" where rowid > ? and ${goesAlong(t)} order by rowid limit ?`).raw()
     let after = t === at.t ? at.after : 0, opened = false
     // A few first, because one email can be as large as ten thousand tags.
     for (let many = 10; ;) {

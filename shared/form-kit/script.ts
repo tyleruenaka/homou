@@ -52,7 +52,7 @@ function wire(root: Document | HTMLElement, L: FormLogic) {
       }
       return out
     }
-    const ticked = (name: string) => !!$<HTMLInputElement>(`[name="${name}"]`)?.checked, texts = () => ticked('info') || ticked('marketing')
+    const ticked = (name: string) => !!$<HTMLInputElement>(`[name="${name}"]`)?.checked, texts = () => (ticked('info') || ticked('marketing') ? 'texts' : ticked('ai_calls') ? 'ai_calls' : false)
     const screens = () => L.screensOf(L.wayOf(D, read()), D.one)
     const keyOf = (s: ReturnType<typeof screens>[number] | undefined) => (s ? (D.one ? s.fields.find(L.asks)?.id ?? s.step.id : s.step.id) : '')
     function mark(id: string, say = '') {
@@ -152,7 +152,7 @@ function wire(root: Document | HTMLElement, L: FormLogic) {
       const { ok, values, texts: asked } = check()
       if (!ok) { const list = screens(), to = list.findIndex(s => s.fields.some(f => !form.querySelector<HTMLElement>(`[data-field="${f.id}"] .hf-bad`)?.hidden)); if (to >= 0 && to !== at) { const say = alert.textContent; go(to); complain(say ?? '') } return }
       const said = (name: string) => hidden(name)?.value ?? ''
-      const r = await fetch(`${D.api}/f/${D.id}`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ id: said('id'), ticket: said('ticket'), extra: said('extra'), rev: D.rev, answers: values, info: asked && ticked('info'), marketing: asked && ticked('marketing'), seal: said('seal'), said: said('said'), timezone: quietly(() => Intl.DateTimeFormat().resolvedOptions().timeZone), seconds: began ? Math.round((Date.now() - began) / 1000) : 0, visit: visit() }) })
+      const r = await fetch(`${D.api}/f/${D.id}`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ id: said('id'), ticket: said('ticket'), extra: said('extra'), rev: D.rev, answers: values, info: asked && ticked('info'), marketing: asked && ticked('marketing'), ...($<HTMLInputElement>('[name="ai_calls"]') && { aiCalls: asked && ticked('ai_calls') }), seal: said('seal'), said: said('said'), timezone: quietly(() => Intl.DateTimeFormat().resolvedOptions().timeZone), seconds: began ? Math.round((Date.now() - began) / 1000) : 0, visit: visit() }) })
       const answer = await r.json().catch(() => null) as { ok?: boolean; code?: string; ticket?: string; error?: string; errors?: Record<string, string>; end?: string; score?: number; most?: number } | null
       if (r.ok && answer?.ok) return finish(answer.end ?? '', answer.score ?? 0, answer.most ?? 0)
       if (answer?.code === 'stale' && again < 3) { hidden('ticket').value = answer.ticket!; await new Promise(done => setTimeout(done, 2_100)); return post(again + 1) }

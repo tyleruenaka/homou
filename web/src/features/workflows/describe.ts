@@ -176,6 +176,7 @@ export function stepText(s: WorkflowStep, graph: WorkflowGraph, names: Names): {
   const give = (to: Give | undefined): { parts: Part[]; todo?: boolean } => (!to ? todo('Choose who gets it') : to.kind === 'nobody' ? say('Nobody any more') : to.kind === 'member' ? (to.id ? say(upper(person(to.id))) : todo('Choose a teammate')) : to.kind === 'field' ? say(to.path === 'call.answered_by' ? 'Whoever took the call' : names.field(to.path)?.label ?? 'A deleted field') : to.people !== 'everyone' && !to.people.length ? todo('Choose who gets it') : say(upper(shareText(to.people, person))))
   switch (s.type) {
     case 'send_sms': return quote(c.body, 'Write the text')
+    case 'ai_call': return quote(c.prompt, 'Say what the call is about')
     case 'send_email': {
       if (threadOf(graph, s) !== 'reply') return quote(c.subject || c.html, 'Write the email')
       const said = quote(c.html, 'Same thread, still empty')

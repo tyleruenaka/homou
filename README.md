@@ -101,6 +101,7 @@ Nothing has to be connected to start. Each one adds something, and the CRM shows
 | **Other mailboxes** | Email with Proton, Fastmail, Zoho or any mail server. Not while the CRM runs at Cloudflare | The password, or an app password | Free |
 | **Resend** | Sends email from your own domain. Replies come in once the CRM runs online | A Resend account and a domain | Free to start |
 | **Twilio** | Texts, calls, voicemail | A Twilio account that is not on trial | About $1.15 a month for a number, 1 cent a text, 1 to 2 cents a minute. US texting needs a registration: $19.50 once and $1.50 a month for most businesses, $2 a month without a tax ID |
+| **Bluebox** | An AI voice that makes calls through your iPhone and writes down what was said | [Bluebox](https://blueboxphone.com) running on this computer, with a key from them. A Mac and an iPhone for real calls | Planned by Bluebox: first call free, then $9.99 a month. Your phone plan counts too |
 | **Cloudflare** | Puts your websites, forms, booking links, website chat and email open tracking online, with one-click unsubscribe. Sells domains. Can run your whole CRM | A Cloudflare account. To buy a domain, a card on it | Free to start. A domain costs what Cloudflare pays for it, for each year |
 | **Vercel** | Can run your whole CRM, with your data in your Supabase | A Vercel account on the Pro plan, and Supabase | From about $34 a month. An estimate, Vercel sets the prices |
 | **Supabase** | Your data in your own database, on every computer you use | A Supabase account | The free plan is enough to start |

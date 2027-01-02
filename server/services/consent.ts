@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm'
-import { plainConsent, type Agreed, type Consent, type ConsentRecord } from '../../shared/widget.ts'
+import { plainConsent, type Agreed, type AiCallConsent, type AiCallConsentRecord, type Consent, type ConsentRecord } from '../../shared/widget.ts'
 import { activities, contacts, db, messages } from '../db/index.ts'
 import { changed, currentActor, emit, runAs } from '../lib/bus.ts'
 import { duty } from '../lib/duty.ts'
@@ -125,3 +125,55 @@ export function noteConsentFor(ids: string[], how: string, marketing: boolean) {
 }
 /** Everyone with a yes on record, for showing how many there are. */
 export const countAgreed = () => db.select({ n: sql<number>`count(*)` }).from(contacts).where(sql`json_extract(${contacts.custom}, '$.text_consent') in ('all', 'info', 'marketing')`).get()!.n
+
+const AI_CALL_TYPE = 'ai_call_consent', AI_CALL_VALUE = 'ai_call_consent'
+export function aiCallConsentFor(contactId: string, phone: string): AiCallConsent | null {
+  const asked = db.select({ at: activities.createdAt, meta: activities.meta }).from(activities).where(and(eq(activities.contactId, contactId), eq(activities.type, AI_CALL_TYPE), sql`json_extract(${activities.meta}, '$.phone') = ${phone}`)).all().map(r => ({ ...r.meta, at: r.at }) as AiCallConsentRecord)
+  if (!asked.length) return null
+  const stops = db.select({ at: messages.createdAt }).from(messages).where(and(fromThem(contactId, phone), inArray(WORD, STOP))).all().map((r): AiCallConsentRecord => ({ at: r.at, how: 'text', phone, agreed: false }))
+  const records = [...asked, ...stops].sort((a, b) => a.at - b.at)
+  let now: Omit<AiCallConsent, 'records'> | null = null
+  for (const { text: _, ip: _ip, browser: _browser, agreed: yes, ...r } of records) {
+    if (yes) now = { ...r, state: 'yes' }
+    else if (r.how === 'you' || (r.how === 'text' && now?.state === 'yes')) now = { ...r, state: 'stopped' }
+    else if (!now) now = { ...r, state: 'no' }
+  }
+  return now && { ...now, records: records.reverse() }
+}
+export const aiCallConsentOf = (contactId: string): AiCallConsent | null => {
+  for (const phone of phonesOf(contactId)) { const c = aiCallConsentFor(contactId, phone); if (c) return c }
+  return null
+}
+export function refreshAiCallConsent(contactId: string) {
+  const row = db.select({ custom: contacts.custom }).from(contacts).where(eq(contacts.id, contactId)).get()
+  if (!row) return
+  const c = aiCallConsentOf(contactId), value = c ? (c.state === 'yes' ? 'yes' : 'none') : undefined
+  if (row.custom[AI_CALL_VALUE] === value) return
+  const { [AI_CALL_VALUE]: _, ...rest } = row.custom
+  db.update(contacts).set({ custom: value ? { ...rest, [AI_CALL_VALUE]: value } : rest }).where(eq(contacts.id, contactId)).run()
+  emit('contact.updated', { contactId, data: { fields: ['contact.ai_call_consent'] } })
+  changed('contacts')
+}
+export function noteAiCallConsent(contactId: string, record: Omit<AiCallConsentRecord, 'at'> & { at?: number }) {
+  const { at = Date.now(), ...meta } = record, yes = record.agreed
+  logActivity({ type: AI_CALL_TYPE, title: !yes ? (record.how === 'you' ? `Wants no more AI calls, written down by ${acting()?.name || 'you'}` : 'Gave a phone number without agreeing to AI calls') : record.how === 'you' ? `Agreed to AI calls, written down by ${acting()?.name || 'you'}` : record.how === 'booking' ? 'Agreed to AI calls when booking' : record.how === 'form' ? `Agreed to AI calls in a form on ${place(record.page)}` : `Agreed to AI calls on ${place(record.page)}`, contactId, createdAt: at, meta })
+  refreshAiCallConsent(contactId)
+}
+export function noteAiCallAsked(contactId: string, knew: string | undefined, { aiCalls, texts, links, ip, browser }: Agreed, where: Pick<AiCallConsentRecord, 'at' | 'how' | 'phone' | 'page'>) {
+  const yes = !!aiCalls
+  if (!yes && (knew || aiCallConsentFor(contactId, where.phone))) return
+  noteAiCallConsent(knew ?? contactId, { ...where, agreed: yes, ...(texts.aiCalls && { text: plainConsent(texts.aiCalls, links) }), ...(yes && { ip, browser }) })
+}
+export function aiCallHeldBack(contactId: string, phone?: string | null, { really = true }: { really?: boolean } = {}): string | null {
+  const number = phone ?? phonesOf(contactId)[0] ?? null, c = number ? aiCallConsentFor(contactId, number) : null
+  if (number && wrongNumbers(contactId).has(`${contactId} ${number}`)) return wrongNumberText(number, getContact(contactId).name, ', so nothing automatic makes AI calls to it')
+  if (!number || c?.state === 'yes' || (!c && !really)) return null
+  const who = db.select({ first: contacts.firstName, sample: contacts.sample }).from(contacts).where(eq(contacts.id, contactId)).get(), name = who?.first || 'This person'
+  if (!c && who?.sample) return null
+  if (!c) return `Nobody has asked ${who?.first || 'them'} yet whether they agree to AI calls, so nothing automatic makes AI calls to them. If they agreed somewhere, write it down under "AI calls" on their page. You can still call them yourself`
+  return `${name} ${c.state === 'stopped' ? 'wants no more AI calls' : 'gave a phone number but did not agree to AI calls'}. You can still call them yourself`
+}
+export function aiCallHeldBackAmong<T extends { id: string; sample: boolean }>(people: T[], { really = true }: { really?: boolean } = {}): T[] {
+  const known = new Set(db.all<{ id: string }>(sql`select contact_id id from ${activities} where ${activities.type} = ${AI_CALL_TYPE}`).map(r => r.id))
+  return people.filter(p => (known.has(p.id) ? aiCallHeldBack(p.id, undefined, { really }) != null : really && !p.sample))
+}

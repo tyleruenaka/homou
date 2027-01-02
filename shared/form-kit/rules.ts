@@ -118,14 +118,14 @@ export function formLogic() {
     const { score } = scoreOf(content, answers), from = (e: FormEnd) => e.from ?? -Infinity, graded = (e: FormEnd) => e.from !== undefined || e.to !== undefined
     return top(ends.filter(e => graded(e) && from(e) <= score), from) ?? ends.find(e => !graded(e) && !e.notFit) ?? ends[0] ?? null
   }
-  function checkAnswers(content: Quiz, answers: Answers, ticked = false): Checked {
+  function checkAnswers(content: Quiz, answers: Answers, ticked: boolean | 'texts' | 'ai_calls' = false): Checked {
     const values: Answers = {}, errors: Record<string, string> = {}, shown = wayOf(content, answers), all = shown.steps.flatMap(s => s.fields), phones = all.filter(f => f.type === 'phone'), asked = all.some(f => f.type === 'consent') && phones.length > 0
     for (const f of all) if (asks(f)) {
       const { value, bad } = valueOf(f, shown.answers[f.id])
       if (value.length) values[f.id] = value
       if (bad) errors[f.id] = bad
     }
-    if (ticked && asked && !phones.some(f => values[f.id] || errors[f.id])) errors[phones[0].id] = 'Add your phone number to get texts'
+    if (ticked && asked && !phones.some(f => values[f.id] || errors[f.id])) errors[phones[0].id] = ticked === 'ai_calls' ? 'Add your phone number to get AI calls' : 'Add your phone number to get texts'
     return { values, errors, ...scoreOf(content, values), end: endFor(content, values)?.id ?? '', texts: asked && phones.some(f => values[f.id]) }
   }
   return { fits, wayOf, screensOf, valueOf, scoreOf, endFor, checkAnswers, asks, rangeOf }

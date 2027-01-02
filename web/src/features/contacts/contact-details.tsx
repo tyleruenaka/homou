@@ -18,7 +18,7 @@ import { phoneText } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useUpdateContact, type ContactPatch } from './data'
 import { CopyButton, DetailField, DetailList, DetailRow, FieldFolders, TimezoneRow, useCustomRows } from './detail-fields'
-import { TextConsent } from './text-consent'
+import { AiCallConsent, TextConsent } from './text-consent'
 
 type Save = (patch: ContactPatch) => void
 /** `draft` gets every change instead of the server, for someone who is not saved yet. Everything stays where it is once they are. */
@@ -125,6 +125,7 @@ export function ContactDetails({ contact: c, draft }: Props) {
         {followers.row}
         <Addresses contact={c} kind="phone" save={save} draft={!!draft} />
         {!draft && <TextConsent contactId={c.id} known={c.custom.text_consent} name={c.firstName || c.name} phone={c.sample ? null : c.phone} />}
+        {!draft && <AiCallConsent contactId={c.id} known={c.custom.ai_call_consent} name={c.firstName || c.name} phone={c.sample ? null : c.phone} />}
         <Addresses contact={c} kind="email" save={save} draft={!!draft} />
         <DetailRow label="Company" action={c.companyId && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => open('company', c.companyId!)}>Open</Button>}><CompanyPicker value={c.companyId} name={c.companyName} onChange={(companyId, companyName) => save({ companyId, companyName })} later={!!draft} /></DetailRow>
         <GroupRows id="detail" projectId={c.projectId} segmentId={c.segmentId} onChange={patch => save(patch)} />

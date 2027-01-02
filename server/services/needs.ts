@@ -8,6 +8,7 @@ import { changed, onTopics } from '../lib/bus.ts'
 import type { AppError } from '../lib/errors.ts'
 import { getAccount } from '../lib/settings.ts'
 import { accountOf } from '../host/accounts.ts'
+import { blueboxOn } from '../providers/bluebox.ts'
 import { cloudReady, cloudStatus } from '../providers/cloud.ts'
 import { githubStatus } from '../providers/github.ts'
 import { googleApp } from '../providers/google-auth.ts'
@@ -32,7 +33,7 @@ const mine = (key: 'name' | 'email' | 'phone') => () => is(acting() ? acting()![
 /** The app at Google is made once by the owner. After that everybody signs in with their own account. */
 const atGoogle = (what: 'connected' | 'calendar') => () => (connectionStatus().google[what] ? 'on' : googleApp()?.secret ? 'soon' : 'off')
 const STATE: Record<NeedKey, () => NeedState> = {
-  ai: () => is(anyConnected()), google: atGoogle('connected'), resend: () => is(connected().resend), smtp: () => is(connected().smtp), cloud: () => (cloudReady() ? 'on' : cloudStatus().starting ? 'soon' : 'off'), vercel: () => is(accountOf('vercel') || process.env.CRM_HOST === 'vercel'), phone: () => (connectionStatus().phone.connected ? 'on' : getState() ? 'soon' : 'off'), us_texts: toUs, supabase: () => is(link()), github: () => is(githubStatus().connected), search: () => is(searchReady()), google_calendar: atGoogle('calendar'),
+  ai: () => is(anyConnected()), google: atGoogle('connected'), resend: () => is(connected().resend), smtp: () => is(connected().smtp), cloud: () => (cloudReady() ? 'on' : cloudStatus().starting ? 'soon' : 'off'), vercel: () => is(accountOf('vercel') || process.env.CRM_HOST === 'vercel'), phone: () => (connectionStatus().phone.connected ? 'on' : getState() ? 'soon' : 'off'), us_texts: toUs, bluebox: () => is(blueboxOn()), supabase: () => is(link()), github: () => is(githubStatus().connected), search: () => is(searchReady()), google_calendar: atGoogle('calendar'),
   online: () => is(process.env.CRM_HOST), way_in: () => is(teamAddress()), calendar: () => is(listCalendars().some(c => c.active)), business_name: filled('businessName'), address: filled('address'), your_email: mine('email'), your_name: mine('name'), your_phone: mine('phone'), website: filled('website'),
 }
 /** What is there already of everything the CRM can need. From what is known here, nobody is asked. */

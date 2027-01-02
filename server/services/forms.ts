@@ -10,7 +10,7 @@ import { START, TEMPLATES, templateOf } from '../../shared/form-kit/templates.ts
 import { DEFAULT_FORM_SETTINGS, FORM_WORDS, type FieldType, type Form, type FormAnswer, type FormAnswerRow, type FormContent, type FormDoc, type FormEvent, type FormField, type FormKind, type FormRow, type FormSettings, type FormStats, type FormView } from '../../shared/forms.ts'
 import { addDay, ALL_TIME, DEFAULT_RANGE, resolveRange } from '../../shared/metrics.ts'
 import type { ContactView, CustomField, WorkflowRun } from '../../shared/types.ts'
-import { consentTexts } from '../../shared/widget.ts'
+import { aiCallConsentText, consentTexts } from '../../shared/widget.ts'
 import { contacts, db, formAnswers, forms, sitePages, sites, withDeleted } from '../db/index.ts'
 import { asSeen, changed, emit, onTopics, runAs } from '../lib/bus.ts'
 import { AppError, needs, notFound } from '../lib/errors.ts'
@@ -22,7 +22,7 @@ import { askPage, PageError, type Keys, type Place } from '../providers/cloud-se
 import { cloudReady, cloudUrl, queuePush, signKey } from '../providers/cloud.ts'
 import { setFields } from '../workflows/fields.ts'
 import { logActivity, notify } from './activity.ts'
-import { noteAsked } from './consent.ts'
+import { noteAiCallAsked, noteAsked } from './consent.ts'
 import { createContact, updateContact, type ContactInput } from './contacts.ts'
 import { createField, listFields } from './fields.ts'
 import { saveFile } from './files.ts'
@@ -42,7 +42,7 @@ const rule = z.object({ match: z.enum(['all', 'any']), when: z.array(z.object({ 
 const field = z.object({
   id, type: z.enum(TYPES), label: words(5_000), help: words(1_000).optional(), placeholder: words(200).optional(), required: z.boolean().optional(), half: z.boolean().optional(),
   options: z.array(z.object({ id, label: words(300), image: picture.optional(), points: z.number().min(-1_000).max(1_000).optional(), end: z.string().max(40).optional() })).max(200).optional(), other: z.boolean().optional(), min: z.number().optional(), max: z.number().optional(), from: words(100).optional(), to: words(100).optional(),
-  value: words(500).optional(), param: words(60).optional(), accept: z.enum(['any', 'pictures', 'documents']).optional(), many: z.boolean().optional(), src: picture.optional(), saveTo: words(100).optional(), showIf: rule.nullish(),
+  value: words(500).optional(), param: words(60).optional(), accept: z.enum(['any', 'pictures', 'documents']).optional(), many: z.boolean().optional(), src: picture.optional(), aiCalls: z.boolean().optional(), saveTo: words(100).optional(), showIf: rule.nullish(),
 }).superRefine(({ type, min, max }, ctx) => { if ((type === 'rating' || type === 'scale') && (max ?? 5) - (min ?? 0) > 20) ctx.addIssue({ code: 'custom', message: 'A scale can have up to 20 steps' }) })
 export const contentInput = z.object({
   steps: z.array(z.object({ id, title: words(300).optional(), text: words(2_000).optional(), fields: z.array(field).max(100), showIf: rule.nullish(), jumps: z.array(z.object({ rule, to: z.string().max(40) })).max(20).optional() })).min(1, 'A form needs at least one step').max(50),
@@ -146,14 +146,14 @@ export function bringBackForm(formId: string): FormView {
 export type Links = { privacy: string; terms: string }
 const legalName = () => widgetSettings().legalName || getAccount().businessName
 function textsFor(content: FormContent) {
-  const now = bookingConsent()
-  if (now) return now.texts
+  const consent = fieldsIn(content).find(f => f.type === 'consent'), wantAi = !!consent?.aiCalls
   const { topics, offers, extra } = widgetSettings(), { ownerEmail, ownerPhone } = getAccount(), legal = legalName()
-  return legal && (ownerEmail || ownerPhone) && fieldsIn(content).some(f => f.type === 'consent') ? consentTexts({ legal, topics, offers, extra }) : null
+  const base = bookingConsent()?.texts ?? (legal && (ownerEmail || ownerPhone) && consent ? consentTexts({ legal, topics, offers, extra }) : null)
+  return base ? (wantAi ? { ...base, aiCalls: aiCallConsentText({ legal, extra }) } : base) : null
 }
 export function sealFor(texts: NonNullable<FormDoc['texts']>, { privacy, terms }: Links) {
   const key = signKey()
-  return key ? createHmac('sha256', key).update(`said ${JSON.stringify([texts.info, texts.marketing, privacy, terms])}`).digest().subarray(0, 15).toString('base64url') : ''
+  return key ? createHmac('sha256', key).update(`said ${JSON.stringify(texts.aiCalls ? [texts.info, texts.marketing, texts.aiCalls, privacy, terms] : [texts.info, texts.marketing, privacy, terms])}`).digest().subarray(0, 15).toString('base64url') : ''
 }
 function docOf(row: Row, given: FormContent, links: Links = consentLinks()): FormDoc {
   const { closesAt, limit, closedText, once } = settingsOf(row), { businessName, ownerName } = getAccount(), all = textsFor(given), content = withTexts(given, !!all), texts = fieldsIn(content).some(f => f.type === 'consent') ? all : null
@@ -259,13 +259,21 @@ function take(row: Row, e: FormEvent, at: number, files: Map<string, Buffer>) {
     if (f?.type === 'file') return { field: k, label, type: 'file', value: '', files: saved.filter(s => s.field === k).map(({ id, name, size, mime }) => ({ id, name, size, mime })) }
     return { field: k, label, type: f?.type ?? 'text', value: f ? inWords(f, e.answers[k]) : e.answers[k] }
   })
-  if (phone && e.agreed) answers.splice(answers.findIndex(a => a.type === 'phone') + 1, 0, { field: fieldsIn(live).find(f => f.type === 'consent')?.id ?? 'texts', label: 'May text', type: 'consent', value: e.agreed.info ? `Yes, answers${e.agreed.marketing ? ', reminders and offers' : ' and reminders'}` : e.agreed.marketing ? 'Yes, offers' : 'No' })
+  if (phone && e.agreed) {
+    const consentId = fieldsIn(live).find(f => f.type === 'consent')?.id ?? 'texts'
+    const added: FormAnswer[] = [{ field: consentId, label: 'May text', type: 'consent', value: e.agreed.info ? `Yes, answers${e.agreed.marketing ? ', reminders and offers' : ' and reminders'}` : e.agreed.marketing ? 'Yes, offers' : 'No' }]
+    if (e.agreed.texts.aiCalls) added.push({ field: `${consentId}_ai_calls`, label: 'May make AI calls', type: 'consent', value: e.agreed.aiCalls ? 'Yes' : 'No' })
+    answers.splice(answers.findIndex(a => a.type === 'phone') + 1, 0, ...added)
+  }
   db.insert(formAnswers).values({ id: e.id, formId: row.id, contactId: contact?.id ?? null, answers, score: e.score, result: live.ends.length > 1 ? result : null, visit: e.visit, createdAt: at }).run()
 
   const page = e.visit?.page ?? '', said = answers.filter(a => a.type !== 'consent').map(a => ({ label: a.label, value: sayAnswer(a), long: a.type === 'longtext' })).filter(a => a.value), graded = [e.score !== null && `Score ${e.score}`, live.ends.length > 1 && result].filter(Boolean).join(', ')
   if (contact) {
     saveAnswers(contact, fields, e.answers)
-    if (phone && e.agreed) noteAsked(contact.id, knew?.id, e.agreed, { at, how: 'form', phone, page })
+    if (phone && e.agreed) {
+      noteAsked(contact.id, knew?.id, e.agreed, { at, how: 'form', phone, page })
+      if (e.agreed.texts.aiCalls) noteAiCallAsked(contact.id, knew?.id, e.agreed, { at, how: 'form', phone, page })
+    }
     logActivity({ type: 'form_answer', title: `Filled in "${row.name}"${place(page) && ` on ${place(page)}`}`, contactId: contact.id, createdAt: at, meta: { formId: row.id, answerId: e.id, answers: said.map(({ label, value }) => ({ label, value })), ...(graded && { result: graded }), preview: said.map(a => `${a.label}: ${a.value}`).join('\n').slice(0, 1_000) } })
     for (const t of listTags()) if (settings.tagIds.includes(t.id)) addTag(contact.id, t.id)
     const deal = !end?.notFit && settings.newDeal

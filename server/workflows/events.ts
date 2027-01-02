@@ -204,7 +204,7 @@ function toldRuns(e: CrmEvent, news: boolean) {
     // A teammate got back to them.
     if (run.status === 'waiting' && state?.teammate && teammateDid(e)) { void wake(run.id); continue }
     // What a step of its own did is never a reason to stop, nor is an answer that a step was waiting for.
-    const used = e.type === 'campaign.labelled' && !!e.messageId && wroteAt(e.messageId) <= (seen ?? 0), onlyEmails = onlyEmailsAhead(graph, run.stepId) && !['send_sms', 'create_task', 'ai_agent'].includes(locate(graph, run.stepId)?.step.type ?? '')
+    const used = e.type === 'campaign.labelled' && !!e.messageId && wroteAt(e.messageId) <= (seen ?? 0), onlyEmails = onlyEmailsAhead(graph, run.stepId) && !['send_sms', 'ai_call', 'create_task', 'ai_agent'].includes(locate(graph, run.stepId)?.step.type ?? '')
     const ends = replied ? endsWith(e, w, !!sentAt) : e.runId !== run.id && !used ? ruledOut(e, w, !!sentAt, onlyEmails) : null
     if (ends) endRun(run, ends.outcome, ends.reason)
     else if (state?.follows) void wake(run.id)

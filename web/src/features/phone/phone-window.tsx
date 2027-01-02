@@ -61,7 +61,7 @@ export function PhoneWindow({ live, controls, online, refused, onType, collapsed
           <span className="truncate font-medium" role="status">{!live ? 'Phone' : collapsed ? live.name ?? phoneName(live.phone) : title}</span>
           {live?.phase === 'active' && <Timer since={live.answeredAt!} />}
         </span>
-        {collapsed && onCall && <Button variant="destructive" size="icon-sm" aria-label="Hang up" onClick={controls.hangUp}><PhoneOff /></Button>}
+        {collapsed && onCall && !live.approve && <Button variant="destructive" size="icon-sm" aria-label="Hang up" onClick={controls.hangUp}><PhoneOff /></Button>}
         {onCall && <Button variant="ghost" size="icon-sm" aria-label={collapsed ? 'Open the call' : 'Make smaller'} onClick={() => onCollapse(!collapsed)}>{collapsed ? <ChevronUp /> : <Minus />}</Button>}
         {!onCall && live?.phase !== 'incoming' && live?.phase !== 'log' && <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={controls.close}><X /></Button>}
       </header>

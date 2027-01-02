@@ -382,7 +382,7 @@ export function recoverRuns(which?: SQL) {
         continue
       }
       if (sent && sent.status !== 'sent' && sent.status !== 'delivered') { failRun(run, step, sent.status === 'failed' && sent.error && !/^The CRM closed/.test(sent.error) ? sent.error : MAYBE_SENT); continue }
-      if (cannotRepeat(step)) { failRun(run, step, step.type === 'webhook' ? 'The CRM closed while this was going out, so it may have been delivered. Check before you try again.' : 'The CRM closed while the agent was working, so it may be half done. Check before you try again.'); continue }
+      if (cannotRepeat(step)) { failRun(run, step, step.type === 'webhook' ? 'The CRM closed while this was going out, so it may have been delivered. Check before you try again.' : step.type === 'ai_call' ? 'The CRM closed while this call was starting, so they may have been called. Look in Bluebox before you try again.' : 'The CRM closed while the agent was working, so it may be half done. Check before you try again.'); continue }
       if (sent) moveOn({ run, vars, step, graph }, {
         detail: sent.channel === 'comment' ? `Commented: ${sent.body}` : sent.channel === 'sms' ? `Sent text: ${sent.body}` : `Sent email: ${sent.subject}`,
         output: sent.channel === 'sms' ? { body: sent.body } : sent.channel === 'email' ? { subject: sent.subject } : undefined, vars: sent.channel === 'comment' ? {} : { sentAt: sent.createdAt },

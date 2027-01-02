@@ -128,7 +128,7 @@ function AppointmentBody({ appt, clash, others, onClose, onEdit }: { appt: Appoi
             <ContactLink id={appt.contactId} name={appt.contactName} className="block font-medium" />
             <div className="truncate text-xs text-muted-foreground">{contact ? phoneText(contact.phone) || contact.email || contact.companyName : '\u00a0'}</div>
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label={contact?.phone ? `Call ${appt.contactName}` : 'No phone number'} disabled={!contact?.phone} onClick={() => call({ phone: contact!.phone!, contactId: contact!.id, name: contact!.name })}><Phone /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={contact?.phone ? `Call ${appt.contactName}` : 'No phone number'} disabled={!contact?.phone} onClick={() => call({ phone: contact!.phone!, contactId: contact!.id, name: contact!.name, appointmentId: appt.id, opportunityId: appt.opportunityId, place: 'Appointment' })}><Phone /></Button>
           <Button variant="ghost" size="icon-sm" aria-label={`Message ${appt.contactName}`} disabled={message.isPending} onClick={() => message.mutate()}><MessageSquare /></Button>
         </div>
       )}

@@ -12,6 +12,7 @@ import { CONNECTION_CARDS } from '../web/src/lib/queries'
 
 // What is inside a card has tests of its own.
 vi.mock('../web/src/features/settings/ai-models', async () => ({ AI_INSIDE: Object.fromEntries((await import('../shared/models.ts')).COMPANIES.map(c => [c, () => `Inside ${c}`])) }))
+vi.mock('../web/src/features/settings/bluebox', () => ({ BlueboxSettings: () => 'Inside bluebox' }))
 vi.mock('../web/src/features/settings/cloud', () => ({ CloudSettings: () => 'Inside cloud' }))
 vi.mock('../web/src/features/settings/github', () => ({ GithubSettings: () => 'Inside github' }))
 vi.mock('../web/src/features/settings/google', () => ({ GoogleSettings: () => 'Inside google' }))
@@ -42,7 +43,7 @@ afterEach(() => { act(() => root.unmount()); box.remove(); history.replaceState(
 describe('the list of connections', () => {
   it('has every connection once, and keeps the addresses that are already out there', () => {
     const keys: string[] = TOPICS.flatMap(t => t.cards.map(c => c.key))
-    expect([...keys].sort()).toEqual([...COMPANIES, 'cloud', 'vercel', 'github', 'google', 'phone', 'resend', 'smtp', 'supabase'].sort())
+    expect([...keys].sort()).toEqual([...COMPANIES, 'cloud', 'vercel', 'github', 'google', 'phone', 'bluebox', 'resend', 'smtp', 'supabase'].sort())
     // Topics and cards are both places on the same page.
     const ids = [...TOPICS.map(t => t.key), ...keys]
     expect(new Set(ids).size).toBe(ids.length)
@@ -52,7 +53,7 @@ describe('the list of connections', () => {
   it('is found by every word people looked for it with', () => {
     const start = (words: string, typed: string) => words.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(typed))
     const found = (typed: string) => CARDS.filter(c => start(`${c.name} settings connect connection ${c.words}`, typed)).map(c => c.key as string)
-    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', forms: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github', web: 'perplexity', research: 'perplexity', perplexity: 'perplexity' }
+    const BY: Record<string, string> = { claude: 'claude', ai: 'claude', supabase: 'supabase', database: 'supabase', sync: 'supabase', second: 'supabase', google: 'google', gmail: 'google', calendar: 'google', twilio: 'phone', phone: 'phone', number: 'phone', bluebox: 'bluebox', iphone: 'bluebox', cloudflare: 'cloud', public: 'cloud', booking: 'cloud', website: 'cloud', forms: 'cloud', chat: 'cloud', opens: 'cloud', tracking: 'cloud', github: 'github', web: 'perplexity', research: 'perplexity', perplexity: 'perplexity' }
     for (const [typed, key] of Object.entries(BY)) expect(found(typed), typed).toContain(key)
     const page = SETTINGS_SECTIONS.find(s => s.key === 'connections')!
     for (const typed of ['connect', 'integrations']) expect(start(`${page.label} ${page.words}`, typed)).toBe(true)

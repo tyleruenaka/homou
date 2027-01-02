@@ -301,7 +301,7 @@ function ThreadHeader({ conversation: c, mobile, panelOn, onBack, onPatch, onTog
         {(lock || snoozed || closed || taken) && <p className="truncate text-xs text-muted-foreground">{lock ? lockUntilText(lock) : taken ? `${callIt(taken.id)} has it now` : snoozed ? `Snoozed until ${dateTime(c.snoozedUntil!).replace(/^To/, 'to')}` : 'Closed'}</p>}
       </div>
       <Whose conversation={c} panelOn={panelOn} {...assign} />
-      {contact.phone && (!me || myself?.rights.calls) && <Button variant="ghost" size="icon-sm" aria-label={`Call ${contact.name}`} title="Call" onClick={() => call({ phone: contact.phone!, contactId: contact.id, name: contact.name })}><Phone /></Button>}
+      {contact.phone && (!me || myself?.rights.calls) && <Button variant="ghost" size="icon-sm" aria-label={`Call ${contact.name}`} title="Call" onClick={() => call({ phone: contact.phone!, contactId: contact.id, name: contact.name, place: 'Conversation' })}><Phone /></Button>}
       {roomy && <Button variant="ghost" size="icon-sm" aria-label="Star" aria-pressed={c.starred} title={c.starred ? 'Remove star (S)' : 'Star (S)'} onClick={() => onPatch({ starred: !c.starred })}><Star className={cn(c.starred && 'fill-warning text-warning')} /></Button>}
       {roomy && (
         <DropdownMenu>

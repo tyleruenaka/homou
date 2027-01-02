@@ -149,6 +149,7 @@ describe('the move, with real programs', () => {
     expect((await owner('POST', '/api/contacts', { firstName: 'Nora', lastName: 'Online', email: 'nora@example.com' })).status).toBe(200)
     const kept = plain(path.join(w.dir, 'company/app-1/crm.db'))
     expect(kept.prepare(`select count(*) n from settings where secret = 1 and key = 'github_token'`).get()).toEqual({ n: 1 })
+    expect(kept.prepare(`select count(*) n from settings where key glob 'bluebox*'`).get()).toEqual({ n: 0 })
     kept.close()
     // An owner who lost the password gets a new way in from this computer.
     const { link } = (await w.ask('POST', '/host/way-in', {})).body
@@ -172,6 +173,7 @@ describe('the move, with real programs', () => {
     await sleep(8_000)
     const after = plain(path.join(w.data, 'crm.db'))
     expect(after.prepare(`select id, first_name, email from contacts where first_name <> 'Nora' order by id`).all()).toEqual(people)
+    expect(after.prepare(`select value ->> '$.url' url from settings where key = 'bluebox'`).get()).toEqual({ url: 'http://127.0.0.1:1' })
     expect(after.pragma('quick_check', { simple: true })).toBe('ok')
     if (process.env.LOOK) console.log(await counted(w, after), w.arrived.map(a => [a.from, Math.round((a.at - w.arrived[0].at) / 100) / 10].join(' ')).join(', '))
     expect(await counted(w, after)).toMatchObject({ all: 24, twice: 0, lost: [], failed: 0 })
@@ -654,6 +656,24 @@ describe('the move, with real programs', () => {
     expect([(await w.ask('GET', '/contacts?limit=1')).body.total, (await w.ask('GET', '/contacts?limit=1', undefined, id)).body.total]).toEqual([total, 11])
     expect((await w.ask('GET', '/host', undefined, id)).body).toMatchObject({ phase: 'here', problem: null })
   }, 300_000)
+
+  it('leaves Bluebox at home with the workspace it belongs to, and gives it to no other one', async () => {
+    w = await makeWorld(path.join(dir, 'bluebox'), { people: 20 })
+    await w.start(); await w.lock()
+    const harbor = await w.another('Harbor', { people: 1 }), quiet = await w.another('Quiet', { people: 1 }), url = 'http://127.0.0.1:1', file = (id: string) => path.join(w.data, id && `workspaces/${id}`, 'crm.db')
+    const waits = (sid: string, phone: string, text: string) => ({ [sid]: { phone, contactId: null, practice: false, by: null, at: Date.now(), turns: [{ speaker: 'TurnAgent', text, timestamp: '2026-06-10T17:00:00Z' }] } })
+    const own: Record<string, Record<string, unknown>> = {
+      '': { bluebox: { url, mode: 'MacContinuity', voice: 'first-voice' }, bluebox_calls: waits('call-first', '+14155550123', 'Words of the first one') },
+      [harbor]: { bluebox: { url, mode: 'Rehearsal', voice: 'harbor-voice' }, bluebox_calls: waits('call-harbor', '+14155550124', 'Words of Harbor') },
+      [quiet]: {},
+    }
+    const has = (id: string) => { const db = plain(file(id)); try { return Object.fromEntries((db.prepare(`select key, value from settings where key glob 'bluebox*'`).all() as { key: string; value: string }[]).map(r => [r.key, JSON.parse(r.value)])) } finally { db.close() } }
+    for (const [id, rows] of Object.entries(own)) { const db = new Database(file(id)); for (const [key, value] of Object.entries(rows)) db.prepare('insert or replace into settings (key, value, secret, updated_at) values (?, ?, 0, 1)').run(key, JSON.stringify(value)); db.close() }
+    await w.begin(); await w.until('away')
+    const born = (await (await w.visitor(true))('POST', '/api/workspaces', { name: 'Born online' })).body.id as string
+    await w.ask('POST', '/host/back', {}); await w.until('here')
+    for (const [id, rows] of Object.entries({ ...own, [born]: {} })) expect(has(id), id).toEqual(rows)
+  }, 180_000)
 
   it('is called off for all of them, and given up for all of them when only the key still works', async () => {
     w = await makeWorld(path.join(dir, 'off'), { people: 20, texts: 3, from: 90_000, big: 1_000_000 })

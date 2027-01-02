@@ -2,6 +2,7 @@ import { QueryClient, queryOptions, useMutation, useQueries, useQuery, useQueryC
 import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import type { KnowledgeView } from '@shared/ai'
+import type { BlueboxStatus } from '@shared/calls'
 import type { MailboxView } from '@shared/campaigns'
 import type { ConnectionCard } from '@shared/connections'
 import type { Me, MemberLite, Whose } from '@shared/team'
@@ -127,7 +128,7 @@ export function useFieldSources(): FieldSources {
 
 export type Connections = {
   /** `numbers`: every one there is, the default first. */
-  phone: { connected: boolean; number: string | null; numbers: PhoneChoice[] }
+  phone: { connected: boolean; bluebox?: boolean; number: string | null; numbers: PhoneChoice[] }
   /** `email` is where everyday email goes out from. `calendar`: the calendar of at least one account counts. */
   google: { connected: boolean; email: string | null; calendar: boolean }
   /** Any AI, whichever company it is from. */
@@ -138,6 +139,7 @@ export const useConnections = () => useQuery(CONNECTIONS)
 /** How every connection is doing, from what the CRM knows already. */
 export const CONNECTION_CARDS = queryOptions({ queryKey: ['connections', 'cards'], queryFn: () => api.get<ConnectionCard[]>('/connections/cards'), refetchInterval: q => (q.state.data?.some(c => c.test?.state === 'running') ? 1_000 : 60_000) })
 export const useConnectionCards = () => useQuery(CONNECTION_CARDS)
+export const BLUEBOX = queryOptions({ queryKey: ['connections', 'bluebox'], queryFn: () => api.get<BlueboxStatus>('/phone/bluebox'), staleTime: 0 })
 
 const PREFS = queryOptions({ ...ONCE, queryKey: ['prefs'], queryFn: () => api.get<Record<string, unknown>>('/prefs') })
 /** A saved per-screen choice (columns, last pipeline, view). Stored in the CRM, not the browser. All of them come at once, so a screen opens the way you left it instead of changing in front of you. */

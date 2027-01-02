@@ -30,6 +30,7 @@ export const contactFields = (s: FieldSources): FieldDef[] => [
   f('contact.timezone', 'Timezone'), f('contact.date_of_birth', 'Birthday', 'date'),
   f('contact.dnd_sms', 'Do not text', 'checkbox', { filterOnly: true }), f('contact.dnd_email', 'Do not email', 'checkbox', { filterOnly: true }), f('contact.dnd_call', 'Do not call', 'checkbox', { filterOnly: true }),
   f('contact.text_consent', 'Agreed to texts', 'select', { options: [{ value: 'all', label: 'Information and marketing' }, { value: 'info', label: 'Information only' }, { value: 'marketing', label: 'Marketing only' }, { value: 'none', label: 'Did not agree' }], filterOnly: true }),
+  f('contact.ai_call_consent', 'Agreed to AI calls', 'select', { options: [{ value: 'yes', label: 'Agreed' }, { value: 'none', label: 'Did not agree' }], filterOnly: true }),
   f('contact.created_at', 'Added on', 'date'), f('contact.last_activity_at', 'Last activity', 'date'),
   f('contact.last_inbound_at', 'Last heard from', 'date', { filterOnly: true }), f('contact.last_outbound_at', 'Last contacted', 'date', { filterOnly: true }),
   f('contact.open_opportunities', 'Open opportunities', 'number', { filterOnly: true }),

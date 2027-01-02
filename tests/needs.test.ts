@@ -55,7 +55,7 @@ describe('the words', () => {
 
 describe('what is there', () => {
   it('starts with a calendar and nothing else, and hears of it when something changes', async () => {
-    expect(await states()).toEqual({ ai: 'off', google: 'off', resend: 'off', smtp: 'off', cloud: 'off', vercel: 'off', phone: 'off', us_texts: 'off', supabase: 'off', github: 'off', search: 'off', online: 'off', way_in: 'off', calendar: 'on', google_calendar: 'off', business_name: 'off', address: 'off', your_name: 'off', your_email: 'off', your_phone: 'off', website: 'off' })
+    expect(await states()).toEqual({ ai: 'off', google: 'off', resend: 'off', smtp: 'off', cloud: 'off', vercel: 'off', phone: 'off', us_texts: 'off', bluebox: 'off', supabase: 'off', github: 'off', search: 'off', online: 'off', way_in: 'off', calendar: 'on', google_calendar: 'off', business_name: 'off', address: 'off', your_name: 'off', your_email: 'off', your_phone: 'off', website: 'off' })
     const heard: string[] = [], stop = onChanged(topics => { heard.push(...topics) })
     setAccount({ businessName: 'Acme' })
     await vi.waitFor(() => expect(heard).toContain('needs'))

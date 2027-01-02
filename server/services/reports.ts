@@ -12,6 +12,7 @@ import { startOf } from '../lib/day.ts'
 import { AppError } from '../lib/errors.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 import { getAccount, getPref } from '../lib/settings.ts'
+import { blueboxSettings } from '../providers/bluebox.ts'
 import { listAppointments } from './calendars.ts'
 import { contactsById } from './contacts.ts'
 import { acting, memberOf, type Person } from './members.ts'
@@ -87,7 +88,7 @@ function setupSteps(): TodayView['setup'] {
     // One of a topic is enough. Code is for the few who sell software, so nobody is asked about it here.
     ...TOPICS.filter(t => t.key !== 'knowledge' && !(t.key === 'data' && (online === 'cloudflare' || (WORKSPACE && me && me.id !== FIRST_ID)))).map(t => (t.key === 'website'
       ? { key: t.key, label: 'Websites, forms, booking links and chat', done: has.cloud, link: cardLink('cloud') }
-      : { key: t.key, label: t.name, done: t.cards.some(c => has[c.key]), link: t.cards.filter(c => !c.more).length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
+      : { key: t.key, label: t.key === 'texts' && !has.phone && has.bluebox ? (blueboxSettings().mode === 'Rehearsal' ? 'Practice calls' : 'Calls') : t.name, done: t.cards.some(c => has[c.key]), link: t.cards.filter(c => !c.more).length > 1 ? `/settings/connections#${t.key}` : cardLink(t.cards[0].key) })),
     { key: 'online', label: 'Run it online', done: !!online, link: '/settings/connections#online' },
   ]
   return steps.every(s => s.done || ['online', 'site'].includes(s.key)) ? [] : steps

@@ -1,10 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { endHtml, FORM_CSS, formHtml } from '@shared/form-kit/render'
 import { byPoints, fieldsIn, withTexts } from '@shared/form-kit/rules'
 import type { FormContent, FormDoc, FormEnd, FormView } from '@shared/forms'
-import { inkOn } from '@shared/widget'
+import { aiCallConsentText, inkOn } from '@shared/widget'
 import { useWidget } from '@/features/settings/booking-page'
-import { useAccount } from '@/lib/queries'
+import { BLUEBOX, useAccount } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 export type Words = { find: string; at?: number; raw: string; hint: string; lines?: boolean; keep?: boolean; save: (text: string) => void; enter?: () => void }
@@ -42,8 +43,11 @@ function wholeEnd(html: string) {
   return box.innerHTML
 }
 export function usePermission(content: FormContent) {
-  const { data } = useWidget(), { data: account } = useAccount(), own = fieldsIn(content).some(f => f.type === 'consent'), known = !!data?.legalName && !!(account?.ownerEmail || account?.ownerPhone), asks = data?.onBooking === 'asks' || (own && known)
-  return { state: data && (asks ? 'asks' as const : !known ? 'no_business' as const : 'no_phone' as const), texts: data && asks ? data.texts : null, links: data?.links, own, name: !!data?.legalName }
+  const { data } = useWidget(), { data: account } = useAccount(), { data: bluebox } = useQuery(BLUEBOX)
+  const consent = fieldsIn(content).find(f => f.type === 'consent'), own = !!consent, aiCalls = !!consent?.aiCalls
+  const known = !!data?.legalName && !!(account?.ownerEmail || account?.ownerPhone), asks = data?.onBooking === 'asks' || (own && known)
+  const texts = data && asks ? (aiCalls ? { ...data.texts, aiCalls: aiCallConsentText({ legal: data.legalName, extra: data.settings.extra }) } : data.texts) : null
+  return { state: data && (asks ? 'asks' as const : !known ? 'no_business' as const : 'no_phone' as const), texts, links: data?.links, own, aiCalls, mayAskAi: aiCalls || !!bluebox?.on, name: !!data?.legalName }
 }
 export function usePieces(form: FormView, content: FormContent) {
   const { texts, links } = usePermission(content), privacy = links?.privacy ?? '#', terms = links?.terms ?? '#'

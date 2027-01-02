@@ -43,12 +43,11 @@ export async function ticketAge(env: BaseEnv, slug: string, ticket: unknown) {
   return at && await same(String(ticket), await newTicket(env, slug, at)) ? Date.now() - at : null
 }
 /** Nobody can send us words we never showed. An open page keeps the ones it has, also after the owner changed them. */
-export const sealOf = (env: BaseEnv, texts: ConsentTexts, links: Links) => fingerprint(env, `said ${JSON.stringify([texts.info, texts.marketing, links.privacy, links.terms])}`)
-/** The words that stood next to the boxes, if they came from us. */
+export const sealOf = (env: BaseEnv, texts: ConsentTexts, links: Links) => fingerprint(env, `said ${JSON.stringify(texts.aiCalls ? [texts.info, texts.marketing, texts.aiCalls, links.privacy, links.terms] : [texts.info, texts.marketing, links.privacy, links.terms])}`)
 export async function wordsIn(env: BaseEnv, given: Record<string, unknown>): Promise<{ texts: ConsentTexts; links: Links } | null> {
   try {
     const [texts, links] = JSON.parse(String(given.said)) as [ConsentTexts, Links]
-    return await same(String(given.seal), await sealOf(env, texts, links)) ? { texts: { info: texts.info, marketing: texts.marketing }, links: { privacy: links.privacy, terms: links.terms } } : null
+    return await same(String(given.seal), await sealOf(env, texts, links)) ? { texts: { info: texts.info, marketing: texts.marketing, ...(texts.aiCalls && { aiCalls: texts.aiCalls }) }, links: { privacy: links.privacy, terms: links.terms } } : null
   } catch { return null }
 }
 /** Who a personal link was made for. Null when it was changed or is not complete. */

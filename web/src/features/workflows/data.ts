@@ -96,7 +96,7 @@ export function useConditionFields(graph: WorkflowGraph, at: { triggerId?: strin
   return [...(at.stepId ? emailFields(graph, at.stepId) : []), ...scopes.flatMap(s => by[s]()), ...nowFields, ...(at.stepId ? outputsBefore(graph, at.stepId) : [])]
 }
 
-const MESSAGES = ['send_sms', 'send_email']
+const MESSAGES = ['send_sms', 'send_email', 'ai_call']
 export const writesToPeople = (graph: WorkflowGraph) => { let found = false; eachStep(graph.steps, s => { if (!s.disabled && MESSAGES.includes(s.type)) found = true }); return found }
 /** Texts somebody who did not just write to you. Those need to have agreed to texts, which most new contacts were never asked. */
 export const textsByItself = (graph: WorkflowGraph) => { let found = false; eachStep(graph.steps, s => { if (!s.disabled && s.type === 'send_sms' && !s.config.approve) found = true }); return found && graph.triggers.some(t => t.type !== 'customer_replied') }

@@ -18,7 +18,7 @@ export const GROUPS: { name: string; note?: string; kinds: Kind[] }[] = [
     { type: 'file', name: 'File or photo', icon: Paperclip, start: { label: 'Add a photo or file', accept: 'any' }, also: 'upload' }, { type: 'accept', name: 'Tick box', icon: SquareCheck, start: { label: 'I have read and accept the terms.', required: true }, also: 'terms agree accept' }, { type: 'hidden', name: 'Hidden value', icon: EyeOff, start: { label: 'Hidden value', param: 'ref' }, also: 'utm url' },
   ] },
   { name: 'Words and pictures', kinds: [{ type: 'heading', name: 'Heading', icon: Heading, start: { label: 'A heading' } }, { type: 'words', name: 'Text', icon: AlignLeft, start: { label: 'Say something here.' } }, { type: 'image', name: 'Picture', icon: Image, start: { label: '' } }, { type: 'line', name: 'Line', icon: Minus, start: { label: '' } }] },
-  { name: 'Texting permission', kinds: [{ type: 'consent', name: 'Permission to text', icon: MessageSquareText, start: { label: 'Text messages' }, also: 'sms consent opt in' }] },
+  { name: 'Texting permission', kinds: [{ type: 'consent', name: 'Permission to text', icon: MessageSquareText, start: { label: 'Text messages' }, also: 'sms consent opt in ai call voice' }] },
 ]
 const KINDS = new Map(GROUPS.flatMap(g => g.kinds).map(k => [k.type, k]))
 export const kindOfField = (type: FieldType) => KINDS.get(type)!

@@ -88,7 +88,7 @@ export const door: MiddlewareHandler = async (c, next) => {
   const way = doorOf(c), free = way === 'home' && !teamAddress()
   if (way === 'home' && PASSED_ON.some(h => c.req.header(h))) return c.text('Forbidden', 403)
   const rawBearer = bearerOf(c)
-  if (free && alone() && !rawBearer) { const project = await projectOf(c, null); return runAs({ actor: 'me', by: null, alone: true, looks: !!project, project, depth: 0 }, next) }
+  if (free && alone() && !rawBearer) { const project = await projectOf(c, null); return runAs({ actor: 'me', by: null, alone: true, atThisComputer: true, looks: !!project, project, depth: 0 }, next) }
   const rule = ruleFor(c)
   if (!rule) return c.json({ error: 'Not found', code: 'not_found' }, 404)
   if (rule.rights[0] === 'open') return next()
@@ -118,7 +118,7 @@ export const door: MiddlewareHandler = async (c, next) => {
   if (rule.mark === 'prove') assertProved(visitor)
   c.set('visitor', visitor)
   // Looking at it as somebody else, "mine" is what is theirs. What only owners get is about the CRM itself and has to add up, so it is read without filters.
-  await runAs({ actor: 'me', by: who.id, eyes, looks: reads && rule.rights[0] !== 'owner', project: as || known.apiToken ? null : await projectOf(c, who.id), depth: asks ? NO_START : 0, token: known.apiToken ? { id: known.apiToken.id, asks } : undefined }, next)
+  await runAs({ actor: 'me', by: who.id, eyes, looks: reads && rule.rights[0] !== 'owner', project: as || known.apiToken ? null : await projectOf(c, who.id), atThisComputer: way === 'home', depth: asks ? NO_START : 0, token: known.apiToken ? { id: known.apiToken.id, asks } : undefined }, next)
   if (reads || !isJson(c.res) || !hiddenFrom(idsIn(await c.res.clone().json()), eyes)) return
   // It is done, and they do not see it any more, or it tells of something they never saw. A sentence can hold a name, so not even that goes along.
   const { ok, status } = c.res

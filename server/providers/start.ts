@@ -1,4 +1,5 @@
 import { startBooking } from '../services/booking.ts'
+import { startBluebox } from './bluebox-calls.ts'
 import { startPhone } from './twilio-sync.ts'
 import { startGoogle } from './google-sync.ts'
 import { startImap } from './smtp-imap.ts'
@@ -14,6 +15,7 @@ import { onDuty } from '../lib/duty.ts'
 
 export function startProviders() {
   startPhone()
+  startBluebox()
   startGoogle()
   startImap()
   startWaiting()

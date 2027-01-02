@@ -5,7 +5,7 @@ import type { Account } from '../../shared/accounts.ts'
 import { resultId } from '../../shared/calls.ts'
 import { getPath } from '../../shared/conditions.ts'
 import { waitsForMeet } from '../../shared/booking.ts'
-import { aboutPart } from '../../shared/connections.ts'
+import { aboutPart, cardLink } from '../../shared/connections.ts'
 import { lookUp, needOfTag, needText, NEEDS, type NeedKey, type UseKey } from '../../shared/needs.ts'
 import type { Give, SendAs, Speaker, Who } from '../../shared/team.ts'
 import type { AiRun, ConditionGroup, WaitFor, Workflow, WorkflowGraph, WorkflowRun, WorkflowSettings, WorkflowStep } from '../../shared/types.ts'
@@ -22,18 +22,22 @@ import { AppError, needs } from '../lib/errors.ts'
 import { missingTags, render } from '../lib/merge.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getAccount, getSetting, setSetting } from '../lib/settings.ts'
+import { opensAt, zonesOf } from '../lib/their-time.ts'
 import { undoWindow } from '../lib/undo.ts'
+import { blueboxOn, blueboxSettings } from '../providers/bluebox.ts'
+import { startInBluebox } from '../providers/bluebox-calls.ts'
 import { goesLater, WAITING } from '../providers/google.ts'
 import { homeCalendar } from '../providers/google-calendar.ts'
 import { searchStatus } from '../providers/perplexity.ts'
+import { logCall } from '../providers/twilio-calls.ts'
 import { listAccounts } from '../services/accounts.ts'
 import { assign, follow, followersOf, unfollow } from '../services/assign.ts'
 import { bookingLinks } from '../services/booking.ts'
 import { dayEnd, hasTime, listResults, resultHeld, sayResult } from '../services/call-results.ts'
 import { bookAppointment, changeHeld, findAppointment, freeSlots, getCalendar, listAppointments, listCalendars, updateAppointment } from '../services/calendars.ts'
-import { heldBack } from '../services/consent.ts'
+import { aiCallHeldBack, heldBack } from '../services/consent.ts'
 import { buildContext, inWords } from '../services/context.ts'
-import { createContact, DELETED_THEM, findByAddress, findContact, setDnd } from '../services/contacts.ts'
+import { askedBefore, createContact, DELETED_THEM, findByAddress, findContact, setDnd, silentNumbers } from '../services/contacts.ts'
 import { ensureConversation, getMessage, updateConversation } from '../services/conversations.ts'
 import { listValues, updateValue } from '../services/fields.ts'
 import { getActiveLock, UNTIL_UNLOCKED } from '../services/locks.ts'
@@ -699,7 +703,7 @@ function webhook(c: Visit): Plan {
   }
 }
 /** Whether running a step again after a crash could repeat something outside the CRM. */
-export const cannotRepeat = (step: WorkflowStep) => step.type === 'ai_agent' || (step.type === 'webhook' && !REPEATABLE.includes(step.config.method ?? 'POST'))
+export const cannotRepeat = (step: WorkflowStep) => ['ai_agent', 'ai_call'].includes(step.type) || (step.type === 'webhook' && !REPEATABLE.includes(step.config.method ?? 'POST'))
 
 // ---- The list ----
 
@@ -707,8 +711,72 @@ const tagNames = (ids: string[]) => { const all = listTags(); const found = ids.
 const quoted = (names: string[]) => names.map(n => `"${n}"`).join(', ')
 const sayField = (path: string) => writableFields().get(path)?.label ?? path
 
+const EMERGENCY_NUMBERS = new Set(['911', '1911', '933', '988', '112', '999', '000'])
+const AI_CALL_CAP = 5
+function assertUnderCallCap(contactId: string, name: string) {
+  const made = db.select({ n: count() }).from(messages).where(and(eq(messages.contactId, contactId), eq(messages.direction, 'out'), eq(messages.channel, 'call'), inArray(messages.source, ['workflow', 'agent']), gt(messages.createdAt, Date.now() - HOUR), sql`${messages.status} <> 'failed'`)).get()!.n
+  if (made >= AI_CALL_CAP) throw new AppError(`${name} already got ${made} automated calls in the last hour, so this was stopped to be safe`, { code: 'message_cap' })
+}
+function nightThere(c: Visit, phone: string): Outcome | Hold | null {
+  const from = opensAt(zonesOf(c.ctx.contact.timezone, phone), c.now), visit = findAppointment(c.run.appointmentId)
+  if (from <= c.now || c.test) return null
+  if (visit && isOn(visit) && visit.startAt > c.now && visit.startAt <= from) return skip('the appointment starts before it is day where they are')
+  return { until: from, what: `until ${sayWhen(from)}, when it is not too early or too late where they are`, state: { ...c.state, label: undefined } }
+}
+function blueboxCall(visit: Visit): Plan {
+  const c = resumed(visit), { config, ctx, run } = c
+  if (c.vars.mute) return skip('the time it was meant for has passed')
+  if (ctx.contact.dnd_call) return skip(`${firstName(c)} asked not to be called`)
+  if (!ctx.contact.phone) return skip(`${firstName(c)} has no phone number${notTheirs(c)}`)
+  const phone = normalizePhone(ctx.contact.phone)
+  if (!phone) return skip(`${firstName(c)} has no usable phone number`)
+  if (silentNumbers('call').has(phone) || askedBefore([phone])?.all || askedBefore([phone])?.call) return skip('somebody at this number asked not to be called')
+  if (EMERGENCY_NUMBERS.has(phone.replace(/\D/g, ''))) return skip('emergency numbers cannot be called')
+  const practice = c.practice || getSetting('practice_mode') === true
+  const held = run.contactId ? aiCallHeldBack(run.contactId, phone, { really: !practice }) : null
+  if (held) return skip(held)
+  if (aboutNothing(c, config.prompt)) return skip('the appointment it is about was cancelled')
+  const later = whileLocked(visit) ?? outOfHours(c) ?? (practice ? null : nightThere(c, phone))
+  if (later) return later
+  const waits = waitsFor(c, missingTags(config.prompt ?? '', ctx)) ?? waitsForLink(c, [config.prompt])
+  if (waits) return waits
+  assertFilled(c, config.prompt)
+  const prompt = text({ ...c, ctx: inWords(ctx) }, config.prompt)
+  if (!prompt) throw new AppError('What the call is about is empty once its merge tags are filled in')
+  return {
+    would: `have Bluebox call ${firstName(c)}: ${short(prompt)}`,
+    plays: true,
+    output: { callId: '', status: 'in_progress' },
+    send: async () => {
+      const sample = !!findContact(run.contactId)?.sample
+      if (!practice && (process.env.CRM_HOST || !blueboxOn())) return untilSetUp(c, 'ai_calls')
+      if (practice || blueboxSettings().mode === 'Rehearsal') {
+        const call = sample && logCall({ phone, contactId: run.contactId, direction: 'out', line: null, answered: true, practice: true })
+        return { detail: `Practiced AI call to ${firstName(c)}: ${short(prompt)}`, output: { callId: call ? call.id : '', status: 'completed' } }
+      }
+      if (sample) return skip(`${firstName(c)} is a sample person with a made-up number`)
+      assertUnderCallCap(run.contactId!, firstName(c))
+      const started = await startInBluebox({ phone, contactId: run.contactId, practice: false }, { opportunityId: run.opportunityId, appointmentId: run.appointmentId, goal: renderPrompt(config.prompt, ctx), place: `Automation: ${c.w.name}` })
+        .catch(err => (err instanceof AppError && /^(bluebox_|not_connected)/.test(err.code) ? err : Promise.reject(err)))
+      if (started instanceof AppError) {
+        if (started.code === 'not_connected') return untilSetUp(c, 'ai_calls')
+        if (started.code === 'bluebox_blocked') return skip('they told Bluebox never to call again')
+        if (started.code === 'bluebox_busy') return { until: c.now + MINUTE, what: 'for its turn, because Bluebox makes one call at a time', state: { ...c.state, label: 'Waiting for its turn' } }
+        const until = c.now + 5 * MINUTE
+        alertOnce('bluebox', DAY, 'Automations are waiting for Bluebox', { body: `${started.message} They carry on by themselves once it answers.`, link: cardLink('bluebox') })
+        return { until, what: `for Bluebox until ${sayWhen(until)}. ${started.message}`, state: { ...c.state, label: 'Waiting for Bluebox' } }
+      }
+      return {
+        detail: `${started.live ? 'Called' : 'Asked Bluebox to call'} ${firstName(c)}${started.live ? ' through Bluebox' : ''}: ${short(prompt)}`,
+        output: { callId: started.callId ?? started.sid, status: started.live ? 'in_progress' : 'waiting' },
+      }
+    },
+  }
+}
+
 export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
   send_sms: c => message(c, 'sms'),
+  ai_call: blueboxCall,
   send_email: c => (c.config.thread || c.paced || c.settings.email ? emailStep(c) : message(c, 'email')),
   notify_me: c => notifyStep(c),
   add_comment: visit => {

@@ -101,7 +101,7 @@ export function importContacts(input: { rows: (ContactInput & { texts?: Texts })
         return address ?? []
       }))]
       // Only what is written down about texts says whether they agreed.
-      if (values.custom) { const { text_consent: _, ...custom } = values.custom; values.custom = custom }
+      if (values.custom) { const { text_consent: _, ai_call_consent: __, ...custom } = values.custom; values.custom = custom }
       const emails = usable([row.email, ...additionalEmails], v => { const e = normalizeEmail(v); return isEmail(e) ? e : null }, 'email'), phones = usable([row.phone, ...additionalPhones], normalizePhone, 'phone number')
       const whose = (addresses: string[]) => addresses.map(a => owner.get(a)).find(id => id != null)
       const byEmail = whose(emails), known = whose(phones)
