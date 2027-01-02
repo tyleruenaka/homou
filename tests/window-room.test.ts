@@ -26,6 +26,7 @@ const say = (t: Tag) => `${t.file}: <${t.name}> ${t.classes}`
 /** Bars that are never at the very top of the window. A side sheet and a dialog keep clear by themselves. */
 const FURTHER_DOWN: Record<string, string> = {
   'features/conversations/conversation-list.tsx': 'above the list, under the bar of its column',
+  'features/conversations/message-item.tsx': 'the subject of a thread, on its card',
   'features/dashboards/widget-sheet.tsx': 'in a side sheet',
   'features/files/file-preview.tsx': 'in a dialog',
   'features/knowledge/source-sheet.tsx': 'in a side sheet',

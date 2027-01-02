@@ -447,6 +447,13 @@ describe('practice replies', () => {
     await expect(practiceReply({ contactId: c.id, channel: 'email', body: 'Hi' })).rejects.toThrow()
     setSetting('practice_mode', true)
   })
+  it('stay in the thread of the email they answer, as the next one to them does', async () => {
+    const c = person(), first = await sendMessage({ contactId: c.id, channel: 'email', subject: 'Quote', body: 'Here it is', threadId: '' })
+    const second = await sendMessage({ contactId: c.id, channel: 'email', subject: 'Re: Quote', body: 'Any thoughts?', threadId: first.threadId! })
+    const answer = await practiceReply({ contactId: c.id, channel: 'email', body: 'Looks good' })
+    expect(first.threadId).toBeTruthy()
+    expect([second.threadId, answer.threadId]).toEqual([first.threadId, first.threadId])
+  })
   it('answer an email that was still waiting for Undo, not the other way round', async () => {
     const c = person()
     await sendMessage({ contactId: c.id, channel: 'email', subject: 'Quote', body: 'Here it is', scheduledAt: Date.now() + 8000 })

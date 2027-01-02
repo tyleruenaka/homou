@@ -561,8 +561,8 @@ export async function practiceReply(input: { contactId: string; channel: 'sms' |
   if (!played() && (sms ? smsProvider(contact) : emailProvider(contact)).name !== 'practice') throw new AppError('This only works in practice mode or with a sample person')
   // Nobody answers an email that is still waiting for Undo, so that one goes first.
   for (const m of db.select({ id: messages.id }).from(messages).where(and(eq(messages.contactId, contact.id), eq(messages.status, 'scheduled'), eq(messages.source, 'me'), lte(messages.scheduledAt, Date.now() + 10_000))).all()) await deliver(m.id)
-  const subject = sms ? undefined : db.select({ subject: messages.subject }).from(messages).where(and(eq(messages.contactId, contact.id), eq(messages.channel, 'email'))).orderBy(desc(messages.createdAt)).get()?.subject ?? 'Hello'
-  return receiveMessage({ ...input, subject, from: (sms ? contact.phone : contact.email) ?? '', provider: 'practice', providerId: crypto.randomUUID(), simulated: true, createdAt: Date.now() + 1 })!
+  const last = sms ? undefined : db.select({ subject: messages.subject, threadId: messages.threadId }).from(messages).where(and(eq(messages.contactId, contact.id), eq(messages.channel, 'email'))).orderBy(desc(messages.createdAt)).get()
+  return receiveMessage({ ...input, subject: sms ? undefined : last?.subject ?? 'Hello', threadId: last?.threadId ?? undefined, from: (sms ? contact.phone : contact.email) ?? '', provider: 'practice', providerId: crypto.randomUUID(), simulated: true, createdAt: Date.now() + 1 })!
 }
 /** Delivery updates from the provider. */
 export function setDeliveryStatus(provider: string, providerId: string, status: 'sent' | 'delivered' | 'failed', error?: string) {
