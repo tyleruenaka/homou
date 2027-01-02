@@ -74,6 +74,8 @@ POST /google/open any
 POST /google/app owner prove
 * /google/* owner
 GET /phone/status any
+GET /phone/bluebox any
+* /phone/bluebox/calls/:sid calls
 GET /phone/from any
 GET /phone/recordings/* any
 GET /phone/token calls
@@ -93,6 +95,8 @@ POST /phone/results calls
 PATCH /phone/results setup
 POST /phone/connect owner prove
 POST /phone/disconnect owner prove
+POST /phone/bluebox/connect owner prove
+POST /phone/bluebox/disconnect owner prove
 POST /phone/sync calls
 * /phone/* owner
 GET /mailboxes any
@@ -122,6 +126,7 @@ POST /knowledge/search/disconnect owner prove
 GET /knowledge* any
 * /knowledge* setup
 * /widget/consent/* any
+* /widget/ai-call-consent/* any
 * /widget* setup
 GET /sites* any
 POST /sites/:id/embed any look

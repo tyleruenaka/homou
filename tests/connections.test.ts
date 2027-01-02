@@ -68,11 +68,11 @@ beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); goog
 describe('the list', () => {
   it('has all of them, in the order of the topics, and says so when nothing is connected', async () => {
     const { body } = await req('GET', '/connections/cards')
-    expect(body.map((c: ConnectionCard) => c.key)).toEqual([...COMPANIES, 'google', 'resend', 'smtp', 'phone', 'cloud', 'vercel', 'supabase', 'github', 'search'])
+    expect(body.map((c: ConnectionCard) => c.key)).toEqual([...COMPANIES, 'google', 'resend', 'smtp', 'phone', 'bluebox', 'cloud', 'vercel', 'supabase', 'github', 'search'])
     for (const c of body) expect(c).toMatchObject({ state: 'off', problem: null, test: null })
   })
   it('refuses to test what is not connected, or does not exist', async () => {
-    for (const key of ['claude', 'supabase', 'google', 'phone', 'cloud', 'github', 'search']) expect((await req('POST', `/connections/${key}/test`)).body, key).toMatchObject({ code: 'not_connected' })
+    for (const key of ['claude', 'supabase', 'google', 'phone', 'bluebox', 'cloud', 'github', 'search']) expect((await req('POST', `/connections/${key}/test`)).body, key).toMatchObject({ code: 'not_connected' })
     expect((await req('POST', '/connections/fax/test')).status).toBe(404)
   })
 })

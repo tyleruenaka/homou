@@ -5,7 +5,7 @@ import type { WidgetView } from '../../shared/widget.ts'
 import { body } from '../lib/http.ts'
 import { normalizePhone } from '../lib/phone.ts'
 import { AppError } from '../lib/errors.ts'
-import { consentOf, noteConsent } from '../services/consent.ts'
+import { aiCallConsentOf, consentOf, noteAiCallConsent, noteConsent } from '../services/consent.ts'
 import { getContact } from '../services/contacts.ts'
 import { registeredBoxes } from '../services/registration.ts'
 import { checkSite } from '../services/site-check.ts'
@@ -28,4 +28,11 @@ widgetRoutes.post('/consent/:contactId', async c => {
   if (!phone) throw new AppError(`${contact.name} has no phone number`)
   noteConsent(contact.id, { how: 'you', phone, info: true, marketing, note: how })
   return c.json(consentOf(contact.id))
+})
+widgetRoutes.get('/ai-call-consent/:contactId', c => c.json(aiCallConsentOf(c.req.param('contactId'))))
+widgetRoutes.post('/ai-call-consent/:contactId', async c => {
+  const { how, agreed } = await body(c, z.object({ how: z.string().trim().min(3, 'Write down how they agreed').max(500), agreed: z.boolean().default(true) })), contact = getContact(c.req.param('contactId')), phone = normalizePhone(contact.phone)
+  if (!phone) throw new AppError(`${contact.name} has no phone number`)
+  noteAiCallConsent(contact.id, { how: 'you', phone, agreed, note: how })
+  return c.json(aiCallConsentOf(contact.id))
 })

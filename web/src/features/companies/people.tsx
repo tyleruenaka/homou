@@ -39,7 +39,7 @@ export function CompanyPeople({ company }: { company: CompanyView }) {
               <div className="relative flex text-muted-foreground">
                 <Button variant="ghost" size="icon-sm" aria-label={`Take ${p.name} out of this company`} title="Take out of this company" className="opacity-0 pointer-coarse:opacity-100 group-hover/person:opacity-100 focus-visible:opacity-100" onClick={() => { link(p.id, null); toast(`${p.name} is no longer at ${company.name}`, { action: { label: 'Undo', onClick: () => link(p.id, company.id) } }) }}><Unlink /></Button>
                 {p.email && <Button variant="ghost" size="icon-sm" aria-label={`Write to ${p.name}`} title="Write" onClick={() => void write(p.id, 'email')}><Mail /></Button>}
-                {p.phone && <Button variant="ghost" size="icon-sm" aria-label={`Call ${p.name}`} title="Call" onClick={() => call({ phone: p.phone!, contactId: p.id, name: p.name })}><Phone /></Button>}
+                {p.phone && <Button variant="ghost" size="icon-sm" aria-label={`Call ${p.name}`} title="Call" onClick={() => call({ phone: p.phone!, contactId: p.id, name: p.name, place: 'Company page' })}><Phone /></Button>}
               </div>
             </li>
           ))}

@@ -125,7 +125,7 @@ function Exports({ onPick }: { onPick: (id: string) => void }) {
 /** How somebody can be reached at all, which decides what a file has to have. */
 function reach(graph: WorkflowGraph) {
   let email = false, phone = false
-  eachStep(graph.steps, s => { if (s.disabled) return; if (s.type === 'send_email') email = true; if (s.type === 'send_sms' || (s.type === 'create_task' && s.config.type === 'call')) phone = true })
+  eachStep(graph.steps, s => { if (s.disabled) return; if (s.type === 'send_email') email = true; if (s.type === 'send_sms' || s.type === 'ai_call' || (s.type === 'create_task' && s.config.type === 'call')) phone = true })
   return { email, phone }
 }
 const MANY = 11

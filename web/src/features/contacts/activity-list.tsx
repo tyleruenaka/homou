@@ -23,7 +23,7 @@ import { valueText } from './data'
 
 const ICONS: Record<string, LucideIcon> = {
   contact_created: UserPlus, contact_updated: Pencil, contact_merged: Merge, contact_back: Undo2, assigned: UserRoundCheck, company_created: Building2, company_updated: Pencil, tag_added: Tag, tag_removed: Tag, dnd: BellOff,
-  sms_sent: MessageSquare, sms_received: MessageSquare, email_sent: Mail, email_received: Mail, website_message: MessageSquare, form_answer: ClipboardList, text_consent: ShieldCheck, call: Phone, note_created: StickyNote, handover: PhoneForwarded, task_created: CirclePlus, task_completed: CircleCheckBig,
+  sms_sent: MessageSquare, sms_received: MessageSquare, email_sent: Mail, email_received: Mail, website_message: MessageSquare, form_answer: ClipboardList, text_consent: ShieldCheck, ai_call_consent: ShieldCheck, call: Phone, note_created: StickyNote, handover: PhoneForwarded, task_created: CirclePlus, task_completed: CircleCheckBig,
   opportunity_created: KanbanSquare, opportunity_updated: Pencil, opportunity_deleted: KanbanSquare, stage_changed: ArrowRight, status_changed: Trophy, appointment_booked: CalendarPlus, appointment_moved: CalendarDays, appointment_status: CalendarDays,
 }
 const WHO: Record<ActivityView['actor'], string | null> = { me: 'You', workflow: 'An automation', agent: 'An AI agent', sync: 'Automatic', contact: null, campaign: 'An automation' }

@@ -90,7 +90,7 @@ export default function DealSheet({ id }: { id: string }) {
           <SheetFoot>
             <Button variant="outline" size="sm" disabled={!!whyNot(person, 'sms')} title={whyNot(person, 'sms')} onClick={() => write('sms')}><MessageSquare />Text</Button>
             <Button variant="outline" size="sm" disabled={!!whyNot(person, 'email')} title={whyNot(person, 'email')} onClick={() => write('email')}><Mail />Email</Button>
-            {may('calls') && <Button variant="outline" size="sm" disabled={!!whyNot(person, 'call')} title={whyNot(person, 'call')} onClick={() => call({ phone: person.phone!, contactId: person.id, name: person.name })}><Phone />Call</Button>}
+            {may('calls') && <Button variant="outline" size="sm" disabled={!!whyNot(person, 'call')} title={whyNot(person, 'call')} onClick={() => call({ phone: person.phone!, contactId: person.id, name: person.name, opportunityId: o.id, place: 'Opportunity' })}><Phone />Call</Button>}
           </SheetFoot>
         )}
     </>

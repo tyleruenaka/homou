@@ -24,6 +24,7 @@ import { addResult, listResults, releaseResults, saveResults, setResult } from '
 import { bookAppointment, createCalendar, deleteAppointment, findAppointment, updateAppointment } from '../server/services/calendars.ts'
 import { DEFAULT_SENDING } from '../shared/campaigns.ts'
 import { createCompany } from '../server/services/companies.ts'
+import { noteAiCallConsent } from '../server/services/consent.ts'
 import { importContacts } from '../server/services/contact-bulk.ts'
 import { eraseContacts, allContacts, createContact, findContact, getContact, setDnd, updateContact } from '../server/services/contacts.ts'
 import { ensureConversation, getConversation, listConversations, listMessages } from '../server/services/conversations.ts'
@@ -1227,7 +1228,7 @@ describe('test mode', () => {
     const agent = db.insert(agents).values({ name: 'Bot', instructions: 'x' } as any).returning().get()
     useFakeModel(async r => (r.schema ? { text: '', data: { reason: 'r', choice: 1, k: 'v' } } : { text: 'ai' }))
     const config: Record<string, any> = {
-      send_sms: { body: 'x' }, send_email: { subject: 'x', html: '<p>x</p>' }, notify_me: { title: 'x' }, add_comment: { body: 'x' }, update_conversation: { action: 'close' }, ai_write: { prompt: 'x' }, ai_decide: { prompt: 'x' }, ai_extract: { input: 'x', fields: [{ key: 'k', label: 'K', saveTo: 'contact.city' }] }, ai_agent: { agentId: agent.id }, ai_research: { prompt: 'x' },
+      send_sms: { body: 'x' }, ai_call: { prompt: 'x' }, send_email: { subject: 'x', html: '<p>x</p>' }, notify_me: { title: 'x' }, add_comment: { body: 'x' }, update_conversation: { action: 'close' }, ai_write: { prompt: 'x' }, ai_decide: { prompt: 'x' }, ai_extract: { input: 'x', fields: [{ key: 'k', label: 'K', saveTo: 'contact.city' }] }, ai_agent: { agentId: agent.id }, ai_research: { prompt: 'x' },
       add_tag: { tagIds }, remove_tag: { tagIds }, update_fields: { values: [{ field: 'contact.city', value: 'x' }] }, create_contact: { email: 'nobody@nowhere.example' }, add_note: { body: 'x' }, create_task: { title: 'x' }, set_dnd: { channel: 'all', on: true }, delete_contact: {},
       create_opportunity: { pipelineId: p.id, stageId: p.stages[0].id }, move_opportunity: { pipelineId: p.id, stageId: p.stages[1].id }, opportunity_status: { status: 'won' }, book_appointment: { calendarId, after: days(1) }, appointment_status_set: { status: 'confirmed' },
       wait: { mode: 'duration', duration: days(1) }, wait_reply: { timeout: days(1) }, wait_call: { timeout: days(1) }, wait_until: { filters: { match: 'all', conditions: [{ field: 'contact.city', op: 'is', value: 'zz' }] }, timeout: days(1) }, goal: { event: 'replied', otherwise: 'wait' }, drip: { batch: 1, every: days(1) },
@@ -1461,6 +1462,21 @@ describe('calls and how they went', () => {
     expect(name('', true).usedBy).toContain('Brochure')
     expect(checkWorkflow(w.id).problems.map(p => p.message)).toEqual(['Call ended: "Any of these results" uses something that was deleted', 'Wait for the call: "b_1" is for a call result that was removed. Pick another one'])
     expect(listResults().find(r => r.id === own.id)).toMatchObject({ gone: true, name: 'Mail a brochure' })
+  })
+  it('skips an AI call without consent, dry-runs cleanly, and practices in practice mode', async () => {
+    const c = person()
+    setSetting('practice_mode', false)
+    const skipped = await go([s('ai_call_1', { prompt: 'Check in with {{contact.first_name}}' })], c)
+    expect(skipped.status).toBe('completed')
+    expect(lines(skipped)[0]).toContain('agree to AI calls')
+    noteAiCallConsent(c.id, { how: 'you', phone: c.phone!, agreed: true, note: 'Agreed on call' })
+    const w = createWorkflow({ name: 'AI Call', graph: { triggers: [t('manual')], steps: [s('ai_call_1', { prompt: 'Check in with {{contact.first_name}}' })] } })
+    const dry = await testWorkflow(w.id, c.id)
+    expect(dry).toMatchObject({ status: 'completed', test: true, logs: [{ detail: 'Would have Bluebox call Maya: Check in with Maya' }] })
+    setSetting('practice_mode', true)
+    const practiced = await go([s('ai_call_1', { prompt: 'Check in with {{contact.first_name}}' })], c)
+    expect(practiced.status).toBe('completed')
+    expect(lines(practiced)[0]).toBe('Practiced AI call to Maya: Check in with Maya')
   })
 })
 

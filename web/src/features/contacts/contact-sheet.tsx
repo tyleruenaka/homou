@@ -83,7 +83,7 @@ export default function ContactSheet({ id }: { id: string }) {
         <SheetFoot>
           <Button variant="outline" size="sm" disabled={!!whyNot(c, 'sms')} title={whyNot(c, 'sms')} onClick={() => write('sms')}><MessageSquare />Text</Button>
           <Button variant="outline" size="sm" disabled={!!whyNot(c, 'email')} title={whyNot(c, 'email')} onClick={() => write('email')}><Mail />Email</Button>
-          {may('calls') && <Button variant="outline" size="sm" disabled={!!whyNot(c, 'call')} title={whyNot(c, 'call')} onClick={() => call({ phone: c.phone!, contactId: c.id, name: c.name })}><Phone />Call</Button>}
+          {may('calls') && <Button variant="outline" size="sm" disabled={!!whyNot(c, 'call')} title={whyNot(c, 'call')} onClick={() => call({ phone: c.phone!, contactId: c.id, name: c.name, place: 'Contact sheet' })}><Phone />Call</Button>}
           <Button variant="outline" size="sm" onClick={() => setBooking(true)}><CalendarPlus />Book</Button>
         </SheetFoot>
       )}

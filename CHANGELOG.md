@@ -8,6 +8,10 @@
 - It can do more of what you do by hand: bring back what you deleted, find duplicates, add a second email or phone number, change a note, rename or move a file, move or rewrite a planned message, change the never-email list, write into Company knowledge, change your website chat, turn booking pages and reminders on, read the answers to a form and take it offline, set when an agent starts, and delete a dashboard, form or website. Whatever goes out to people, shows in public or cannot be undone still waits for your yes.
 - It can open every screen of the settings.
 
+**Calls**
+- **An AI voice calls for you, through your iPhone, with [Bluebox](https://blueboxphone.com):** connect it under Settings, Connections, next to Twilio. It begins with practice. Click Call and then "Call through Bluebox", or add the step "AI call" to an automation. It knows the task, the deal, the notes and your latest messages, and afterwards the call is in the conversation with what was said. It works at your own computer while that is on, and Bluebox's own service has to be open for you before it makes real calls.
+- **Agreed to AI calls:** a contact shows when and how they said yes, and you can take it back there. A form can ask for it with a box of its own, once you switch that on. Automations and your list of calls only make AI calls to people who agreed, one at a time, and never at night where they are.
+
 **Projects**
 - **The project you pick at the top left counts on every screen now:** conversations, calls, calendar, tasks, automations, reports, files, Home, the search and Ask AI show only its people. Before, only contacts, companies and opportunities did. Calendars, automations, pipelines and everything else you set up stay in view, with only the people of that project in them.
 - **No project** is a choice there too, for everybody who is not in one. All projects shows everybody.

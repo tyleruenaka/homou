@@ -126,7 +126,7 @@ describe('where the CRM runs', () => {
   it('does not keep the list open for somebody who stays on this computer', async () => {
     const all = Object.fromEntries(Object.keys(connected()).map(k => [k, true])) as ReturnType<typeof connected>, { id } = createContact({ name: 'Ada Lovelace' })
     await api('PATCH', '/account', { aboutBusiness: 'We fix bikes' })
-    vi.spyOn(setup, 'connected').mockReturnValue({ ...all, phone: false })
+    vi.spyOn(setup, 'connected').mockReturnValue({ ...all, phone: false, bluebox: false })
     expect(steps()).toMatchObject({ texts: false, online: false })
     vi.spyOn(setup, 'connected').mockReturnValue(all)
     expect(steps()).toEqual({})

@@ -592,7 +592,7 @@ function keepCall(input: CallInput & { id?: string }, gone: boolean): Call {
     const conversation = ensureConversation(contactId)
     const message = db.insert(messages).values({
       conversationId: conversation.id, contactId, channel: 'call', direction, status: direction === 'in' ? 'received' : 'sent', body: direction === 'in' ? 'Incoming call' : 'Outgoing call',
-      source: direction === 'in' ? 'contact' : currentActor().actor, memberId: rest.memberId, provider: simulated ? 'practice' : 'twilio-call', simulated, providerId: rest.providerSid, createdAt: rest.startedAt ?? Date.now(),
+      source: direction === 'in' ? 'contact' : currentActor().actor, memberId: rest.memberId, provider: simulated ? 'practice' : rest.providerSid?.startsWith('call-') ? 'bluebox' : 'twilio-call', simulated, providerId: rest.providerSid, createdAt: rest.startedAt ?? Date.now(),
     }).returning().get()
     row = db.insert(calls).values({ status: 'ringing', ...rest, contactId, direction, messageId: message.id }).returning().get()
     bumpConversation(message)

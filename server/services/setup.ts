@@ -1,6 +1,7 @@
 import { COMPANIES, type CompanyKey } from '../../shared/models.ts'
 import { isConnected } from '../ai/companies.ts'
 import { contacts, db } from '../db/index.ts'
+import { blueboxOn } from '../providers/bluebox.ts'
 import { githubStatus } from '../providers/github.ts'
 import { accountOf } from '../host/accounts.ts'
 import { cloudReady } from '../providers/cloud.ts'
@@ -36,7 +37,7 @@ const pending = () => { const run = getSetting<FirstRun>('first_run'); return ru
 /** Which of the connections are there, for everything that lists them. */
 export function connected(): Record<ConnectionKey, boolean> {
   const { phone } = connectionStatus(), mail = mailIds().map(providerOf)
-  return { ...Object.fromEntries(COMPANIES.map(c => [c, isConnected(c)])) as Record<CompanyKey, boolean>, google: mail.includes('google'), resend: mail.includes('resend'), smtp: mail.includes('smtp'), phone: phone.connected, cloud: cloudReady(), vercel: !!accountOf('vercel') || process.env.CRM_HOST === 'vercel', supabase: !!link(), github: githubStatus().connected, search: !!searchStatus() }
+  return { ...Object.fromEntries(COMPANIES.map(c => [c, isConnected(c)])) as Record<CompanyKey, boolean>, google: mail.includes('google'), resend: mail.includes('resend'), smtp: mail.includes('smtp'), phone: phone.connected, bluebox: blueboxOn(), cloud: cloudReady(), vercel: !!accountOf('vercel') || process.env.CRM_HOST === 'vercel', supabase: !!link(), github: githubStatus().connected, search: !!searchStatus() }
 }
 export function setupView(): SetupView {
   const run = pending()

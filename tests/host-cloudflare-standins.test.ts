@@ -142,6 +142,7 @@ it('puts the count of the free day at Cloudflare into the finished program, and 
   expect(asked.length).toBeGreaterThan(5)
   expect(asked.filter(name => !isBuiltin(name))).toEqual([])
   expect(Object.keys(meta.inputs).filter(f => /(host|cloudflare)\/usage\.ts$/.test(f))).toEqual(['host/cloudflare/usage.ts'])
+  expect(Object.values<{ imports: { path: string }[] }>(meta.outputs).flatMap(o => o.imports.map(i => i.path)).filter(p => p.endsWith('fs/promises'))).toEqual([])
 })
 
 // They only ever run on Linux, with its kind of folders.

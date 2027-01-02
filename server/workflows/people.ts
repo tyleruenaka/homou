@@ -99,7 +99,7 @@ export function gate(w: Workflow, only?: string) {
 /** How its steps reach people. */
 export function waysOf(graph: WorkflowGraph) {
   const ways = { email: false, phone: false }
-  eachStep(graph.steps, s => { if (s.disabled) return; if (s.type === 'send_email') ways.email = true; if (s.type === 'send_sms' || (s.type === 'create_task' && ['call', 'sms'].includes(s.config.type))) ways.phone = true })
+  eachStep(graph.steps, s => { if (s.disabled) return; if (s.type === 'send_email') ways.email = true; if (s.type === 'send_sms' || s.type === 'ai_call' || (s.type === 'create_task' && ['call', 'sms'].includes(s.config.type))) ways.phone = true })
   return ways
 }
 /** Who can be added at all: whoever its steps can reach, and with a list whom it may write to. */
@@ -380,7 +380,7 @@ export function listPeople(workflowId: string, q: PeopleQuery = {}): PeopleList 
 }
 /** What a tag is called in a sentence: "contact.first_name" and "firstName" are "first name". */
 export const tagInWords = (tag: string) => `${/^assigned\./.test(tag) ? 'assigned person: ' : ''}${tag.split('.').at(-1)!.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').toLowerCase()}`
-const skippedBy = db.select({ detail: workflowLogs.detail }).from(workflowLogs).where(and(eq(workflowLogs.runId, sql.placeholder('runId')), eq(workflowLogs.status, 'skipped'), inArray(workflowLogs.type, ['send_sms', 'send_email']))).orderBy(desc(workflowLogs.createdAt)).limit(1).prepare()
+const skippedBy = db.select({ detail: workflowLogs.detail }).from(workflowLogs).where(and(eq(workflowLogs.runId, sql.placeholder('runId')), eq(workflowLogs.status, 'skipped'), inArray(workflowLogs.type, ['send_sms', 'send_email', 'ai_call']))).orderBy(desc(workflowLogs.createdAt)).limit(1).prepare()
 /** For somebody who is through without ever getting a message: what kept it from them. */
 const whyNothing = (runId: string) => skippedBy.get({ runId })?.detail?.replace(/^Skipped: (.)/, (_, x: string) => x.toUpperCase()) ?? null
 /** Says where people are, for as many of one automation as are on screen. */

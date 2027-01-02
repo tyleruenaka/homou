@@ -1,5 +1,5 @@
 import type { VisitSource } from './sites.ts'
-import type { Agreed } from './widget.ts'
+import type { Agreed, ConsentTexts } from './widget.ts'
 
 export type FormKind = 'form' | 'survey' | 'quiz'
 export const FORM_WORDS: Record<FormKind, { one: string; many: string }> = { form: { one: 'form', many: 'Forms' }, survey: { one: 'survey', many: 'Surveys' }, quiz: { one: 'quiz', many: 'Quizzes' } }
@@ -19,6 +19,7 @@ export type FormField = {
   param?: string
   accept?: 'any' | 'pictures' | 'documents'; many?: boolean
   src?: string
+  aiCalls?: boolean
   saveTo?: string
   showIf?: FormRule | null
 }
@@ -50,7 +51,7 @@ export type Form = { id: string; name: string; kind: FormKind; content: FormCont
 export type FormRow = Pick<Form, 'id' | 'name' | 'kind' | 'createdAt' | 'updatedAt'> & { live: boolean; changed: boolean; answers: number; lastAt: number | null; url: string | null; sites: { id: string; name: string }[]; ends?: { id: string; title: string }[] }
 export type FormView = Form & { changed: boolean; url: string | null; embed: string | null; popup: string | null; answers: number; sites: { id: string; name: string }[] }
 
-export type FormDoc = { id: string; name: string; kind: FormKind; content: FormContent; business: string; legal: string; texts: { info: string; marketing: string } | null; privacyUrl: string; termsUrl: string; closed: string; rev: string; seal?: string; closesAt?: number | null; closedText?: string; limit?: number | null; taken?: number; once?: boolean }
+export type FormDoc = { id: string; name: string; kind: FormKind; content: FormContent; business: string; legal: string; texts: ConsentTexts | null; privacyUrl: string; termsUrl: string; closed: string; rev: string; seal?: string; closesAt?: number | null; closedText?: string; limit?: number | null; taken?: number; once?: boolean }
 export type FormAnswer = { field: string; label: string; type: FieldType; value: string | string[]; files?: { id: string; name: string; size: number; mime: string }[] }
 export type FormEvent = { id: string; formId: string; answers: Record<string, string | string[]>; files: { field: string; id: string; name: string; mime: string; size: number }[]; score: number | null; end: string; agreed: Agreed | null; timezone: string; visit: VisitSource | null }
 export type FormAnswerRow = { id: string; formId: string; contactId: string | null; contactName: string | null; answers: FormAnswer[]; score: number | null; result: string | null; visit: VisitSource | null; createdAt: number }

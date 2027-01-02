@@ -23,6 +23,7 @@ import { AppError, needs, notConnected } from '../lib/errors.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 import { formatPhone, normalizePhone } from '../lib/phone.ts'
 import { getAccount, getSetting, setQuietly } from '../lib/settings.ts'
+import { blueboxNow, blueboxOn, blueboxStatus } from '../providers/bluebox.ts'
 import { checkCloud, cloudStatus, publicPage } from '../providers/cloud.ts'
 import { askPage, cloudflare, CloudflareError, PageError, visitPage } from '../providers/cloud-setup.ts'
 import { githubStatus, listRepos, readOneFile, whoAmI } from '../providers/github.ts'
@@ -133,7 +134,7 @@ const many = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n
 
 /** The same for every AI company. */
 const everyAi = <T>(make: (company: CompanyKey) => T) => Object.fromEntries(COMPANIES.map(c => [c, make(c)])) as Record<CompanyKey, T>
-const PLANS: Record<ConnectionKey, (account?: string) => Check[]> = { ...everyAi(company => () => ai(company)), supabase, google, resend: account => mailServer('resend', account), smtp: account => mailServer('smtp', account), phone, cloud, vercel, github, search }
+const PLANS: Record<ConnectionKey, (account?: string) => Check[]> = { ...everyAi(company => () => ai(company)), supabase, google, resend: account => mailServer('resend', account), smtp: account => mailServer('smtp', account), phone, bluebox, cloud, vercel, github, search }
 
 function ai(company: CompanyKey): Check[] {
   const { name } = COMPANY[company], model = (tier: 'fast' | 'smart') => modelAt(company, tier) as ModelId, timeoutMs = company === 'ollama' ? 300_000 : undefined
@@ -326,6 +327,14 @@ function phone(): Check[] {
       return first ? { state: 'note', text: `${one ? '' : `${formatPhone(first.number)}: `}${first.message}${open.length > 1 ? ` The same goes for ${many(open.length - 1, 'more number')}.` : ''}`, ...(first.link && { fix: { label: first.link.startsWith('/') ? 'See your registration' : 'Open Twilio', url: first.link } }) }
         : one ? 'Yes, your number is registered' : 'Yes, all of your numbers are registered'
     } },
+  ]
+}
+
+function bluebox(): Check[] {
+  if (!blueboxOn()) throw needs('bluebox')
+  return [
+    { title: 'Bluebox on this computer', run: async () => { const { running, problem, url } = await blueboxStatus(); if (!running) throw new Stuck(problem!); return `It answers at ${url.replace('http://', '')}` } },
+    { title: 'How it calls', run: async () => (blueboxNow().mode === 'Rehearsal' ? { state: 'note', text: 'It is set to practice here, so nobody is really called.' } : 'It calls through your iPhone') },
   ]
 }
 
@@ -538,6 +547,11 @@ const NOW: Record<ConnectionKey, () => Now> = {
     const silent = lines.find(l => textingOf(l)?.state === 'refused') ?? lines.find(l => textingOf(l)?.state === 'missing'), why = silent && textingOf(silent)!
     return { ...at, problem: silent ? { text: `Texts from ${formatPhone(silent.number)} do not get through yet. ${why!.message}`, fix: why!.link?.startsWith('/') ? { ...see, url: why!.link } : see, quiet: why!.state === 'missing' } : null }
   },
+  bluebox: () => {
+    if (!blueboxOn()) return OFF
+    const { problem, mode } = blueboxNow()
+    return { state: 'on', detail: mode === 'Rehearsal' ? 'Practice calls, nobody is really called' : 'Calls from this computer, through your iPhone', problem: problem ? { text: problem, quiet: true } : null }
+  },
   vercel: () => {
     const { card, memory } = hostOf('vercel')
     if (process.env.CRM_HOST === 'vercel') { const has = memory?.own(); return { state: 'on', detail: `Your CRM runs here: ${teamAddress()?.replace(/^https?:\/\//, '')}`, costs: has && `About ${aMonth(has.gb, has.region)} a month (estimate)` } }
@@ -574,6 +588,7 @@ const TRIES = (key: ConnectionKey) => ({
   resend: 'Signs in and sends you one email. Costs nothing.',
   smtp: 'Signs in and sends you one email. Costs nothing.',
   phone: 'Looks at your numbers, at what answers your calls and at your balance. Costs nothing and rings nobody.',
+  bluebox: 'Asks Bluebox whether it runs. Costs nothing and rings nobody.',
   cloud: 'Opens your page, tracks a test open, books a time and cancels it. Costs nothing.',
   vercel: 'Looks whether Vercel still accepts the saved token. Costs nothing.',
   github: 'Reads one file. It can never change anything.',

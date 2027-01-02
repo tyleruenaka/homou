@@ -2,7 +2,7 @@ import type { FormDoc, FormEnd, FormField, FormStep } from '../forms.ts'
 import { byPoints, rangeOf, type Answers } from './rules.ts'
 
 export type KeptFile = { id: string; name: string; size: number; mime: string }
-export type FormOptions = { api: string; mode: 'page' | 'inline' | 'preview' | 'popup'; seal?: string; id?: string; ticket?: string; given?: Answers; errors?: Record<string, string>; said?: string; kept?: Record<string, KeptFile[]>; ticked?: { info: boolean; marketing: boolean }; params?: URLSearchParams; show?: string; n?: number; popup?: boolean }
+export type FormOptions = { api: string; mode: 'page' | 'inline' | 'preview' | 'popup'; seal?: string; id?: string; ticket?: string; given?: Answers; errors?: Record<string, string>; said?: string; kept?: Record<string, KeptFile[]>; ticked?: { info: boolean; marketing: boolean; aiCalls?: boolean }; params?: URLSearchParams; show?: string; n?: number; popup?: boolean }
 
 const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const attrs = (all: Record<string, unknown>) => Object.entries(all).filter(([, v]) => v !== undefined && v !== null && v !== false && v !== '').map(([k, v]) => ` ${k}${v === true ? '' : `="${esc(v)}"`}`).join('')
@@ -55,8 +55,9 @@ function fieldHtml(f: FormField, doc: FormDoc, o: FormOptions, uid: string, sure
 }
 function consentHtml(doc: FormDoc, o: FormOptions, at: string, box: Record<string, unknown>) {
   const link = (part: string) => (part === '[Privacy policy]' ? doc.privacyUrl : part === '[Terms]' ? doc.termsUrl : '')
-  const one = (name: 'info' | 'marketing') => `<label class="hf-box"><input${attrs({ type: 'checkbox', name, value: 'yes', checked: !!o.ticked?.[name] })}><span>${doc.texts![name].split(/(\[Privacy policy\]|\[Terms\])/).map(part => (link(part) ? `<a href="${esc(link(part))}" target="_blank" rel="noopener">${esc(part.slice(1, -1))}</a>` : esc(part))).join('')}</span></label>`
-  return `<fieldset${attrs({ ...box, class: 'hf-field hf-texts', 'aria-describedby': `${at}-bad` })}><legend class="hf-label">Text messages <span class="hf-opt">(optional)</span></legend>${one('info')}${one('marketing')}<p class="hf-bad" id="${at}-bad" hidden></p></fieldset>`
+  const one = (name: 'info' | 'marketing' | 'ai_calls', text: string, checked: boolean) => `<label class="hf-box"><input${attrs({ type: 'checkbox', name, value: 'yes', checked })}><span>${text.split(/(\[Privacy policy\]|\[Terms\])/).map(part => (link(part) ? `<a href="${esc(link(part))}" target="_blank" rel="noopener">${esc(part.slice(1, -1))}</a>` : esc(part))).join('')}</span></label>`
+  const t = doc.texts!, ai = t.aiCalls ? one('ai_calls', t.aiCalls, !!o.ticked?.aiCalls) : '', label = t.aiCalls ? 'Text messages and AI calls' : 'Text messages'
+  return `<fieldset${attrs({ ...box, class: 'hf-field hf-texts', 'aria-describedby': `${at}-bad` })}><legend class="hf-label">${label} <span class="hf-opt">(optional)</span></legend>${one('info', t.info, !!o.ticked?.info)}${one('marketing', t.marketing, !!o.ticked?.marketing)}${ai}<p class="hf-bad" id="${at}-bad" hidden></p></fieldset>`
 }
 
 export function endHtml(e: Pick<FormEnd, 'title' | 'text' | 'image' | 'button' | 'notFit'> | null, score?: { got: number; most: number } | 'later', plain = false): string {

@@ -51,18 +51,17 @@ describe('which logo is shown', () => {
   })
   it('turns only the black ones white on a dark screen', () => {
     const light = (brand: Parameters<typeof BrandLogo>[0]['brand']) => renderToStaticMarkup(createElement(BrandLogo, { brand })).includes('dark:invert')
-    for (const black of ['a-leads', 'github', 'grok', 'lusha', 'ollama', 'openai', 'openrouter', 'perplexity'] as const) expect(light(black), black).toBe(true)
-    for (const colored of ['apollo', 'claude', 'deepseek', 'gemini', 'google', 'groq', 'mistral', 'twilio', 'cloudflare'] as const) expect(light(colored), colored).toBe(false)
+    for (const black of ['a-leads', 'github', 'grok', 'lusha', 'ollama', 'openai', 'openrouter', 'perplexity', 'resend'] as const) expect(light(black), black).toBe(true)
+    for (const colored of ['apollo', 'claude', 'deepseek', 'gemini', 'google', 'groq', 'mistral', 'twilio', 'cloudflare', 'bluebox'] as const) expect(light(colored), colored).toBe(false)
   })
 })
 
 describe('the connections are called what the tool is called', () => {
   it('has a card with a logo for each of them', () => {
     // ChatGPT is what people call it, and its logo is the one of OpenAI.
-    expect(CARDS.filter(c => c.key !== 'resend').map(c => c.name.toLowerCase().replace('chatgpt', 'openai').replace('other mailboxes', 'mailbox')).sort()).toEqual([...new Set(Object.values(CONNECTION_BRAND))].sort())
+    expect(CARDS.map(c => c.name.toLowerCase().replace('chatgpt', 'openai').replace('other mailboxes', 'mailbox')).sort()).toEqual([...new Set(Object.values(CONNECTION_BRAND))].sort())
     const out = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(MemoryRouter, null, createElement(ConnectCards, { connected: Object.fromEntries(CONNECTIONS.map(k => [k, true])) as Record<ConnectionKey, boolean> }))))
-    expect(out.match(/<img /g)).toHaveLength(CARDS.length - 1)
-    expect(out).toContain('>R</text>')
+    expect(out.match(/<img /g)).toHaveLength(CARDS.length)
     // Links that are already out there keep working.
     for (const { key } of CARDS) expect(out).toContain(`href="/settings/connections#${key}"`)
   })

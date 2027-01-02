@@ -7,6 +7,7 @@ import { at, here } from '@/lib/place'
 import { useConnectionCards } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { AI_INSIDE } from './ai-models'
+import { BlueboxSettings } from './bluebox'
 import { CloudSettings } from './cloud'
 import { ConnectionCard } from './connection-card'
 import { ConnectionTopics } from './connection-topics'
@@ -20,7 +21,7 @@ import { PerplexitySettings } from './perplexity'
 import { VercelSettings } from './vercel'
 
 /** What is inside each card. The opening shows the same. */
-export const INSIDE: Record<ConnectionKey, ComponentType> = { ...AI_INSIDE, supabase: SupabaseSettings, google: GoogleSettings, resend: () => <MailSettings provider="resend" />, smtp: () => <MailSettings provider="smtp" />, phone: PhoneSettings, cloud: CloudSettings, vercel: VercelSettings, github: GithubSettings, perplexity: PerplexitySettings, search: PerplexitySettings }
+export const INSIDE: Record<ConnectionKey, ComponentType> = { ...AI_INSIDE, supabase: SupabaseSettings, google: GoogleSettings, resend: () => <MailSettings provider="resend" />, smtp: () => <MailSettings provider="smtp" />, phone: PhoneSettings, bluebox: BlueboxSettings, cloud: CloudSettings, vercel: VercelSettings, github: GithubSettings, perplexity: PerplexitySettings, search: PerplexitySettings }
 const SPLIT = '@2xl:grid-cols-[11rem_minmax(0,1fr)] @2xl:gap-x-6 @4xl:grid-cols-[14rem_minmax(0,1fr)] @4xl:gap-x-8'
 const keyIn = (hash: string) => CARDS.find(c => c.key === hash.slice(1).replace(/^search$/, 'perplexity'))?.key
 

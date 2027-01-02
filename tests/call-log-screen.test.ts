@@ -99,3 +99,26 @@ it('opens under its button, and the same button closes it', async () => {
   await click('Phone button'); expect(box()).toBeNull()
   await click('Phone button'); expect(box()).not.toBeNull()
 })
+it('calls through Twilio while Bluebox is only there to practice, and the other way when you say so', async () => {
+  const was = fetch, sent: any[] = []
+  let mode = 'Rehearsal'
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/phone/bluebox') return Response.json({ on: true, here: true, mode, problem: null })
+    if (url === '/api/connections') return Response.json({ phone: { connected: true, bluebox: mode !== 'Rehearsal', number: LINE, numbers: [{ number: LINE, label: null, sms: true, voice: true, problem: null }] }, google: {} })
+    if (url === '/api/phone/dial') { sent.push(JSON.parse(String(init!.body))); return Response.json({ error: 'Not now' }, { status: 409 }) }
+    return was(url)
+  })
+  const call = async () => { await act(async () => document.querySelector<HTMLElement>('[cmdk-item]')!.click()); await wait(); return sent.at(-1).provider }
+  const dialer = createElement(PhoneProvider, null, createElement(Dialer, { online: true, refused: null, onType() {}, onLeave() {} })), fresh = async () => { await act(async () => { await queryClient.invalidateQueries() }); await wait() }
+  await show(dialer)
+  expect(await call()).toBe('twilio')
+  mode = 'MacContinuity'; await fresh()
+  expect([document.body.textContent, await call()]).toEqual([expect.stringContaining('One click starts the AI call.'), 'bluebox'])
+  await click('Use your number')
+  expect(await call()).toBe('twilio')
+  mode = 'Rehearsal'; await fresh()
+  await click('Use Bluebox')
+  expect([document.body.textContent, await call()]).toEqual([expect.stringContaining('Nobody is really called.'), 'bluebox'])
+  mode = 'MacContinuity'; await fresh()
+  expect(await call()).toBe('bluebox')
+})

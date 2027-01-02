@@ -1,6 +1,6 @@
 import { addDays, nextMonday, set } from 'date-fns'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, CalendarPlus, Check, CircleCheckBig, Grid3x3, MessageSquare, Mic, MicOff, Phone, PhoneForwarded, PhoneOff } from 'lucide-react'
+import { ArrowRight, CalendarPlus, Check, CircleCheckBig, ExternalLink, Grid3x3, MessageSquare, Mic, MicOff, Phone, PhoneForwarded, PhoneOff } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { CallResult, Resulted } from '@shared/calls'
@@ -70,11 +70,12 @@ export function CallCard({ live, controls, docked }: { live: Live; controls: Pho
         <div className={docked ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2'}>
           <Button variant="outline" asChild><a href={`tel:${live.phone}`} onClick={() => controls.patch(live.id, { phase: 'log', manual: true, problem: undefined })}>Use my phone</a></Button>
           <Button onClick={controls.retry}>Try again</Button>
-          {docked && <Button variant="ghost" onClick={docked.onSkip}>Skip<ArrowRight /><Kbd className="max-md:hidden">S</Kbd></Button>}
+          {docked && <Skip onSkip={docked.onSkip} />}
         </div>
       )}
       {asking && <Asking live={live} first={first} controls={controls} />}
-      {(phase === 'connecting' || phase === 'ringing' || phase === 'active') && !asking && !back && (
+      {live.approve && (phase === 'connecting' || phase === 'active') && <InBluebox live={live} approve={live.approve} docked={!!docked} onCancel={controls.hangUp} />}
+      {(phase === 'connecting' || phase === 'ringing' || phase === 'active') && !asking && !back && !live.approve && (
         <div className={cn('grid grid-cols-2 gap-2', docked && 'sm:grid-cols-4')}>
           <Button variant={live.muted ? 'secondary' : 'outline'} size="sm" aria-pressed={!!live.muted} disabled={phase !== 'active'} onClick={controls.mute}>{live.muted ? <MicOff /> : <Mic />}{live.muted ? 'Muted' : 'Mute'}{docked && <Kbd className="max-md:hidden">M</Kbd>}</Button>
           {!asked && <Button variant={keypad ? 'secondary' : 'outline'} size="sm" aria-expanded={keypad} disabled={phase !== 'active' || live.practice} onClick={() => toggle('keypad')}><Grid3x3 />Keypad</Button>}
@@ -84,13 +85,29 @@ export function CallCard({ live, controls, docked }: { live: Live; controls: Pho
       )}
       {phase === 'active' && open === 'hand' && !live.hand?.talking && !asking && <HandOver live={live} first={first} controls={controls} />}
       {phase === 'active' && !asking && keypad && <div className="space-y-2">{sent && <p aria-label="Keys pressed" className="truncate text-center font-medium tabular-nums" dir="rtl">{sent}</p>}<Keypad onPress={d => { controls.press(d); setSent(s => s + d) }} /></div>}
-      {wrapUp && live.unlisted && <p className="text-[13px] text-muted-foreground">This is a teammate's own phone, so nothing is kept of the call.</p>}
+      {wrapUp && live.unlisted && <p className="text-[13px] text-muted-foreground">{live.practice ? 'That was practice with somebody real, so nothing is kept of it here.' : "This is a teammate's own phone, so nothing is kept of the call."}</p>}
       {wrapUp && live.hand?.how === 'given' && <Given live={live} first={first} controls={controls} />}
       {wrapUp && !docked && !live.unlisted && (!theirs || live.taskId) && <HowItWent live={live} controls={controls} />}
       {!theirs && (phase === 'ringing' || phase === 'active' || wrapUp) && !live.unlisted && <Textarea aria-label="Notes" data-call-notes placeholder={`Notes, saved to ${live.name ?? 'this contact'}`} className="max-h-40 min-h-20 resize-none text-sm" value={notes} onChange={e => setNotes(e.target.value)} />}
-      {wrapUp && docked && <HowItWent live={live} controls={controls} docked={docked} />}
+      {wrapUp && docked && (live.unlisted ? <Skip onSkip={docked.onSkip} /> : <HowItWent live={live} controls={controls} docked={docked} />)}
       {phase === 'log' && <LogActions live={live} controls={controls} />}
       {phase === 'ended' && !docked && (live.unlisted || theirs ? <div className="flex justify-end"><Button size="sm" onClick={controls.close}>Done</Button></div> : <NextSteps live={live} first={first} onDone={controls.close} />)}
+    </div>
+  )
+}
+
+const Skip = ({ onSkip }: Pick<Docked, 'onSkip'>) => <Button variant="ghost" onClick={onSkip}>Skip<ArrowRight /><Kbd className="max-md:hidden">S</Kbd></Button>
+
+function InBluebox({ live, approve: { url, note }, docked, onCancel }: { live: Live; approve: NonNullable<Live['approve']>; docked: boolean; onCancel: () => void }) {
+  const waits = live.phase === 'connecting'
+  return (
+    <div className="space-y-3">
+      <p className="text-[13px] text-pretty text-muted-foreground">{!waits ? 'The call goes on in Bluebox. Hang up there.' : live.practice ? `Starting the practice call in Bluebox. Nobody is really called${live.unlisted ? ', and nothing is kept of it here' : ''}.` : 'Starting the call in Bluebox.'}</p>
+      {waits && note && <p className="text-[13px] text-pretty text-warning">{note}</p>}
+      <div className={docked ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2'}>
+        {waits && <Button variant="outline" onClick={onCancel}>Cancel</Button>}
+        <Button asChild variant="outline" className={waits ? undefined : 'col-span-2'}><a href={url} target="_blank" rel="noreferrer">Open Bluebox<ExternalLink /></a></Button>
+      </div>
     </div>
   )
 }

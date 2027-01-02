@@ -28,6 +28,7 @@ export function useTitle(live: Live | null): string {
   if (hand?.how === 'asked' && live.phase === 'active') return `Talking to ${whom(hand.who)}`
   if (hand?.how === 'back' && live.phase === 'connecting') return 'Getting them back'
   if (hand?.how === 'given' && live.phase === 'ended') return 'Handed over'
+  if (live.approve && live.phase === 'connecting') return live.practice ? 'Ready to practice' : 'Starting the call'
   return live.manual && live.phase === 'ended' ? 'Call saved' : TITLES[live.phase]
 }
 

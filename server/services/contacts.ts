@@ -14,7 +14,7 @@ import { normalizeEmail, normalizePhone, formatPhone } from '../lib/phone.ts'
 import { finish, GOING } from '../workflows/runs.ts'
 import { logActivity, logChanges, logMany, notify } from './activity.ts'
 import { adder, assign, follow, letFollowersGo, tell } from './assign.ts'
-import { refreshConsent } from './consent.ts'
+import { refreshAiCallConsent, refreshConsent } from './consent.ts'
 import { keepAddresses } from './email-log.ts'
 import { moveLock } from './locks.ts'
 import { forMe, nameOf, personForNew, team, whoseOnly } from './members.ts'
@@ -200,7 +200,7 @@ export function clean(input: ContactInput) {
   if (input.additionalEmails) values.additionalEmails = extras(input.additionalEmails, v => (/^\S+@\S+$/.test(v.trim()) ? normalizeEmail(v) : null), 'email address')
   if (input.additionalPhones) values.additionalPhones = extras(input.additionalPhones, normalizePhone, 'phone number')
   if (companyName !== undefined) values.companyId = companyName.trim() ? findOrCreateCompany(companyName.trim(), undefined, projectFor(input)) : null
-  if (values.custom) { const { text_consent: _, ...custom } = values.custom; values.custom = custom }
+  if (values.custom) { const { text_consent: _, ai_call_consent: __, ...custom } = values.custom; values.custom = custom }
   for (const [k, v] of Object.entries(values)) if (v === '' && k !== 'firstName' && k !== 'lastName') (values as any)[k] = null
   return values
 }
@@ -483,6 +483,7 @@ export function mergeContacts(keepId: string, otherId: string, take: string[] = 
   })
   logActivity({ type: 'contact_merged', title: `Merged with ${other.name}`, contactId: keepId })
   refreshConsent(keepId)
+  refreshAiCallConsent(keepId)
   letFollowersGo(keepId)
   changed('contacts', 'conversations', 'messages', 'notes', 'files', 'companies', 'tags', 'workflows', 'agents', 'projects', 'segments', 'locks', ...NAMED_IN)
   return getContact(keepId)

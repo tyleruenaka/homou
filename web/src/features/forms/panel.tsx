@@ -170,18 +170,22 @@ function SaveTo({ f, set }: { f: FormField; set: (patch: Partial<FormField>) => 
 
 const LINK = 'text-brand underline-offset-4 hover:underline'
 function Permission() {
-  const { content, edit, selected } = useBuild(), { state, own, name } = usePermission(content), phone = fieldsOf(content).find(f => f.type === 'phone'), say = 'text-[13px] text-pretty text-muted-foreground'
+  const { content, edit, selected } = useBuild(), { state, own, aiCalls, mayAskAi, name } = usePermission(content), phone = fieldsOf(content).find(f => f.type === 'phone'), consent = fieldsOf(content).find(f => f.type === 'consent'), say = 'text-[13px] text-pretty text-muted-foreground'
+  const setAiCalls = (on: boolean) => edit(c => (consent ? patchField(c, consent.id, { aiCalls: on }) : insertField(c, { id: newId('q'), type: 'consent', label: 'Text messages', aiCalls: on }, spotAfter(c, selected))))
+  const askAi = mayAskAi && <Flip label="Ask about AI calls" text="Adds a box next to the ones for texts, so people can agree to calls by an AI voice." checked={aiCalls} onChange={setAiCalls} />
   if (!state) return null
-  if (state === 'no_business') return <p className={say}>To ask whether you may text people, this form has to say who you are. Add {name ? '' : <Link to="/settings/business#businessName" className={LINK}>the name of your business</Link>}{name ? '' : ' and '}<Link to="/settings/profile#ownerEmail" className={LINK}>your email</Link>, and two boxes for that show up here.</p>
+  if (state === 'no_business') return <p className={say}>To ask whether you may text or make AI calls to people, this form has to say who you are. Add {name ? '' : <Link to="/settings/business#businessName" className={LINK}>the name of your business</Link>}{name ? '' : ' and '}<Link to="/settings/profile#ownerEmail" className={LINK}>your email</Link>, and the permission boxes show up here.</p>
   if (state === 'no_phone') return (
     <div className="space-y-2">
-      <p className={say}>You have no number to text from yet, so nobody is asked whether you may text them. Once you have one, two boxes for that are added here by themselves.</p>
+      <p className={say}>You have no number to text from yet, so nobody is asked whether you may text them. Once you have one, boxes for that are added here by themselves.</p>
       <Button variant="outline" size="sm" onClick={() => edit(c => insertField(c, { id: newId('q'), type: 'consent', label: 'Text messages' }, spotAfter(c, selected)))}><Plus />Add the boxes now</Button>
+      {askAi}
     </div>
   )
   return (
-    <div className="space-y-2 text-[13px]">
-      <p className="text-pretty">{phone ? own ? 'Two boxes on this form ask whether you may text them.' : 'Two boxes below the phone number ask whether you may text them.' : 'These two boxes ask whether you may text people. They need a phone number, so ask for one too.'} <span className="text-muted-foreground">Nobody has to tick them, and you can only text those who did. The words are the ones phone companies ask for.</span></p>
+    <div className="space-y-3 text-[13px]">
+      <p className="text-pretty">{phone ? own ? 'Boxes on this form ask whether you may text them.' : 'Boxes below the phone number ask whether you may text them.' : 'These boxes ask whether you may text people. They need a phone number, so ask for one too.'} <span className="text-muted-foreground">Nobody has to tick them, and you can only text those who did. The words are the ones phone companies ask for.</span></p>
+      {askAi}
       <Link to="/settings/widget" className={cn(LINK, 'inline-block')}>Change the words</Link>
     </div>
   )

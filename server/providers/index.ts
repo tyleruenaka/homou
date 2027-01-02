@@ -4,6 +4,7 @@ import { duty, type Reach } from '../lib/duty.ts'
 import { needs, notConnected } from '../lib/errors.ts'
 import { claudeStatus } from '../ai/client.ts'
 import type { Outgoing } from '../services/email-dress.ts'
+import { callProvider } from './call-provider.ts'
 import { connectedMailboxIds, mainEmailAccount, providerMailbox } from './email-adapter.ts'
 import { calendarAccounts, MAIN } from './google-auth.ts'
 import { choiceOf, inOrder } from './twilio-setup.ts'
@@ -68,7 +69,7 @@ export function connectionStatus() {
   // In a team the main one can be missing while somebody has their own.
   const phone = phoneSender(), email = mailSender(mailIds()[0] ?? everyday())
   return {
-    phone: { connected: phone.connected(), number: phone.connected() ? phone.from() : null, numbers: myNumbers() },
+    phone: { connected: phone.connected(), bluebox: callProvider()?.name === 'bluebox', number: phone.connected() ? phone.from() : null, numbers: myNumbers() },
     google: { connected: email.connected(), email: email.connected() ? email.from() : null, calendar: calendarAccounts().length > 0 },
     claude: claudeStatus(),
     /** Any AI, whichever company it is from. */

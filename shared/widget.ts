@@ -38,7 +38,11 @@ export const DEFAULT_WIDGET: WidgetSettings = {
 }
 
 /** Two sentences, one for each box. [Privacy policy] and [terms] become links. */
-export type ConsentTexts = { info: string; marketing: string }
+export type ConsentTexts = { info: string; marketing: string; aiCalls?: string }
+export function aiCallConsentText(w: { legal: string; extra?: string }): string {
+  const who = w.legal || 'us', extra = w.extra?.trim() ? ` ${w.extra.trim().replace(/([^.!?])$/, '$1.')}` : ''
+  return `By checking this box, I agree to receive automated AI voice calls from ${who} at the phone number I gave. Consent is not a condition of purchase.${extra} See our [Privacy policy] and [Terms].`
+}
 /** Carriers look for every part of this, so only what the texts are about and one sentence more can be changed. */
 export function consentTexts(w: { legal: string; topics: string; offers: string; extra: string }): ConsentTexts {
   const who = w.legal || 'us', extra = w.extra.trim() && ` ${w.extra.trim().replace(/([^.!?])$/, '$1.')}`
@@ -95,7 +99,7 @@ export type WidgetDoc = {
 }
 export type WidgetPicture = { type: string; data: string }
 /** Which boxes were ticked next to a phone number, and what stood there. */
-export type Agreed = { info: boolean; marketing: boolean; texts: ConsentTexts; links: { privacy: string; terms: string }; /** Where the yes came from, as proof. Only with a yes. */ ip?: string; browser?: string }
+export type Agreed = { info: boolean; marketing: boolean; aiCalls?: boolean; texts: ConsentTexts; links: { privacy: string; terms: string }; /** Where the yes came from, as proof. Only with a yes. */ ip?: string; browser?: string }
 /** What somebody sent. `agreed` is there when the form asked for a phone number and they gave one. */
 export type WidgetEvent = {
   id: string
@@ -139,6 +143,18 @@ export type ConsentRecord = {
 export const CONFIRMS = 'agreed-', isConfirmation = (messageId: string) => messageId.startsWith(CONFIRMS)
 /** `yes`: they agreed. `no`: they gave a number without agreeing. `stopped`: they took it back. */
 export type Consent = { state: 'yes' | 'no' | 'stopped'; phone: string; info: boolean; marketing: boolean; at: number; how: ConsentRecord['how']; page?: string; note?: string; records: ConsentRecord[] }
+export type AiCallConsentRecord = {
+  at: number
+  how: 'website' | 'join' | 'booking' | 'form' | 'you' | 'text'
+  phone: string
+  agreed: boolean
+  page?: string
+  text?: string
+  ip?: string
+  browser?: string
+  note?: string
+}
+export type AiCallConsent = { state: 'yes' | 'no' | 'stopped'; phone: string; at: number; how: AiCallConsentRecord['how']; page?: string; note?: string; records: AiCallConsentRecord[] }
 
 // ---- In settings ----
 

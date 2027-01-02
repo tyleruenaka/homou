@@ -35,6 +35,7 @@ export type ActorContext = {
   /** The teammate behind it, however far it went. Null: the CRM itself, or there is no team. */
   by: string | null
   alone?: boolean
+  atThisComputer?: boolean
   /** What that person may see. Also there while they change something, so a service can ask `seesAll`. Null: everything. */
   eyes: Eyes | null
   /** Questions to the database only find what `eyes` may see. Only while somebody reads: a change is checked at the door and then sees everything. */

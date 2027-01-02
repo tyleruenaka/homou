@@ -2,6 +2,7 @@ import type { ConnectionKey } from '@shared/connections'
 import { COMPANIES, type CompanyKey } from '@shared/models'
 import aLeads from '@/assets/logos/a-leads.svg'
 import apollo from '@/assets/logos/apollo.png'
+import bluebox from '@/assets/logos/bluebox.svg'
 import claude from '@/assets/logos/claude.svg'
 import clay from '@/assets/logos/clay.png'
 import cloudflare from '@/assets/logos/cloudflare.svg'
@@ -21,6 +22,7 @@ import ollama from '@/assets/logos/ollama.png'
 import openai from '@/assets/logos/openai.svg'
 import openrouter from '@/assets/logos/openrouter.svg'
 import perplexity from '@/assets/logos/perplexity.svg'
+import resend from '@/assets/logos/resend.svg'
 import rocketreach from '@/assets/logos/rocketreach.svg'
 import salesNavigator from '@/assets/logos/sales-navigator.svg'
 import supabase from '@/assets/logos/supabase.svg'
@@ -28,13 +30,13 @@ import twilio from '@/assets/logos/twilio.svg'
 import vercel from '@/assets/logos/vercel.svg'
 import { cn } from '@/lib/utils'
 
-const LOGOS = { 'a-leads': aLeads, apollo, claude, clay, cloudflare, cognism, deepseek, gemini, github, google, grok, groq, hunter, instantly, lusha, mailbox, mistral, ollama, openai, openrouter, perplexity, rocketreach, 'sales-navigator': salesNavigator, supabase, twilio, vercel }
+const LOGOS = { 'a-leads': aLeads, apollo, bluebox, claude, clay, cloudflare, cognism, deepseek, gemini, github, google, grok, groq, hunter, instantly, lusha, mailbox, mistral, ollama, openai, openrouter, perplexity, resend, rocketreach, 'sales-navigator': salesNavigator, supabase, twilio, vercel }
 export type Brand = keyof typeof LOGOS
 /** These are black, so they turn white on a dark screen. */
-const BLACK: Brand[] = ['a-leads', 'github', 'grok', 'lusha', 'mailbox', 'ollama', 'openai', 'openrouter', 'perplexity', 'vercel']
+const BLACK: Brand[] = ['a-leads', 'github', 'grok', 'lusha', 'mailbox', 'ollama', 'openai', 'openrouter', 'perplexity', 'resend', 'vercel']
 
 /** The tool behind each connection. */
-export const CONNECTION_BRAND: Record<Exclude<ConnectionKey, 'resend'>, Brand> & { resend?: Brand } = { ...Object.fromEntries(COMPANIES.map(c => [c, c])) as Record<CompanyKey, CompanyKey>, supabase: 'supabase', google: 'google', smtp: 'mailbox', phone: 'twilio', cloud: 'cloudflare', vercel: 'vercel', github: 'github', search: 'perplexity' }
+export const CONNECTION_BRAND: Record<ConnectionKey, Brand> = { ...Object.fromEntries(COMPANIES.map(c => [c, c])) as Record<CompanyKey, CompanyKey>, supabase: 'supabase', google: 'google', resend: 'resend', smtp: 'mailbox', phone: 'twilio', bluebox: 'bluebox', cloud: 'cloudflare', vercel: 'vercel', github: 'github', search: 'perplexity' }
 
 const PLACES = new Map<string, Brand>([['a-leads.co', 'a-leads'], ['apollo.io', 'apollo'], ['instantly.ai', 'instantly'], ['clay.com', 'clay'], ['linkedin.com', 'sales-navigator'], ['lusha.com', 'lusha'], ['cognism.com', 'cognism'], ['rocketreach.co', 'rocketreach'], ['hunter.io', 'hunter'], ['google.com', 'google']])
 /** Whose page an address is, whatever it was called by hand. */

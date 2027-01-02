@@ -34,7 +34,6 @@ export type CallRow = {
   /** From when on it is not too early and not too late where they are. 0: it is fine now. */
   opensAt: number
   zone: string
-  /** They agreed to texts at some point. A yes to calls is not kept anywhere. */
   agreed: boolean
   practice: boolean
   /** Called or answered in some other way since the day they were due, and nobody has said yet how that went. */
@@ -64,3 +63,13 @@ export function readSaid(transcript: string): Said[] | null {
   const turns = transcript.split('\n').map(line => TURN.exec(line))
   return turns.every(t => t !== null) ? turns.map(([, h, m, s, who, text]) => ({ at: Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s), who: who === 'Us' ? 'us' : 'them', text })) : null
 }
+
+export type CallProviderName = 'twilio' | 'bluebox'
+export type CallContext = { taskId?: string | null; opportunityId?: string | null; appointmentId?: string | null; goal?: string | null; place?: string | null }
+export type Dialed = { phone: string; contactId: string | null; name: string | null; of?: string | null; connected: boolean; practice: boolean; from: string | null; provider: CallProviderName | null; approve?: { sid: string; url: string; note: string | null; start?: string; unlisted: boolean; live?: boolean; callId?: string | null } }
+
+export const BLUEBOX_MODES = ['Rehearsal', 'MacContinuity'] as const
+export type BlueboxMode = (typeof BLUEBOX_MODES)[number]
+export type BlueboxSettings = { url: string; mode: BlueboxMode; voice: string | null }
+export type BlueboxStatus = BlueboxSettings & { on: boolean; here: boolean; running: boolean; problem: string | null; voices: { id: string; name: string }[] }
+export type BlueboxCall = { state: 'waiting' | 'live' | 'over' | 'gone'; since: number | null; note: string | null; call: Pick<Call, 'id' | 'status' | 'startedAt' | 'durationSec'> & { contactId: string | null } | null }

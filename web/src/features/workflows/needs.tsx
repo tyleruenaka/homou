@@ -10,7 +10,7 @@ import { NEED_STATES, useAccount, useCalendars } from '@/lib/queries'
 
 type Name = UseKey | NeedKey
 /** `ask_opened` is only in the menu, see picker.tsx. */
-const BY_TYPE: Record<string, Name> = { send_sms: 'texts', send_email: 'email', ask_opened: 'opens_clicks' }
+const BY_TYPE: Record<string, Name> = { send_sms: 'texts', ai_call: 'ai_calls', send_email: 'email', ask_opened: 'opens_clicks' }
 /** What a kind of step goes through. The words for it are in shared/needs.ts. */
 const needsOf = ({ type, config }: { type: string; config?: WorkflowStep['config'] }): Name[] => (BY_TYPE[type] ? [BY_TYPE[type]] : !stepDef(type)?.ai ? [] : type === 'ai_research' && !config?.accounts?.length ? ['ai', 'search'] : ['ai'])
 /** What its steps go through and is not there. Texts to US phones are next once there is a number to send them from. */
@@ -21,7 +21,7 @@ export function missingFor(graph: WorkflowGraph, states: NeedStates | undefined)
 }
 export const titles = (names: Name[]) => names.map(n => `${lookUp(n)!.title}.`).join(' ')
 /** With practice mode on, texts and emails are played as long as nothing carries them. Once there is a number, a text goes out for real, so what is missing for it then counts. */
-const PLAYED: Partial<Record<Name, string>> = { texts: 'texts', email: 'emails' }
+const PLAYED: Partial<Record<Name, string>> = { texts: 'texts', ai_calls: 'AI calls', email: 'emails' }
 const onlyPlayed = (played: Name[]) => `Practice mode is on, so ${played.map(n => PLAYED[n]).join(' and ')} are only played.`
 /** Said right after it was turned on, and what to connect first. */
 export function notYet(missing: Name[], practice: boolean): { said: string; first: Name } | null {

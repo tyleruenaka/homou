@@ -29,14 +29,14 @@ function Option({ label, note, on, onChange }: { label: string; note: string; on
 }
 /** Said before anybody is called: how many, who waits and who is left out and why. */
 function Window({ facts, open, onOpenChange, agreed, onAgreed, later, onLater, starting, onStart }: { facts: Facts | null; open: boolean; onOpenChange: (open: boolean) => void; agreed: boolean; onAgreed: (on: boolean) => void; later?: boolean; onLater?: (on: boolean) => void; starting?: boolean; onStart: () => void }) {
-  const connected = useConnections().data?.phone.connected, n = facts?.n ?? 0, pretend = facts?.practice ?? 0
+  const phone = useConnections().data?.phone, connected = phone?.bluebox || phone?.connected, n = facts?.n ?? 0, pretend = facts?.practice ?? 0
   const byHand = connected === false && pretend < n, left = facts?.left.reduce((n, x) => n + x.count, 0) ?? 0
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{!facts ? 'Call one after another' : n ? `Call ${people(n)}, one after another` : 'Nobody to call'}</DialogTitle>
-          <DialogDescription>{n || !facts ? byHand ? 'You call each of them from your own phone and say how it went. Then the next one comes up.' : 'You say how each call went, and the next one starts by itself a few seconds later. You can pause or stop at any time.' : agreed && facts.unasked ? 'None of them ever agreed to hear from you. Turn the switch off to call them anyway.' : 'Nobody on this list can be called right now.'}</DialogDescription>
+          <DialogDescription>{n || !facts ? byHand ? 'You call each of them from your own phone and say how it went. Then the next one comes up.' : phone?.bluebox ? 'Bluebox starts each AI call directly. Once it is over, the next one comes up.' : 'You say how each call went, and the next one starts by itself a few seconds later. You can pause or stop at any time.' : agreed && facts.unasked ? 'None of them ever agreed to hear from you. Turn the switch off to call them anyway.' : 'Nobody on this list can be called right now.'}</DialogDescription>
         </DialogHeader>
         {!facts ? <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /></div> : (
           <div className="space-y-3">

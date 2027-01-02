@@ -26,7 +26,7 @@ export function ContactPanel({ contactId, className }: { contactId: string; clas
       <div className="space-y-4 border-b p-4">
         <ContactHead contact={c} link />
         <div className="flex gap-2">
-          {may('calls') && <Button variant="outline" size="sm" className="flex-1" disabled={!c.phone} title={c.phone ? undefined : 'No phone number'} onClick={() => c.phone && call({ phone: c.phone, contactId: c.id, name: c.name })}><Phone />Call</Button>}
+          {may('calls') && <Button variant="outline" size="sm" className="flex-1" disabled={!c.phone} title={c.phone ? undefined : 'No phone number'} onClick={() => c.phone && call({ phone: c.phone, contactId: c.id, name: c.name, place: 'Conversation' })}><Phone />Call</Button>}
           {may('write') && <Button variant="outline" size="sm" className="flex-1" onClick={() => setBooking(true)}><CalendarPlus />Book</Button>}
         </div>
         <ContactTags contact={c} />

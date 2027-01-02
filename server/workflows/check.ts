@@ -15,7 +15,7 @@ import { getSetting } from '../lib/settings.ts'
 import { bookingLinks } from '../services/booking.ts'
 import { listCalendars } from '../services/calendars.ts'
 import { companyRecord } from '../services/companies.ts'
-import { heldBackAmong } from '../services/consent.ts'
+import { aiCallHeldBackAmong, heldBackAmong } from '../services/consent.ts'
 import { contactRecord, contactsById } from '../services/contacts.ts'
 import { buildContext, personRecord } from '../services/context.ts'
 import { brokenTags, isBlank, needsOf, tagsIn, toPlain } from '../services/email-text.ts'
@@ -122,8 +122,8 @@ function emailProblems(w: Workflow, practice: boolean, bad: (p: Problem) => void
 /** Every tag its texts and emails cannot do without, step by step. */
 function eachTag(w: Workflow, fn: (step: WorkflowStep, tags: string[]) => void) {
   eachStep(w.draft.steps, s => {
-    if (s.disabled || !['send_sms', 'send_email'].includes(s.type)) return
-    const said = s.type === 'send_sms' ? [s.config.body ?? ''] : wordingsOf(s).filter(x => !w.wordingsOff.includes(`${s.id}/${x.id}`)).flatMap(x => (threadOf(w.draft, s) === 'reply' ? [x.html] : [x.subject, x.html]))
+    if (s.disabled || !['send_sms', 'send_email', 'ai_call'].includes(s.type)) return
+    const said = s.type === 'send_sms' ? [s.config.body ?? ''] : s.type === 'ai_call' ? [s.config.prompt ?? ''] : wordingsOf(s).filter(x => !w.wordingsOff.includes(`${s.id}/${x.id}`)).flatMap(x => (threadOf(w.draft, s) === 'reply' ? [x.html] : [x.subject, x.html]))
     for (const tags of said.flatMap(needsOf)) fn(s, tags)
   })
 }
@@ -185,6 +185,14 @@ function saysNo(w: Workflow, people: ContactView[], pretend: boolean, note: (p: 
     const now = pretend ? 0 : heldBackAmong(reach, { offer }).length, later = now || heldBackAmong(reach, { offer, really: true }).length, one = later === 1
     if (now) note({ tab: 'people', message: `${say(now)} never agreed to get ${offer ? 'offers by text' : 'texts'}, so ${one ? 'that person is' : 'they are'} left out of those` })
     else if (later) note({ tab: 'people', message: `Once it is real, ${say(later)} would get no ${offer ? 'offers by text' : 'texts'}, because ${one ? 'that person' : 'they'} never agreed to any` })
+  }
+  let hasAiCall = false
+  eachStep(w.draft.steps, s => { if (!s.disabled && s.type === 'ai_call') hasAiCall = true })
+  if (hasAiCall) {
+    const reachCalls = people.filter(p => p.phone && !p.dnd.all && !p.dnd.call)
+    const now = pretend ? 0 : aiCallHeldBackAmong(reachCalls).length, later = now || aiCallHeldBackAmong(reachCalls, { really: true }).length, one = later === 1
+    if (now) note({ tab: 'people', message: `${say(now)} never agreed to get AI calls, so ${one ? 'that person is' : 'they are'} left out of those` })
+    else if (later) note({ tab: 'people', message: `Once it is real, ${say(later)} would get no AI calls, because ${one ? 'that person' : 'they'} never agreed to any` })
   }
 }
 /** A text that reads like an offer and is not marked as one would go to people who only said yes to reminders. */

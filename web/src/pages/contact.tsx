@@ -113,7 +113,7 @@ function Actions({ contact: c, wide, medium }: { contact: ContactView; wide: boo
       )}
       {medium && may('write') && <Button variant="outline" size="sm" disabled={!!why('sms')} title={why('sms')} onClick={() => write('sms')}><MessageSquare />Text</Button>}
       {medium && may('write') && <Button variant="outline" size="sm" disabled={!!why('email')} title={why('email')} onClick={() => write('email')}><Mail />Email</Button>}
-      {may('calls') && <Button variant="outline" size="sm" disabled={!!why('call')} title={why('call')} onClick={() => call({ phone: c.phone!, contactId: c.id, name: c.name })}><Phone />Call</Button>}
+      {may('calls') && <Button variant="outline" size="sm" disabled={!!why('call')} title={why('call')} onClick={() => call({ phone: c.phone!, contactId: c.id, name: c.name, place: 'Contact page' })}><Phone />Call</Button>}
       {wide && may('write') && <Button variant="outline" size="sm" onClick={() => setBooking(true)}><CalendarPlus />Book</Button>}
       {wide && may('bulk') && <Button variant="ghost" size="sm" onClick={() => setJoining(true)}><Zap />Add to automation</Button>}
       <ContactMenu contact={c} onGone={() => navigate(list?.url ?? '/contacts', { replace: true })}>

@@ -143,6 +143,21 @@ Read on 2026-12-27 in [their documentation](https://resend.com/docs). Nobody has
 - 911 and 1-900 numbers are refused on purpose.
 - T-Mobile takes only so many texts a day from one registered business. What is over that fails with 30023, and the count starts again at midnight Pacific time. How many it is depends on the registration.
 
+## Bluebox
+Read in its source on 2027-01-02, version 0.1.1. Nobody has made a real call from here yet: [its hosted service](https://blueboxphone.com) gave out no keys on that day.
+- It answers on this computer only, at `http://127.0.0.1:4290`. `GET /health` says whether it is Bluebox, `GET /api/console/snapshot` has everything, and `POST /api/console/action` takes what its own page does, with the key from `~/.bluebox/console-key` in the header `X-Bluebox-Console`. Bluebox writes that file when it first starts, and only the same user of the computer can read it. The CRM reads it for each request and keeps it nowhere. It sends `prepareCall` (with up to 2,000 characters of lead context in `objective`), `approveAndDial`, and `killCall` when starting was refused or a waiting call is taken back.
+- The app is on this computer, but the voice, the ears and the brain are hosted by Bluebox, so `objective` goes there.
+- `prepareCall` answers with everything there is and not with the id of the new call. It is the last one to that number that is still `CallPrepared`.
+- `approveAndDial` answers once it rings. That takes a while when it asks a person first, so after 15 seconds the CRM goes on and keeps listening for 4 minutes. Only an answer with a 4xx says that nobody was called, and when that comes late you get a notice. Anything else is followed like a call that waits, and never sent again.
+- One call through the iPhone at a time. A second one gets 409 `audio_lease_busy`. Practice does not count. It ends a real call after 30 minutes, so one that is older than 45 hangs, and somebody has to end it there.
+- It starts calls through an iPhone (`MacContinuity`) and practice (`Rehearsal`). One through a phone company (`Carrier`) is always refused there, so it is not on offer here.
+- Since 0.1.0 `policy` has `asksFirst` and `neverAgain`. Before, it had `posture`, `killSwitch` and `allowlist`. A Bluebox without `neverAgain` is too old.
+- It refuses some tasks by their words, advertising among them, and the same number more than five times a day.
+- The CRM looks every 3 seconds while a call is open and keeps what it heard. The last calls with any words keep them in Bluebox, so a call that ended while the CRM was closed is written down when it opens again.
+- It does not say when a call began or ended. The first and the last thing that was said do, and otherwise when the CRM saw it.
+- It records nothing.
+- A call counts as answered only when the CRM has something they said. When only we spoke, it counts as no answer.
+
 ## Supabase
 - The token is made on [their page](https://supabase.com/dashboard/account/tokens), and what each request needs is in [their list](https://supabase.com/docs/guides/platform/personal-access-tokens#permission-scopes). The names on the screen are the ones from there. Seeing the projects is "Projects (account-wide)", which is not "Project settings". Reading the Data API settings takes "Data API JWT secret" next to "Data API config". A token is made for projects that exist, so the project comes first. The list the CRM shows is `TOKEN_RIGHTS` in `shared/sync.ts`.
 - Running SQL through the Management API is marked as beta there and can change.

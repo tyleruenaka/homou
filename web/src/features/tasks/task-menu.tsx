@@ -27,7 +27,7 @@ export function useTaskAction() {
     if (t.type === 'sms' || t.type === 'email') return write(t.contactId, t.type)
     const c = await api.get<ContactView>(`/contacts/${t.contactId}`).catch(showError)
     if (c && !c.phone) return showError(new Error(`${c.name} has no phone number`))
-    if (c?.phone) call({ phone: c.phone, contactId: c.id, name: c.name, taskId: t.id })
+    if (c?.phone) call({ phone: c.phone, contactId: c.id, name: c.name, taskId: t.id, opportunityId: t.opportunityId, place: 'Task' })
   }
 }
 export const actionLabel = (t: TaskView) => `${{ call: 'Call', sms: 'Text', email: 'Email', todo: '' }[t.type]} ${t.contactName}`

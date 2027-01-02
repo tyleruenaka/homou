@@ -18,7 +18,7 @@ import { cloudUrl, queuePush } from '../providers/cloud.ts'
 import { getState } from '../providers/twilio-api.ts'
 import { logActivity, notify } from './activity.ts'
 import { bookingOf, listCalendars } from './calendars.ts'
-import { countAgreed, noteAsked, refreshConsent } from './consent.ts'
+import { countAgreed, noteAsked, refreshAiCallConsent, refreshConsent } from './consent.ts'
 import { createContact, findByAddress, updateContact, type ContactInput } from './contacts.ts'
 import { alone, giveTo, personForNew } from './members.ts'
 import { anybody, comeBack, isDeleted } from './trash.ts'
@@ -190,5 +190,8 @@ export function startWidget() {
     const now = JSON.stringify([widgetDoc(), bookingConsent()])
     if (now !== last) { last = now; queuePush() }
   })
-  onEvent(e => { if (e.contactId && ((e.type === 'message.received' && e.data.channel === 'sms') || (e.type === 'contact.updated' && e.data.fields?.includes('contact.phone')))) refreshConsent(e.contactId) })
+  onEvent(e => {
+    if (!e.contactId) return
+    if ((e.type === 'message.received' && e.data.channel === 'sms') || (e.type === 'contact.updated' && e.data.fields?.includes('contact.phone'))) { refreshConsent(e.contactId); refreshAiCallConsent(e.contactId) }
+  })
 }

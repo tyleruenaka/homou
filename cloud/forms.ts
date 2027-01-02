@@ -87,7 +87,7 @@ export async function formFile(request: Request, env: Env, url: URL): Promise<Re
   return row ? json(row) : json({ error: 'Not found' }, 404)
 }
 
-type Given = { id: string; ticket: unknown; extra: unknown; answers: Answers; info: boolean; marketing: boolean; words: Record<string, unknown>; timezone: unknown; seconds: unknown; visit: unknown }
+type Given = { id: string; ticket: unknown; extra: unknown; answers: Answers; info: boolean; marketing: boolean; aiCalls?: boolean; words: Record<string, unknown>; timezone: unknown; seconds: unknown; visit: unknown }
 type Said = { ok: true; end: string; score: number; most: number } | { ok: false; status: number; error: string; code?: string; ticket?: string; errors?: Record<string, string> }
 async function receive(request: Request, env: Env, doc: FormDoc, g: Given): Promise<Said> {
   const no = (error: string, status = 400, more: object = {}): Said => ({ ok: false, status, error, ...more })
@@ -96,10 +96,11 @@ async function receive(request: Request, env: Env, doc: FormDoc, g: Given): Prom
   if (g.extra || !UUID.test(g.id)) return no(ODD)
   if (age === null || age > DAY / 2) return no('This page was open for a long time. Try again.', 409, { code: 'stale', ticket: await newTicket(env, doc.id) })
   if (age < 2_000) return no('That was very fast. Try again.', 409, { code: 'stale', ticket: String(g.ticket) })
-  const checked = checkAnswers(doc.content, g.answers, !!doc.texts && (g.info || g.marketing)), { values, errors, end } = checked, asked = !!doc.texts && checked.texts, info = asked && g.info, marketing = asked && g.marketing, points = byPoints(doc.kind, doc.content)
+  const wantsTexts = g.info || g.marketing, wantsAi = !!doc.texts?.aiCalls && !!g.aiCalls
+  const checked = checkAnswers(doc.content, g.answers, doc.texts ? (wantsTexts ? 'texts' : wantsAi ? 'ai_calls' : false) : false), { values, errors, end } = checked, asked = !!doc.texts && checked.texts, info = asked && g.info, marketing = asked && g.marketing, aiCalls = asked && wantsAi, points = byPoints(doc.kind, doc.content)
   if (Object.keys(errors).length) return no('Check the fields that are marked.', 422, { errors })
   const all = questionsIn(doc.content), pick = (type: string) => { const f = all.find(f => f.type === type && values[f.id]); return f ? String(values[f.id]) : '' }, phone = pick('phone'), words = asked ? await wordsIn(env, g.words) : null
-  if ((info || marketing) && !words) return no(ODD)
+  if ((info || marketing || aiCalls) && (!words || (aiCalls && !words.texts.aiCalls))) return no(ODD)
   const done: Said = { ok: true, end, score: points ? checked.score : 0, most: points ? checked.most : 0 }
   const before = await env.DB.prepare("select 1 as here from events where token = ? and kind = 'form'").bind(g.id).all()
   if (before.results.length) return done
@@ -122,7 +123,7 @@ async function receive(request: Request, env: Env, doc: FormDoc, g: Given): Prom
   const h = request.headers, seconds = Number.isSafeInteger(g.seconds) && (g.seconds as number) > 0 ? Math.min(g.seconds as number, 7_200) : 0, visit = visitOf(request, g.visit)
   const news: FormEvent = {
     id: g.id, formId: doc.id, answers: values, files, score: points ? checked.score : null, end, timezone: zone(g.timezone), visit: visit && { ...visit, ...(seconds && { seconds }) },
-    agreed: words ? { info, marketing, ...words, ...((info || marketing) && { ip: h.get('cf-connecting-ip') ?? '', browser: clean(h.get('user-agent'), 200) }) } : null,
+    agreed: words ? { info, marketing, ...(words.texts.aiCalls && { aiCalls }), ...words, ...((info || marketing || aiCalls) && { ip: h.get('cf-connecting-ip') ?? '', browser: clean(h.get('user-agent'), 200) }) } : null,
   }
   const [added] = await env.DB.batch([
     env.DB.prepare(`insert into events (kind, token, at, data) select 'form', ?1, ?2, ?3 where not exists (select 1 from events where token = ?1 and kind = 'form') and (?4 is null or (${WAITING} = ?5) < ?4)`).bind(g.id, Date.now(), JSON.stringify(news), doc.limit ? doc.limit - (doc.taken ?? 0) : null, doc.id),
@@ -152,7 +153,7 @@ async function plainPost(request: Request, env: Env, doc: FormDoc, api: string):
     }
     answers[f.id] = kept[f.id].map(k => k.id)
   }
-  const id = UUID.test(text('id')) ? text('id') : crypto.randomUUID(), ticked = { info: text('info') === 'yes', marketing: text('marketing') === 'yes' }, from = request.headers.get('referer') ?? ''
+  const id = UUID.test(text('id')) ? text('id') : crypto.randomUUID(), ticked = { info: text('info') === 'yes', marketing: text('marketing') === 'yes', ...(doc.texts?.aiCalls && { aiCalls: text('ai_calls') === 'yes' }) }, from = request.headers.get('referer') ?? ''
   const said: Said = Object.keys(wrong).length ? { ok: false, status: 422, error: 'Check the fields that are marked.', errors: wrong }
     : await receive(request, env, doc, { id, ticket: text('ticket'), extra: text('extra'), answers, ...ticked, words: { said: text('said'), seal: text('seal') }, timezone: '', seconds: 0, visit: { page: from || new URL(request.url).origin } })
   if (said.ok) return html(request, doc, { api, end: { id: said.end, score: said.score, most: said.most } })
@@ -183,7 +184,7 @@ export async function forms(request: Request, env: Env, _ctx: Ctx, path: string)
     const g = await readJson<Record<string, unknown>>(request, 200_000)
     if (!g || typeof g !== 'object' || Array.isArray(g) || !g.answers || typeof g.answers !== 'object') return problem(ODD)
     const answers = Object.fromEntries(Object.entries(g.answers).filter(([, v]) => typeof v === 'string' || (Array.isArray(v) && v.every(x => typeof x === 'string')))) as Answers
-    const said = await receive(request, env, doc, { id: String(g.id), ticket: g.ticket, extra: g.extra, answers, info: g.info === true, marketing: g.marketing === true, words: { said: g.said, seal: g.seal }, timezone: g.timezone, seconds: g.seconds, visit: g.visit })
+    const said = await receive(request, env, doc, { id: String(g.id), ticket: g.ticket, extra: g.extra, answers, info: g.info === true, marketing: g.marketing === true, aiCalls: g.aiCalls === true, words: { said: g.said, seal: g.seal }, timezone: g.timezone, seconds: g.seconds, visit: g.visit })
     return said.ok ? json(said) : problem(said.error, said.status, { code: said.code, ticket: said.ticket, errors: said.errors })
   }
   const closed = await shutBecause(env, doc)
