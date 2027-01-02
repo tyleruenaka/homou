@@ -65,7 +65,15 @@ Leave that window open while you use the CRM. Closing it stops the CRM. The addr
 
 The first time, it asks for your name, email and website, what you want to keep track of and where it should run, and offers to fill itself with made-up people. You can skip everything except your email. What is left is listed on **Home**, under **Get set up**. Hidden that list? **Settings > Data > Show it on Home**.
 
-Your computer can show new messages, calls and reminders while you are in another window: click the bell at the top left, then **Turn on**. Which ones, you choose under **Settings > My profile > Notices**. In a browser the CRM has to stay open in a tab. The app does it by itself, also with its window closed. The app and a browser tab open at the same time both show them.
+Your computer can show new messages, calls and reminders while you are in another window: click the bell at the top left, then **Turn on**. Which ones, you choose under **Settings > Notifications**, also what comes by email and by SMS. In a browser the CRM has to stay open in a tab. The app does it by itself, also with its window closed. The app and a browser tab open at the same time both show them.
+
+**On your phone** they come like those of any other app, also while the CRM is closed. The CRM has to run online for that.
+
+1. Open the address of your CRM on your phone and sign in.
+2. Add it to your home screen: in Safari tap **Share**, then **Add to Home Screen**. In Chrome it is in the menu.
+3. Open it from there, go to **Settings > Notifications** and tap **Turn on** next to your phone.
+
+An iPhone needs iOS 16.4 or newer. After 14 days without opening the CRM, or 30 days at most, a phone has to sign in again, and gets no notifications until then.
 
 ## Claude
 

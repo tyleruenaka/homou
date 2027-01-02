@@ -22,11 +22,11 @@ const TRIGGER_MENU: TriggerDef[] = TRIGGERS.filter(t => !t.hidden).flatMap(t => 
 
 /** "Wait for reply", for a teammate. */
 export const WAIT_TEAMMATE = 'wait_teammate'
-const WAIT_DOES = 'Pause until a teammate texts, emails or calls them, or time runs out', TELL_DOES = 'Tell teammates in the CRM and by email', ASSIGN_DOES = "Make the contact yours, or nobody's"
+const WAIT_DOES = 'Pause until a teammate texts, emails or calls them, or time runs out', ASSIGN_DOES = "Make the contact yours, or nobody's"
 /** What a step does, where it says something else with a team. */
-export const teamSays = (s: WorkflowStep, team: boolean) => (s.type === 'create_task' && s.config.type === 'call' && team ? 'Puts them on the list of calls under Tasks' : s.type === 'wait_reply' && s.config.from === 'teammate' ? WAIT_DOES : s.type === 'notify_me' && s.config.to ? TELL_DOES : s.type === 'assign' && !team ? ASSIGN_DOES : undefined)
+export const teamSays = (s: WorkflowStep, team: boolean) => (s.type === 'create_task' && s.config.type === 'call' && team ? 'Puts them on the list of calls under Tasks' : s.type === 'wait_reply' && s.config.from === 'teammate' ? WAIT_DOES : s.type === 'assign' && !team ? ASSIGN_DOES : undefined)
 const SOLO_MENU: StepDef[] = STEP_MENU.flatMap(s => (s.type === 'delete_contact' ? [...teamSteps(false).map(t => ({ ...t, description: ASSIGN_DOES, group: s.group })), s] : [s]))
-const TEAM_MENU: StepDef[] = STEP_MENU.flatMap(s => (s.type === 'notify_me' ? [{ ...s, label: 'Notify', description: TELL_DOES }] : s.type === 'wait_reply' ? [s, { ...s, type: WAIT_TEAMMATE, label: 'Wait for a teammate', description: WAIT_DOES, icon: 'user-check' }] : s.type === 'delete_contact' ? [s, ...TEAM_STEPS] : [s]))
+const TEAM_MENU: StepDef[] = STEP_MENU.flatMap(s => (s.type === 'wait_reply' ? [s, { ...s, type: WAIT_TEAMMATE, label: 'Wait for a teammate', description: WAIT_DOES, icon: 'user-check' }] : s.type === 'delete_contact' ? [s, ...TEAM_STEPS] : [s]))
 
 /** A trigger by the name it was picked under. */
 export const nameOfTrigger = (t: WorkflowTrigger) => (t.type === 'call_ended' && t.config.status === 'picked' ? TRIGGER_MENU.find(d => d.type === CALL_RESULT) : triggerDef(t.type))
@@ -44,7 +44,7 @@ function Choice({ def, prefix = '', onPick }: { def: StepDef | TriggerDef; prefi
 /** Other words people know these by. */
 const ALSO: Record<string, string> = {
   assign: 'owner round robin assigned user share distribute remove unassign', followers: 'follow add remove contact', assigned_changed: 'owner assigned user', teammate_answered: 'reply response staff', wait_teammate: 'response time sla reply',
-  send_sms: 'sms message', ai_call: 'bluebox phone voice call dial ai', notify_me: 'internal notification alert', wait: 'delay pause sleep', if_else: 'condition branch', split: 'a/b test', ai_decide: 'classify intent branch', ai_extract: 'parse', ai_research: 'search google internet browse website find enrich company news linkedin perplexity', ask_opened: 'opens tracking if else yes no', create_opportunity: 'deal', move_opportunity: 'deal stage', opportunity_status: 'deal opportunity',
+  send_sms: 'sms message', ai_call: 'bluebox phone voice call dial ai', notify_me: 'notify me alert email sms teammates admins bell push', wait: 'delay pause sleep', if_else: 'condition branch', split: 'a/b test', ai_decide: 'classify intent branch', ai_extract: 'parse', ai_research: 'search google internet browse website find enrich company news linkedin perplexity', ask_opened: 'opens tracking if else yes no', create_opportunity: 'deal', move_opportunity: 'deal stage', opportunity_status: 'deal opportunity',
   update_fields: 'edit contact', set_value: 'math number text date', webhook: 'http api zapier', customer_replied: 'reply message received inbound text email sms', call_ended: 'missed call voicemail', call_task: 'phone dial ring manual', call_result: 'disposition outcome answered booked interested', wait_call: 'disposition outcome result answered phone', status_changed: 'opportunity deal status', stale_opportunity: 'deal stale', opportunity_created: 'deal', stage_changed: 'deal pipeline', form_submitted: 'survey quiz submission lead website', manual: 'by hand', schedule: 'daily weekly time',
 }
 /** Names that start with what was typed come first, then other words in the name, then the rest. */

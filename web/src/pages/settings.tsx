@@ -11,6 +11,7 @@ import { ConnectionSettings } from '@/features/settings/connections'
 import { DataSettings } from '@/features/settings/data'
 import { FieldSettings } from '@/features/settings/fields'
 import { KnowledgeSettings } from '@/features/settings/knowledge'
+import { NotificationSettings } from '@/features/settings/notifications'
 import { PhoneNumbers } from '@/features/settings/phone-numbers'
 import { PipelineSettings } from '@/features/settings/pipelines'
 import { ProfileSettings } from '@/features/settings/profile'
@@ -26,7 +27,7 @@ import { useAccount, useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const SCREENS: Record<string, ComponentType> = {
-  profile: ProfileSettings, business: BusinessSettings, team: TeamSettings, connections: ConnectionSettings, phone: PhoneNumbers, appearance: AppearanceSettings, tags: TagSettings, segments: SegmentSettings, projects: ProjectSettings, fields: FieldSettings, values: ValueSettings, pipelines: PipelineSettings, calendars: CalendarSettings, templates: TemplateSettings, widget: WidgetSettings, ai: AiSettings, knowledge: KnowledgeSettings, 'api-mcp': ApiMcpSettings, data: DataSettings,
+  profile: ProfileSettings, notifications: NotificationSettings, business: BusinessSettings, team: TeamSettings, connections: ConnectionSettings, phone: PhoneNumbers, appearance: AppearanceSettings, tags: TagSettings, segments: SegmentSettings, projects: ProjectSettings, fields: FieldSettings, values: ValueSettings, pipelines: PipelineSettings, calendars: CalendarSettings, templates: TemplateSettings, widget: WidgetSettings, ai: AiSettings, knowledge: KnowledgeSettings, 'api-mcp': ApiMcpSettings, data: DataSettings,
 }
 /** Details about yourself stood under Your business once. Links from before still arrive. */
 const MOVED = ['#ownerName', '#ownerEmail', '#ownerPhone', '#signature']

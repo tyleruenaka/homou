@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isWebLink, REMINDER_CHANNELS } from './booking.ts'
 import { EMAIL_STATUSES, INTERESTS } from './campaigns.ts'
-import { RIGHTS, isPhone, type Right } from './team.ts'
+import { NOTICE_KINDS, RIGHTS, isPhone, type Right } from './team.ts'
 import { isWorkspaceId } from './workspaces.ts'
 
 /** Input rules shared by the API routes and the AI tools, so both accept exactly the same thing. */
@@ -194,11 +194,13 @@ export const emailsInput = z.array(z.object({
 const email = z.string().trim().toLowerCase().max(320).pipe(z.email('That is not an email address'))
 const role = z.enum(['owner', 'admin', 'member']), sees = z.enum(['all', 'open', 'own']), rights = z.partialRecord(z.enum(Object.keys(RIGHTS) as [Right, ...Right[]]), z.boolean())
 const notice = z.object({ crm: z.boolean(), email: z.boolean(), text: z.boolean(), computer: z.boolean() }).partial()
+const PUSH_SERVICES = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/
+export const pushInput = z.object({ endpoint: z.url({ protocol: /^https$/, hostname: PUSH_SERVICES, error: 'This browser gets its notifications from a service the CRM does not know' }).max(2_000), keys: z.object({ p256dh: z.string().regex(/^[\w-]{87}$/), auth: z.string().regex(/^[\w-]{22}$/) }), again: z.boolean().optional() })
 /** What somebody changes about themselves. */
 export const meInput = z.object({
   name: z.string().trim().min(1, 'A name is needed').max(200), email: email.nullable(), phone: maybe, title: maybe, color, photoId: id.nullable(), signature: text.nullable(), timezone: zone.nullable(), locale: z.string().max(35).nullable(),
   hours: z.partialRecord(day, z.array(z.object({ start: hhmm, end: hhmm })).max(10)).nullable(), daysOff: z.array(z.object({ from: dayText, to: dayText, /** Works then, at these hours. Without them it is a day off. */ hours: z.array(z.object({ start: hhmm, end: hhmm }).refine(h => h.start < h.end, 'The end must be after the start')).min(1).max(5).optional() }).refine(d => d.to >= d.from, 'The last day must be after the first')).max(200), awayUntil: ms.nullable(),
-  number: short.nullable(), mailboxId: id.nullable(), ringInHours: z.boolean(), notices: z.partialRecord(z.enum(['given', 'message', 'task', 'meeting', 'mention', 'question', 'trouble', 'summary']), notice),
+  number: short.nullable(), mailboxId: id.nullable(), ringInHours: z.boolean(), notices: z.partialRecord(z.enum(NOTICE_KINDS), notice),
 }).partial()
 /** What an admin changes about somebody. `ringPhone` costs money, so only an owner may. */
 export const personInput = meInput.extend({ role, sees, rights, ringPhone: z.boolean(), aiCapUsd: z.number().min(0).max(100_000).nullable() }).partial()

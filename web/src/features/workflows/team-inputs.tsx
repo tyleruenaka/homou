@@ -29,15 +29,15 @@ function useTeammateFields(stepId: string | undefined): Option[] {
 
 /** `one`: a single person. Left out, that is the assigned one. Several from before there was a team are whoever made the automation. */
 /** `none`: it can also be nobody at all. */
-export function WhoInput({ id, value, onChange, one, none, stepId }: { id?: string; value: Who | undefined; onChange: (who: Who | undefined) => void; one?: boolean; none?: boolean; stepId?: string }) {
+export function WhoInput({ id, value, onChange, one, none, stepId, custom }: { id?: string; value: Who | undefined; onChange: (who: Who | undefined) => void; one?: boolean; none?: boolean; stepId?: string; custom?: { label: string; on: boolean; pick: () => void } }) {
   const { graph, workflowId } = useBuilder(), scopes = scopesFor(graph, { stepId }), fields = useTeammateFields(stepId), { data: workflow } = useWorkflow(workflowId), alone = !useTeam().length, now: Who = value ?? (one ? { kind: 'assigned' } : { kind: 'members', ids: [workflow?.memberId ?? FIRST_ID] })
   const options: Option[] = [
     ...(none ? [{ value: 'none', label: 'Nobody' }] : []), { value: 'assigned', label: 'The assigned person' }, { value: 'members', label: alone ? 'You' : one ? 'A teammate' : 'Certain teammates' },
     ...(scopes.includes('opportunity') ? [{ value: 'deal', label: 'The person of the opportunity' }] : []), ...(scopes.includes('appointment') && !alone ? [{ value: 'host', label: 'The person of the meeting' }] : []),
-    ...fields, ...(one ? [] : [{ value: 'followers', label: 'Followers' }, { value: 'admins', label: 'Admins' }]),
+    ...fields, ...(one ? [] : [{ value: 'followers', label: 'Followers' }, { value: 'admins', label: 'Admins' }]), ...(custom ? [{ value: 'custom', label: custom.label }] : []),
   ]
-  const pick = (v: string) => onChange(v === 'none' ? undefined : v.startsWith(FIELD) ? { kind: 'field', path: v.slice(FIELD.length) } : v === 'members' ? { kind: 'members', ids: alone ? [FIRST_ID] : [] } : { kind: v as 'assigned' })
-  if (none && !value) return <Options id={id} value="none" options={options} onChange={pick} />
+  const pick = (v: string) => v === 'custom' ? custom!.pick() : onChange(v === 'none' ? undefined : v.startsWith(FIELD) ? { kind: 'field', path: v.slice(FIELD.length) } : v === 'members' ? { kind: 'members', ids: alone ? [FIRST_ID] : [] } : { kind: v as 'assigned' })
+  if (custom?.on || (none && !value)) return <Options id={id} value={custom?.on ? 'custom' : 'none'} options={options} onChange={pick} />
   return (
     <div className="space-y-2">
       <Options id={id} value={now.kind === 'field' ? FIELD + now.path : now.kind === 'everyone' ? 'members' : now.kind} options={options} onChange={pick} />
@@ -45,6 +45,12 @@ export function WhoInput({ id, value, onChange, one, none, stepId }: { id?: stri
       {!one && (now.kind === 'members' || now.kind === 'everyone') && <PeopleSelect value={now.kind === 'members' ? now.ids : 'everyone'} onChange={ids => onChange(ids === 'everyone' ? { kind: 'everyone' } : { kind: 'members', ids })} />}
     </div>
   )
+}
+
+export function NotifyTo({ id, config, set, stepId }: { id?: string; config: Record<string, any>; set: (patch: Record<string, any>) => void; stepId?: string }) {
+  const alone = !useTeam().length, label = { email: 'Custom email', sms: 'Custom number' }[config.type as string], custom = label ? { label, on: !!config.custom, pick: () => set({ custom: true }) } : undefined
+  if (alone) return <Options id={id} value={config.custom ? 'custom' : 'you'} options={[{ value: 'you', label: 'You' }, ...(label ? [{ value: 'custom', label }] : [])]} onChange={v => set({ custom: v === 'custom' || undefined })} />
+  return <WhoInput id={id} value={config.to} onChange={to => set({ to, custom: undefined })} stepId={stepId} custom={custom} />
 }
 
 export function GiveInput({ id, value: v, onChange, stepId }: { id?: string; value: Give | undefined; onChange: (to: Give) => void; stepId?: string }) {

@@ -5,7 +5,7 @@ import type { z } from 'zod'
 import type { addPeopleInput, intoWorkspaceInput, meInput, personInput, teamSettingsInput } from '../../shared/inputs.ts'
 import { nameFromEmail, type Cover, type MeNow } from '../../shared/people.ts'
 import { addressedTo, type PersonWorkspace } from '../../shared/workspaces.ts'
-import { COLORS, FIRST_ID, MEMBER_RIGHTS, RIGHTS, isPhone, type AssignWhat, type Give, type MemberView, type Right, type Ring, type TeamSettings, type Todo } from '../../shared/team.ts'
+import { COLORS, FIRST_ID, MEMBER_RIGHTS, RIGHTS, isPhone, mergeNotices, type AssignWhat, type Give, type MemberView, type Right, type Ring, type TeamSettings, type Todo } from '../../shared/team.ts'
 import { appointments, assignLog, contacts, db, files, links, mailboxes, memberLogins, members, notifications, numbers, sessions, tasks, turns } from '../db/index.ts'
 import * as schema from '../db/schema.ts'
 import { pageFor, teamAddress } from '../lib/address.ts'
@@ -66,6 +66,7 @@ export function meView(who: Person, door: 'home' | 'team', as: Person | null): M
 /** Written the way everything else is, and nobody twice. */
 function tidy(id: string, { email, phone, ...patch }: z.infer<typeof personInput>) {
   const out: Partial<Person> = patch
+  if (patch.notices) out.notices = mergeNotices(memberOf(id)?.notices ?? {}, patch.notices)
   if (email !== undefined) {
     out.email = normalizeEmail(email)
     if (out.email && emailTaken(out.email, id)) throw new AppError('Somebody in your team already has that email address', { status: 409, code: 'duplicate' })

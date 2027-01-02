@@ -31,7 +31,6 @@ import { homeCalendar } from '../providers/google-calendar.ts'
 import { searchStatus } from '../providers/perplexity.ts'
 import { logCall } from '../providers/twilio-calls.ts'
 import { listAccounts } from '../services/accounts.ts'
-import { notify } from '../services/activity.ts'
 import { assign, follow, followersOf, unfollow } from '../services/assign.ts'
 import { bookingLinks } from '../services/booking.ts'
 import { dayEnd, hasTime, listResults, resultHeld, sayResult } from '../services/call-results.ts'
@@ -61,6 +60,7 @@ import { setFields, writableFields } from './fields.ts'
 import { isAhead, locate } from './graph.ts'
 import { admission, endPerson, stillIn } from './people.ts'
 import { DAY, dueAfter, HOUR, MINUTE, opening, PRACTICE_DAY } from './plan.ts'
+import { notifyStep } from './notify.ts'
 import { alertOnce, clearAlert, dealOf, findPerson, getRun, getWorkflow, saveRun, stepName, varsOf, type Vars } from './runs.ts'
 import { answerSince, called, give, holds, names, personFor, toldAbout, yesOf } from './team.ts'
 import { rawValue, renderHtml, renderPrompt, toNumber } from './text.ts'
@@ -315,7 +315,7 @@ async function ask<T>(c: Visit, call: () => Promise<T>): Promise<{ answer: T } |
     return { hold: { until, what: `for AI. ${err.message.replace(/\.$/, '')}. Trying again ${sayWhen(until)}`, state: { ...c.state, aiSince: since, aiOff: aiOff(), label: 'Waiting for AI' } } }
   }
 }
-const idsOf = (c: Visit) => ({ contactId: c.run.contactId, opportunityId: c.run.opportunityId, appointmentId: c.run.appointmentId, messageId: c.vars.messageId })
+export const idsOf = (c: Visit) => ({ contactId: c.run.contactId, opportunityId: c.run.opportunityId, appointmentId: c.run.appointmentId, messageId: c.vars.messageId })
 function aiCall(c: Visit, instructions: string) {
   const about = c.run.contactId ? describeContact(idsOf(c), { conversation: !!c.config.includeConversation, notes: !!c.config.includeNotes }) : ''
   const knowledge = isSwitchedOn(c.config, 'includeKnowledge') && [c.run.contactId ? lastWords(c.run.contactId) : '', String(c.config.prompt ?? '').replace(/\{\{[^}]*\}\}/g, ' ')]
@@ -708,13 +708,6 @@ export const cannotRepeat = (step: WorkflowStep) => ['ai_agent', 'ai_call'].incl
 // ---- The list ----
 
 const tagNames = (ids: string[]) => { const all = listTags(); const found = ids.map(id => all.find(t => t.id === id)).filter(t => t != null); if (!found.length) throw new AppError('The tag it uses was deleted. Pick another one in this step.'); return found }
-/** A line in the bell of everybody it is for, and by email for whoever wants to be told of it that way. */
-function tell(c: Visit, title: string, body: string): Plan {
-  const { run, config } = c, { meant, told } = toldAbout(c.w, idsOf(c), config.to), who = told.length ? names(told) : 'the admins'
-  // Whoever does not see the contact hears nothing. It must not get lost because of that.
-  const why = told.length ? '' : meant.length ? `. ${names(meant)} ${meant.length > 1 ? 'do' : 'does'} not see this contact` : '. Nobody it is for is here'
-  return { would: `notify ${who}: ${title}${body ? `. ${body}` : ''}`, act: () => { notify(title, { to: told.length ? told : { kind: 'admins' }, kind: config.mail ? 'mention' : 'message', ...(!config.mail && { mail: false as const }), about: run.contactId, body: body || undefined, link: run.contactId ? `/contacts/${run.contactId}` : `/workflows/${run.workflowId}` }); return { detail: `Notified ${who}: ${title}${why}` } } }
-}
 const quoted = (names: string[]) => names.map(n => `"${n}"`).join(', ')
 const sayField = (path: string) => writableFields().get(path)?.label ?? path
 
@@ -785,11 +778,7 @@ export const HANDLERS: Record<string, (c: Visit) => Plan | Promise<Plan>> = {
   send_sms: c => message(c, 'sms'),
   ai_call: blueboxCall,
   send_email: c => (c.config.thread || c.paced || c.settings.email ? emailStep(c) : message(c, 'email')),
-  notify_me: c => {
-    const title = text(c, c.config.title), body = text(c, c.config.body)
-    if (!alone()) return tell(c, title, body)
-    return { would: `notify you: ${title}${body ? `. ${body}` : ''}`, act: () => { notify(title, { kind: 'message', body: body || undefined, link: c.run.contactId ? `/contacts/${c.run.contactId}` : `/workflows/${c.run.workflowId}` }); return { detail: `Notified you: ${title}` } } }
-  },
+  notify_me: c => notifyStep(c),
   add_comment: visit => {
     const c = resumed(visit), waits = waitsFor(c, missingTags(c.config.body ?? '', c.ctx))
     if (waits) return waits

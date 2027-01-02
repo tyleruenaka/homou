@@ -123,8 +123,8 @@ describe('the words of GoHighLevel', () => {
     const { StepPicker } = await import('../web/src/features/workflows/picker')
     await show(createElement(StepPicker, { onPick() {}, onPaste() {}, leaveOut: [] }))
     const items = () => [...document.querySelectorAll('[cmdk-item]')].map(o => o.querySelector('span > span')!.textContent), search = async (typed: string) => { const el = document.querySelector('input')!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, typed); el.dispatchEvent(new Event('input', { bubbles: true })) }); return items() }
-    expect(items()).toContain('Notify'); expect(items()).not.toContain('Notify me')
-    expect((await search('internal notification'))[0]).toBe('Notify'); expect((await search('remove assigned user'))[0]).toBe('Assign'); expect((await search('add contact followers'))[0]).toBe('Followers')
+    expect(items()).toContain('Internal notification')
+    expect((await search('notify me'))[0]).toBe('Internal notification'); expect((await search('remove assigned user'))[0]).toBe('Assign'); expect((await search('add contact followers'))[0]).toBe('Followers')
   })
 })
 it('shares out a long list of leads as one, so each of them hears of it once', async () => {

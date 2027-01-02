@@ -28,14 +28,14 @@ async function program(): Promise<Program> {
   const made = JSON.parse(fs.readFileSync(path.join(OUT, 'made.json'), 'utf8')) as Omit<Program, 'modules'> & { modules: string[] }
   return { ...made, modules: made.modules.map(name => ({ name, code: fs.readFileSync(path.join(OUT, name), 'utf8') })) }
 }
-const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', txt: 'text/plain', wasm: 'application/wasm', mp3: 'audio/mpeg', map: 'application/json' }
+const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', webmanifest: 'application/manifest+json', txt: 'text/plain', wasm: 'application/wasm', mp3: 'audio/mpeg', map: 'application/json' }
 type Screen = { path: string; hash: string; type: string; body: Buffer }
 /** Everything the browser loads besides the page itself, which the CRM hands out because it says who may come in. */
 function screens(): Screen[] {
   const dist = path.join(ROOT, 'dist'), names = fs.readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter(name => name !== 'index.html' && fs.statSync(path.join(dist, name)).isFile())
   return names.map(name => {
     const body = fs.readFileSync(path.join(dist, name)), end = path.extname(name).slice(1)
-    return { path: `/${name.replaceAll(path.sep, '/')}`, hash: createHash('sha256').update(body).update(end).digest('hex').slice(0, 32), type: TYPES[end] ?? 'application/octet-stream', body }
+    return { path: `/${name.replaceAll(path.sep, '/')}`, hash: createHash('sha256').update(body).update(TYPES[end] ?? end).digest('hex').slice(0, 32), type: TYPES[end] ?? 'application/octet-stream', body }
   })
 }
 const HEADERS = `/*

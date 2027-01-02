@@ -66,7 +66,7 @@ export function forgetLostSecrets() {
   if (lost.includes('phone') || lost.includes('google_tokens') || lost.some(name => name.startsWith('mailbox_secret_'))) setSetting('practice_mode', false)
   if (lost.includes('ai_key')) setSetting('ai', { ...getSetting<object>('ai'), mode: null, keyHint: null })
   if (ais.length) { const all = getSetting<{ companies: object }>('ai_companies'); setSetting('ai_companies', { ...all, companies: Object.fromEntries(Object.entries(all?.companies ?? {}).filter(([c]) => !ais.includes(c as CompanyKey))) }) }
-  notify(`Connect ${what.join(' and ')} again`, { body: 'The saved sign-ins cannot be read, because the hidden .key file that belongs to this data is missing.', link: '/settings/connections' })
+  if (what.length) notify(`Connect ${what.join(' and ')} again`, { body: 'The saved sign-ins cannot be read, because the hidden .key file that belongs to this data is missing.', link: '/settings/connections' })
 }
 
 const ACCOUNT_DEFAULTS: AccountSettings = {

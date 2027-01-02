@@ -1,18 +1,23 @@
-import { TriangleAlert, UserPlus, X } from 'lucide-react'
+import { FlaskConical, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import type { Give } from '@shared/team'
 import type { WorkflowStep, WorkflowTrigger } from '@shared/types'
 import { fieldsOf, stepDef, visible, type ConfigField } from '@shared/workflows'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
 import { TemplateMenu } from '@/features/conversations/template-menu'
 import { WaitingNotes } from '@/features/needs/line'
-import { useWaiting } from '@/features/needs/use-need'
+import { useNeed, useWaiting } from '@/features/needs/use-need'
 import { OfferHint } from '@/features/phone/offer-hint'
 import { BranchEditor } from './branches'
 import { StepIcon, StepMenu, TriggerMenu } from './cards'
+import { api, showError } from '@/lib/api'
+import { phoneText } from '@/lib/format'
 import { useTeam } from '@/lib/queries'
 import { useBuilder } from './context'
+import { usePreviewContact } from './data'
 import { stepTitle } from './describe'
 import { EmailPanel } from './email-panel'
 import { find, updateStep, updateTrigger } from './graph'
@@ -24,7 +29,7 @@ import { TextPreview, TryIt } from './preview'
 
 /** Settings most people never touch. They stay folded away until one of them is changed. */
 const MORE = new Set(['model', 'maxWords', 'includeConversation', 'includeNotes', 'includeKnowledge', 'fallback', 'headers', 'priority', 'duplicates', 'ifPassed', 'input', 'deal'])
-const folded = (type: string, f: ConfigField) => (type === 'send_sms' && f.key === 'fileIds') || MORE.has(f.key) && !(f.key === 'input' && type !== 'ai_decide')
+const folded = (type: string, f: ConfigField) => (type === 'send_sms' && f.key === 'fileIds') || (type === 'notify_me' && ['cc', 'bcc', 'fileIds'].includes(f.key)) || MORE.has(f.key) && !(f.key === 'input' && type !== 'ai_decide')
 /** Below the text, where they are found. */
 const below = (f: ConfigField) => f.input === 'toggle' || f.key === 'fromNumbers' || f.key === 'about' || f.key === 'askWho'
 
@@ -51,6 +56,16 @@ function Frame({ icon, title, menu, description, id, fields, noted, children }: 
   )
 }
 
+function TestNotification({ stepId, by }: { stepId: string; by: 'email' | 'sms' }) {
+  const { workflowId, draft, problems } = useBuilder(), { contact } = usePreviewContact(), need = useNeed(by === 'email' ? 'email' : 'texts'), [busy, setBusy] = useState(false)
+  const send = async () => {
+    setBusy(true)
+    try { await draft.flush(); const { to } = await api.post<{ to: string }>(`/workflows/${workflowId}/test-notification`, { stepId, contactId: contact?.id }); toast(`Sent to ${by === 'sms' ? phoneText(to) : to}`) } catch (err) { showError(err) }
+    setBusy(false)
+  }
+  return <Button variant="ghost" size="sm" className="-ml-2 font-normal text-muted-foreground" disabled={busy || problems.has(stepId)} onClick={need.or(() => void send())}>{busy ? <Spinner /> : <FlaskConical />}Send me a test</Button>
+}
+
 const SKIP_AWAY: ConfigField = { key: 'skipAway', label: 'Leave out who is away', input: 'toggle' }
 function StepPanel({ step }: { step: WorkflowStep }) {
   const b = useBuilder(), def = stepDef(step.type), team = useTeam().length > 0, to = step.type === 'assign' ? step.config.to as Give | undefined : undefined
@@ -58,7 +73,9 @@ function StepPanel({ step }: { step: WorkflowStep }) {
   const fields = def ? fieldsOf(def, team).filter(f => visible(f, step.config) && !(f.key === 'onlyFree' && to?.kind === 'nobody')) : [], main = fields.filter(f => !folded(step.type, f)), more = fields.filter(f => folded(step.type, f))
   const [templates, setTemplates] = useState(false), text = step.type === 'send_sms', waiting = useWaiting(text ? step.config.body ?? '' : '')
   const pickTemplate = text && <TemplateMenu channel="sms" open={templates} onOpenChange={setTemplates} onClosed={() => {}} onPick={t => set({ body: t.body })} />
-  const input = (f: ConfigField, i: number) => <ConfigInput key={f.key} field={f} config={step.config} set={set} at={{ stepId: step.id }} action={i ? undefined : pickTemplate || undefined} />
+  const by = step.type === 'notify_me' ? step.config.type : undefined, notice: 'email' | 'sms' | undefined = by === 'email' || by === 'sms' ? by : undefined
+  const noticeTemplate = notice && <TemplateMenu channel={notice} open={templates} onOpenChange={setTemplates} onClosed={() => {}} onPick={t => set(notice === 'sms' ? { message: t.body } : { html: t.body, ...(t.subject && { subject: t.subject }) })} />
+  const input = (f: ConfigField, i: number) => <ConfigInput key={f.key} field={f} config={step.config} set={set} at={{ stepId: step.id }} action={(['html', 'message'].includes(f.key) && noticeTemplate) || (i ? undefined : pickTemplate || undefined)} />
   return (
     <Frame id={step.id} fields={fields} noted={text} icon={<StepIcon type={step.type} icon={stepIcon(step)} />} menu={<StepMenu step={step} />} description={text ? undefined : `${(teamSays(step, team) ?? (step.type === 'create_task' && step.config.type === 'call' ? CALL_TASK_DOES : def?.description)) ?? 'This step is no longer supported.'}.`.replace('..', '.')}
       title={<Input aria-label="Step name" value={step.name ?? ''} placeholder={stepTitle(step, b.graph, b.names)} maxLength={120} onChange={e => b.draft.edit(g => updateStep(g, step.id, s => ({ ...s, name: e.target.value || undefined })), `${step.id}.name`)} className="h-7 border-transparent bg-transparent px-1.5 font-medium shadow-none placeholder:text-foreground hover:border-input not-focus:truncate dark:bg-transparent" />}>
@@ -70,6 +87,7 @@ function StepPanel({ step }: { step: WorkflowStep }) {
       {text && <TextPreview step={step} />}
       {text && main.map((f, i) => below(f) && <Fragment key={f.key}>{input(f, i)}{f.key === 'about' && <OfferHint text={step.config.body ?? ''} offer={step.config.about === 'offer'} onMark={() => set({ about: 'offer' })} />}</Fragment>)}
       {def?.ai && <TryIt step={step} />}
+      {notice && <TestNotification stepId={step.id} by={notice} />}
       {more.length > 0 && (
         <More startOpen={more.some(f => JSON.stringify(step.config[f.key] ?? f.default ?? '') !== JSON.stringify(f.default ?? '')) || (to?.kind === 'shared' && !to.skipAway)}>
           {to?.kind === 'shared' && <ConfigInput field={SKIP_AWAY} config={{ skipAway: to.skipAway }} set={p => set({ to: { ...to, ...p } })} at={{ stepId: step.id }} />}

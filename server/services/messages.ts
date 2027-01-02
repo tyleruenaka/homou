@@ -616,7 +616,7 @@ function keepCall(input: CallInput & { id?: string }, gone: boolean): Call {
       db.update(conversations).set({ unread: sql`${conversations.unread} + 1` }).where(eq(conversations.id, message.conversationId)).run()
       newsFor(message.conversationId, message.createdAt)
       const { name, assignedId } = getContact(contactId), box = numberOwner(row.toNumber), link = `/conversations/${message.conversationId}`
-      if (missed) notify(`${label} from ${name}`, { link, group: 'calls', who: name, ...forWhom(contactId, box) })
+      if (missed) notify(`${label} from ${name}`, { link, group: 'calls', who: name, ...forWhom(contactId, box), kind: 'call' })
       else {
         // Whoever talked with them knows. Whose customer or number it is does not.
         const to = who({ kind: 'members', ids: [box, assignedId].filter(id => id != null && id !== row.memberId) as string[] })

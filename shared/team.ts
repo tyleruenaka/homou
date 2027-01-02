@@ -78,10 +78,20 @@ export type CalendarTeam = {
   keepPerson: boolean
   guestPicks: boolean
 }
-export type NoticeKind = 'given' | 'message' | 'task' | 'meeting' | 'mention' | 'question' | 'trouble' | 'summary'
-export type Notices = Partial<Record<NoticeKind, { crm?: boolean; email?: boolean; text?: boolean; computer?: boolean }>>
+export const NOTICE_KINDS = ['given', 'message', 'call', 'form', 'task', 'meeting', 'soon', 'mention', 'automation', 'question', 'trouble', 'summary'] as const
+export type NoticeKind = (typeof NOTICE_KINDS)[number]
+export type NoticeWay = 'crm' | 'computer' | 'email' | 'text'
+export type Notices = Partial<Record<NoticeKind, Partial<Record<NoticeWay, boolean>>>>
 /** What comes by email as well until somebody changes it. Everything is under the bell, and nothing goes to a phone by itself. */
-export const MAILED: readonly NoticeKind[] = ['given', 'message', 'mention', 'meeting', 'summary']
+const MAILED: readonly NoticeKind[] = ['given', 'message', 'call', 'form', 'mention', 'automation', 'meeting', 'soon', 'summary']
+const WAS_PART_OF: Partial<Record<NoticeKind, NoticeKind>> = { call: 'message', form: 'message', automation: 'message', soon: 'meeting' }
+export const mergeNotices = (was: Notices, next: Notices): Notices => ({ ...was, ...Object.fromEntries(Object.entries(next).map(([kind, ways]) => [kind, { ...was[kind as NoticeKind], ...ways }])) })
+export function wantsNotice(notices: Notices, kind: NoticeKind, way: NoticeWay, alone: boolean): boolean {
+  const before = kind === 'automation' && way === 'email' ? 'mention' : WAS_PART_OF[kind], chosen = notices[kind]?.[way] ?? (before && notices[before]?.[way])
+  if (chosen !== undefined) return chosen
+  if (way === 'computer') return wantsNotice(notices, kind, 'crm', alone)
+  return way === 'crm' ? !(alone && kind === 'summary') : way === 'email' && !alone && MAILED.includes(kind)
+}
 
 export type AssignWhat = 'contacts' | 'companies' | 'opportunities' | 'tasks' | 'appointments'
 /** A row that was changed along with it: only the columns that are different, as they were and as they are now. Null: it was not there before, or is not there any more. */

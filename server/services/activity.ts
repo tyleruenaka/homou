@@ -4,7 +4,7 @@ import type { Activity } from '../../shared/types.ts'
 import { activities, aiRuns, db, hiddenFrom, notifications } from '../db/index.ts'
 import { changed, currentActor } from '../lib/bus.ts'
 import { byHundreds } from '../lib/parts.ts'
-import { alone, eyesOf, isAdmin, isHere, memberOf, team, wants, who as whom } from './members.ts'
+import { alone, eyesOf, firstPerson, isAdmin, isHere, memberOf, team, wants, type Person, who as whom } from './members.ts'
 
 type Entry = Pick<Activity, 'type' | 'title'> & Partial<Pick<Activity, 'contactId' | 'companyId' | 'opportunityId' | 'meta' | 'createdAt'>>
 /** Adds a line to the timeline, credited to whoever is acting right now, and to the teammate behind it. */
@@ -86,15 +86,16 @@ type Notice = {
   mail?: false
 }
 /** What somebody did does not come back to them as news. That it went wrong, or that they are asked something, does. */
-const NOT_OWN: NoticeKind[] = ['given', 'message', 'task', 'meeting', 'mention']
+const NOT_OWN: NoticeKind[] = ['given', 'message', 'call', 'form', 'task', 'meeting', 'soon', 'mention']
 /** One line in the bell of everybody it is for. Alone it is one line, as always. */
 export function notify(title: string, { to, kind = 'trouble', about, mail, ...opts }: Notice = {}) {
-  if (alone()) add(null, title, { ...opts, kind })
+  const tell = (p: Person, memberId: string | null) => add(memberId, title, { ...opts, kind, mail: mail !== false && wants(p, kind, 'email') ? 'due' : null, ...(!wants(p, kind, 'crm') && { readAt: Date.now() }) })
+  if (alone()) tell(firstPerson(), null)
   else {
     const { actor, by } = currentActor(), meant = !to ? null : Array.isArray(to) ? whom({ kind: 'members', ids: to }) : whom(to, { contactId: about })
     // With nobody there to hear it, whoever looks after the team does.
     const all = team().filter(p => isHere(p) && (meant?.length ? meant.includes(p.id) : isAdmin(p)))
-    for (const p of all) if (!(actor === 'me' && by === p.id && NOT_OWN.includes(kind)) && (!about || !hiddenFrom([about], eyesOf(p)))) add(p.id, title, { ...opts, kind, mail: mail !== false && wants(p, kind, 'email') ? 'due' : null, ...(!wants(p, kind, 'crm') && { readAt: Date.now() }) })
+    for (const p of all) if (!(actor === 'me' && by === p.id && NOT_OWN.includes(kind)) && (!about || !hiddenFrom([about], eyesOf(p)))) tell(p, p.id)
   }
   changed('notifications')
 }
@@ -110,7 +111,7 @@ function add(memberId: string | null, title: string, { group, who = '', ...opts 
   else {
     db.delete(notifications).where(inArray(notifications.id, [...g.lines.values()].map(l => l.id))).run()
     g.lines.set(key, { id: '', who })
-    g.all = put({ ...summed(group, g), link: GROUPS[group].link, kind: opts.kind })
+    g.all = put({ ...summed(group, g), link: GROUPS[group].link, kind: opts.kind, mail: opts.mail })
   }
 }
 /** Takes a line out of its group in every bell, because there is something better to say about it. Returns what it said, or null when there was none. */

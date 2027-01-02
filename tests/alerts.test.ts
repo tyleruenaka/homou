@@ -9,7 +9,7 @@ import type { Notification as Line } from '../shared/types'
 const { posted, told, saved } = vi.hoisted(() => ({ posted: [] as unknown[], told: [] as string[], saved: [] as any[] }))
 vi.mock('@/lib/api', async original => ({ ...await original<object>(), api: { get: () => new Promise(() => {}), post: async (_: string, body: unknown) => { posted.push(body) }, patch: async (_: string, body: unknown) => { saved.push(body); return new Promise(() => {}) } } }))
 Object.assign(window, { crmApp: { listen: () => {}, send: async (c: { do: string }) => { told.push(c.do) } } })
-const { queryClient, ME } = await import('../web/src/lib/queries'), { useAlerts } = await import('../web/src/features/command/alerts'), { NotificationsMenu } = await import('../web/src/features/command/notifications'), { ProfileSettings } = await import('../web/src/features/settings/profile')
+const { queryClient, ME, NEED_STATES } = await import('../web/src/lib/queries'), { useAlerts } = await import('../web/src/features/command/alerts'), { NotificationsMenu } = await import('../web/src/features/command/notifications'), { NotificationSettings } = await import('../web/src/features/settings/notifications')
 
 class Shown {
   static permission = 'granted'; static all: Shown[] = []
@@ -91,13 +91,23 @@ it('says so in the bell when the browser blocks them', async () => {
   expect(document.body.textContent).toContain('Your browser blocks alerts for this page')
   await news(line('Ben', 2)); expect(Shown.all).toEqual([])
 })
-it('has a place under My profile for somebody alone: turning it on, choosing what, and one to try', async () => {
-  Shown.permission = 'default'; me({ given: { email: false } }); await show(ProfileSettings)
-  const press = (name: string) => act(async () => { [...document.querySelectorAll<HTMLElement>('#notices button')].find(b => b.textContent!.startsWith(name))!.click(); await new Promise(r => setTimeout(r, 20)) })
-  expect(document.querySelector('#notices')!.textContent).not.toContain('Email me about')
-  await press('Turn on'); await press('Show one now'); await press('Show one now'); expect(says()).toEqual(['This is how it looks', 'This is how it looks'])
-  await act(async () => { document.querySelector<HTMLElement>('#notices [role=combobox]')!.click(); await new Promise(r => setTimeout(r, 20)) })
-  const options = [...document.querySelectorAll<HTMLElement>('[role=option]')]; expect(options.map(o => o.textContent)).toEqual(['Meetings', 'Messages and calls', 'Tasks due', 'Questions', 'Something stopped working'])
-  await act(async () => options[2].click())
-  expect(saved[0].notices).toMatchObject({ given: { email: false }, task: { computer: false }, message: { computer: true } })
+it('has a screen of its own in the settings: turning it on, one to try, and a box for each kind and way', async () => {
+  Shown.permission = 'default'; me({ message: { email: false } }); await show(NotificationSettings)
+  const press = (name: string) => act(async () => { [...document.querySelectorAll('button')].find(b => b.textContent!.startsWith(name))!.click(); await new Promise(r => setTimeout(r, 20)) })
+  const box = (name: string) => document.querySelector<HTMLElement>(`[role=checkbox][aria-label="${name}"]`)
+  await press('Turn on'); await press('Send a test'); await press('Send a test'); expect(says()).toEqual(['This is how it looks', 'This is how it looks'])
+  expect([...document.querySelectorAll('thead th')].map(h => h.textContent)).toEqual(['Notification', 'In-app', 'Push', 'Email', 'SMS'])
+  expect(box('Somebody mentions you, Push')).toBeNull(); expect(box('Something is assigned to you, Push')).toBeNull()
+  const row = (label: string) => ['In-app', 'Push', 'Email', 'SMS'].map(way => box(`${label}, ${way}`)!.getAttribute('aria-checked'))
+  expect(row('Missed calls and voicemail')).toEqual(['true', 'true', 'false', 'false']); expect(row('Daily summary')).toEqual(['false', 'false', 'false', 'false'])
+  await act(async () => { box('New messages and replies, Push')!.click(); await new Promise(r => setTimeout(r, 20)) })
+  expect(saved[0].notices).toEqual({ message: { computer: false } }); expect(row('Missed calls and voicemail')).toEqual(['true', 'false', 'false', 'false'])
+  queryClient.setQueryData(NEED_STATES.queryKey, { google: 'off', your_email: 'on' } as never)
+  await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+  await act(async () => { box('A task is due, Email')!.click(); await new Promise(r => setTimeout(r, 20)) }); expect(saved).toHaveLength(1)
+})
+it('shows mentions and what is assigned only in a team, with email on for what comes by email until somebody changes it', async () => {
+  me(); queryClient.setQueryData(ME.queryKey, old => old && { ...old, alone: false }); await show(NotificationSettings)
+  const on = (name: string) => document.querySelector(`[aria-label="${name}"]`)!.getAttribute('aria-checked')
+  expect([on('Somebody mentions you, Email'), on('Something is assigned to you, Email'), on('A task is due, Email'), on('Somebody mentions you, SMS')]).toEqual(['true', 'true', 'false', 'false'])
 })
