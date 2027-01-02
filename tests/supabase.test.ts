@@ -654,6 +654,19 @@ describe('offline, crashes and trouble', () => {
     await expectSame(a)
   })
 
+  it('does not take its own new start for somebody else, also when it was syncing that very moment', async () => {
+    const a = await openCopy(), seen = { left: false, asked: 0 }
+    a.contacts.createContact({ firstName: 'Ada' })
+    await a.connect()
+    await project.db.exec('drop schema crm cascade')
+    await a.go()
+    fake.trouble = path => { if (path.endsWith('sync_leave')) seen.left = true; else if (seen.left && path.endsWith('sync_about') && !seen.asked++) void a.engine.syncNow(); return null }
+    await a.sync.renew(token)
+    await a.engine.syncIdle()
+    expect([seen.left, a.sync.status()]).toMatchObject([true, { problem: null, phase: 'live', waiting: 0 }])
+    await expectSame(a)
+  })
+
   it('notices a database that was put back from a backup, and asks', async () => {
     const { a, b } = await pair()
     a.sqlite.pragma('wal_checkpoint(truncate)')

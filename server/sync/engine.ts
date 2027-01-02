@@ -375,15 +375,19 @@ async function cycle() {
   void syncFiles().catch(err => { if (!(err instanceof SupabaseError)) console.error('[supabase files]', err) })
   void tidyUp().catch(() => {})
 }
-let running: Promise<void> | null = null, next: Promise<void> | null = null
+let running: Promise<void> | null = null, next: Promise<void> | null = null, still = 0
 /** Always a round that starts after the call. One that is running may already be past what changed. */
 export function syncNow(): Promise<void> {
-  if (duty.asleep() || !link() || !access() || link()!.apart) return running ?? Promise.resolve()
+  if (still || duty.asleep() || !link() || !access() || link()!.apart) return running ?? Promise.resolve()
   if (!running) return (running = cycle().finally(() => { running = null }))
   return (next ??= running.catch(() => {}).then(() => { next = null; return syncNow() }))
 }
 /** Resolves once nothing is under way. */
 export const syncIdle = async () => { while (running || next) await (next ?? running)!.catch(() => {}) }
+export async function whileStill<T>(job: () => Promise<T>): Promise<T> {
+  still++
+  try { await syncIdle(); return await job() } finally { still-- }
+}
 
 const report = (err: unknown) => console.error('[supabase]', err)
 let soon: NodeJS.Timeout | undefined

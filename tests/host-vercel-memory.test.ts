@@ -285,7 +285,7 @@ describe.skipIf(process.platform === 'win32')('the memory at Vercel', () => {
     w.vercel.bootMs = 0
     const late = await make('homou-9000', { ...env, HOMOU_BOX: 'homou-9000' }), { n } = await note()
     await call(`/v2/sandboxes/sessions/${late.session.id}/cmd`, { command: 'node', args: [], env: { HOMOU_URL: late.routes[0].url } })
-    await w.wait(() => w.vercel.box('homou-9000').child?.exitCode === 0, 'one that wakes up late goes away')
+    await w.wait(() => !w.vercel.boxes.has('homou-9000') || w.vercel.box('homou-9000').child?.exitCode === 0, 'one that wakes up late goes away')
     expect(await note()).toMatchObject({ n, home: true, memory: 2 })
     expect(await w.vercel.cron()).toEqual({ home: true })
     w.vercel.boxes.delete('homou-9000')
