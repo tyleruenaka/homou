@@ -107,8 +107,8 @@ export function editApproval(id: string, args: Record<string, unknown>): Approva
   // The formatted version still says the old words.
   if (args.body !== undefined && args.html === undefined) delete next.html
   // An automation chose the mailbox or numbers, the thread and what to count. Those are not part of what the tool takes from AI.
-  for (const k of ['mailboxId', 'fromNumbers', 'as', 'memberId', 'threadId', 'origin']) if (before.args[k] !== undefined) next[k] = before.args[k]
-  const { changes } = db.update(approvals).set({ args: next, title: tool.title(next) }).where(and(eq(approvals.id, id), eq(approvals.status, 'pending'))).run()
+  for (const k of ['mailboxId', 'fromNumbers', 'as', 'memberId', 'threadId', 'origin', 'within']) if (before.args[k] !== undefined) next[k] = before.args[k]
+  const { changes } = db.update(approvals).set({ args: next, title: runAs({ ...currentActor(), project: next.within as string | undefined }, () => tool.title(next)) }).where(and(eq(approvals.id, id), eq(approvals.status, 'pending'))).run()
   if (!changes) throw new AppError('This was already decided', { status: 409, code: 'decided' })
   changed('approvals')
   return approvalView(id)
@@ -148,7 +148,7 @@ export async function approve(id: string, opts: { always?: boolean } = {}): Prom
   // The message gets the id of the yes, so an answer you approved can be told from one that went out by itself.
   const args = sends ? { ...a.args, id } : a.args
   const runId = a.runId ?? asCrm(() => askers([id])).get(id)?.runId
-  try { result = await inTheirName(askerOf(a), false, () => runAs({ actor: a.runId || a.agentId ? 'agent' : 'workflow', runId, depth: 1, ...(a.agentId && !getSetting<{ byHand?: boolean }>(heldKey(a.runId!))?.byHand && { alone: false }) }, () => useAs(tool, args, { agentId: a.agentId, runId: a.runId }))) }
+  try { result = await inTheirName(askerOf(a), false, () => runAs({ actor: a.runId || a.agentId ? 'agent' : 'workflow', runId, depth: 1, project: a.args.within as string | undefined, ...(a.agentId && !getSetting<{ byHand?: boolean }>(heldKey(a.runId!))?.byHand && { alone: false }) }, () => useAs(tool, args, { agentId: a.agentId, runId: a.runId }))) }
   catch (err) { status = 'failed'; result = err instanceof Error ? err.message : String(err) }
   settle(a, status, result)
   return approvalView(id)

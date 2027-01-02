@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { StageView } from '@/features/opportunities/deals'
 import { api, qs, showError, type ApiError } from '@/lib/api'
 import { plural } from '@/lib/format'
-import { queryClient, useActiveProject, useMe, usePipelines } from '@/lib/queries'
+import { queryClient, useMe, usePipelines } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { stillUsed, type UsedBy } from './values'
 
@@ -122,7 +122,7 @@ function NumberInput({ value, label, prefix, unit, placeholder, max, min = 0, on
 }
 
 function PipelineEditor({ pipeline: p, fresh, movable, onDelete }: { pipeline: PipelineView; fresh: boolean; movable: boolean; onDelete: (d: Deleting) => void }) {
-  const { ref, style, isDragging, handle } = useRow(p.id), me = useMe(), admin = !!me && !me.alone && me.role !== 'member', projects = useActiveProject().projects.filter(x => !x.archived || x.id === p.projectId)
+  const { ref, style, isDragging, handle } = useRow(p.id), me = useMe(), admin = !!me && !me.alone && me.role !== 'member'
   const [adding, setAdding] = useState('')
   const change = (id: string, patch: Partial<Draft>) => void save(p, { stages: latest(p).stages.map(s => (s.id === id ? { ...s, ...patch } : s)) })
   const add = async () => {
@@ -134,7 +134,7 @@ function PipelineEditor({ pipeline: p, fresh, movable, onDelete }: { pipeline: P
     // Mostly it lands below Won and Lost, and is neither.
     if (!await save(p, { stages: [...stages, { name, color: (COLORS.find(([c]) => !used.includes(c)) ?? COLORS[0])[0], probability: stages.findLast(s => s.probability > 0 && s.probability < 100)?.probability ?? 50 }] })) setAdding(name)
   }
-  const countDeals = async (stageId?: string) => (await api.get<OpportunityView[]>(`/opportunities${qs({ pipelineId: p.id })}`)).filter(o => !stageId || o.stageId === stageId).length
+  const countDeals = async (stageId?: string) => (await api.get<OpportunityView[]>(`/opportunities${qs({ pipelineId: p.id, project: 'all' })}`)).filter(o => !stageId || o.stageId === stageId).length
   const removeStage = async (s: StageView) => {
     const deals = await countDeals(s.id).catch(e => { showError(e); return null })
     if (deals === null) return
@@ -161,12 +161,6 @@ function PipelineEditor({ pipeline: p, fresh, movable, onDelete }: { pipeline: P
           {adding.trim() && <Button type="submit" size="sm" variant="secondary">Add</Button>}
         </form>
       </div>
-      {projects.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-[13px] text-muted-foreground">
-          <label htmlFor={`project-${p.id}`}>Project</label><FieldInput id={`project-${p.id}`} kind="select" options={projects.map(x => ({ value: x.id, label: x.name }))} value={projects.find(x => x.id === p.projectId)?.id} onChange={(projectId: string | null) => void save(p, { projectId })} className="h-8 w-60" />
-          <span>{projects.some(x => x.id === p.projectId) ? 'Shown when you look at this project or at all of them.' : 'Shown whichever project you look at.'}</span>
-        </div>
-      )}
       {admin && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-[13px] text-muted-foreground">
           <span>Who sees it</span><PeopleSelect aria-label={`Who sees ${p.name}`} placeholder="Only admins" value={p.people ?? 'everyone'} onChange={people => void save(p, { people: people === 'everyone' ? null : people })} className="h-8 w-60" />

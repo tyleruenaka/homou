@@ -11,6 +11,7 @@ import { getAccount } from '../lib/settings.ts'
 import { getWeb, sameSite, takeApart, whyNot, type WebReply } from '../providers/web.ts'
 import { freeSlots, listCalendars } from '../services/calendars.ts'
 import { getContact } from '../services/contacts.ts'
+import { asSelected } from '../services/projects.ts'
 import { listMessages } from '../services/conversations.ts'
 import { acting, alone } from '../services/members.ts'
 import { askJson, askText, assertReady } from './client.ts'
@@ -165,7 +166,7 @@ export async function morningText() {
   const { text } = await askText({
     kind: 'summary', title: 'Morning brief', model: 'fast',
     system: 'You write the line at the top of the owner\'s home screen. In two or three short sentences and under 50 words, say what matters most today and what to do first, with names. People waiting for a reply come first, then appointments, then late tasks, then quiet deals. Talk to the owner as "you". Plain text only: no links, no lists, no greeting, no headings. If nothing needs them, say so in one sentence.',
-    prompt: `${nowLine()}\n\n${todayText()}${alone() ? '' : `\n\nWhat is assigned to ${acting()?.name || 'them'} comes first. Leave out what teammates have, unless it cannot wait.`}`,
+    prompt: `${nowLine()}\n\n${asSelected(todayText)}${alone() ? '' : `\n\nWhat is assigned to ${acting()?.name || 'them'} comes first. Leave out what teammates have, unless it cannot wait.`}`,
   })
   // The names come with links in the facts, and now and then one is copied along.
   return { text: text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') }

@@ -104,7 +104,7 @@ function BookForm({ calendars, defaultId, timezone, appt, contactId: givenContac
   const problem = withPerson && !contactId ? 'Choose who it is with' : !startAt ? 'Choose a time' : minutes <= 0 ? 'The end must be after the start' : null
 
   const span = { from: day, to: addDays(day, 1).getTime() }
-  const { data: nearby } = useAppointments(span)
+  const { data: nearby } = useAppointments({ ...span, project: 'all' })
   const { data: google } = useGoogleEvents(span)
   const { data: rules } = useBookingRules()
   const conflicts = startAt && endAt && minutes > 0 && !(me && !all) ? findConflicts({ id: appt?.id, startAt, endAt, who: all ?? undefined }, nearby, google) : []

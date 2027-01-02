@@ -1,11 +1,15 @@
 import { idsIn } from '../db/eyes.ts'
-import { hiddenFrom } from '../db/index.ts'
+import { hiddenFrom, notInProject } from '../db/index.ts'
 import { currentActor, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { toolLacks } from '../lib/rights.ts'
 import { memberOf, noRight } from '../services/members.ts'
 import type { Args, Tool, ToolContext } from './registry.ts'
 
+export function selectedFor(selected: string | null | undefined, args: Args): string | null {
+  const named = args.projectId != null || args.filters?.conditions?.some((c: { field: string }) => c.field.endsWith('.project_id'))
+  return selected && !named && !notInProject(idsIn(args), selected) ? selected : null
+}
 /** Throws unless whoever is behind it may use this tool, and sees everything it names. */
 export function assertMay(t: Pick<Tool, 'name'>, args: Args) {
   const { eyes } = currentActor(), who = eyes && memberOf(eyes.id)
@@ -21,7 +25,7 @@ export function assertMay(t: Pick<Tool, 'name'>, args: Args) {
  */
 export async function useAs(t: Tool, args: Args, ctx?: ToolContext): Promise<string> {
   const { eyes } = currentActor()
-  if (!eyes) return t.run(args, ctx)
+  if (!eyes) return runAs({ ...currentActor(), looks: t.risk === 'read' }, async () => t.run(args, ctx))
   assertMay(t, args)
   const said = await runAs({ ...currentActor(), looks: t.risk === 'read' }, async () => t.run(args, ctx)).catch((err: unknown) => {
     // Like at the door: the words of an error about a record they do not see can hold a name.

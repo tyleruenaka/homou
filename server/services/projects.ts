@@ -1,8 +1,9 @@
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { NO_PROJECT } from '../../shared/projects.ts'
 import type { Me } from '../../shared/team.ts'
 import type { Project, ProjectView } from '../../shared/types.ts'
 import { companies, contacts, db, opportunities, pipelines, projects, segments, smartLists, workflows } from '../db/index.ts'
-import { changed, currentActor } from '../lib/bus.ts'
+import { changed, currentActor, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getPref } from '../lib/settings.ts'
 import { adder } from './assign.ts'
@@ -28,15 +29,17 @@ function uniqueSlug(base: string, selfId?: string): string {
   return `${base.slice(0, 54)}-${Date.now().toString(36)}`
 }
 
+export const projectOfDeal = sql<string | null>`iif(${opportunities.contactId} is null, ${opportunities.projectId}, (select of_it.project_id from contacts of_it where of_it.id = ${opportunities.contactId}))`
+export const companyIn = (projectId: string) => sql`(${companies.projectId} = ${projectId} or ${companies.id} in (select of_it.company_id from contacts of_it where of_it.project_id = ${projectId}))`
 export const usesOf = (group: typeof projects | typeof segments) => new Map(db.all<{ id: string; workflowCount: number; listCount: number }>(sql`select ${group.id} id, (select count(*) from ${workflows} where instr(${workflows.draft}, ${group.id}) > 0) workflowCount, (select count(*) from ${smartLists} where instr(${smartLists.filters}, ${group.id}) > 0) listCount from ${group}`).map(r => [r.id, r]))
 
 function toViews(rows: Project[]): ProjectView[] {
   if (!rows.length) return []
   const pipelineCounts = new Map(db.select({ id: pipelines.projectId, n: sql<number>`count(*)` }).from(pipelines).where(isNotNull(pipelines.projectId)).groupBy(pipelines.projectId).all().map(r => [r.id, r.n]))
   const segmentCounts = new Map(db.select({ id: segments.projectId, total: sql<number>`count(*)`, active: sql<number>`sum(case when ${segments.status} = 'active' then 1 else 0 end)` }).from(segments).where(and(isNotNull(segments.projectId), isNull(segments.deletedAt))).groupBy(segments.projectId).all().map(r => [r.id, r]))
-  const companyCounts = new Map(db.select({ id: companies.projectId, n: sql<number>`count(*)` }).from(companies).where(isNotNull(companies.projectId)).groupBy(companies.projectId).all().map(r => [r.id, r.n]))
+  const companyCounts = new Map(db.all<{ id: string; n: number }>(sql`select project_id id, count(distinct company_id) n from (select project_id, id company_id from companies union all select project_id, company_id from contacts) where project_id is not null and company_id is not null group by 1`).map(r => [r.id, r.n]))
   const contactCounts = new Map(db.select({ id: contacts.projectId, n: sql<number>`count(*)` }).from(contacts).where(isNotNull(contacts.projectId)).groupBy(contacts.projectId).all().map(r => [r.id, r.n]))
-  const oppCounts = new Map(db.select({ id: opportunities.projectId, n: sql<number>`count(*)` }).from(opportunities).where(isNotNull(opportunities.projectId)).groupBy(opportunities.projectId).all().map(r => [r.id, r.n])), uses = usesOf(projects)
+  const oppCounts = new Map(db.all<{ id: string | null; n: number }>(sql`select ${projectOfDeal} id, count(*) n from ${opportunities} group by 1`).map(r => [r.id, r.n])), uses = usesOf(projects)
 
   return rows.map(p => {
     const s = segmentCounts.get(p.id)
@@ -60,9 +63,14 @@ export function groupsInUse(): Me['groups'] {
 }
 
 export const projectThere = (id: string | null | undefined): string | null => (id && db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, id), ne(projects.status, 'archived'), isNull(projects.deletedAt))).get()?.id) || null
+export function selectedProject(): string | null {
+  const saved = getPref<string>('active_project')
+  return saved === NO_PROJECT ? (db.select({ id: projects.id }).from(projects).where(and(ne(projects.status, 'archived'), isNull(projects.deletedAt))).limit(1).get() ? NO_PROJECT : null) : projectThere(saved)
+}
+export const asSelected = <T>(fn: () => T): T => { const project = selectedProject(); return project ? runAs({ ...currentActor(), looks: true, project }, fn) : fn() }
 export function chosenProject(): string | null {
-  const { actor, token } = currentActor()
-  return actor === 'me' && !token && adder() ? projectThere(getPref<string>('active_project')) : null
+  const { actor, token, project } = currentActor()
+  return projectThere(project) ?? (actor === 'me' && !token && adder() ? projectThere(getPref<string>('active_project')) : null)
 }
 
 export function listProjects(q: { status?: Project['status']; search?: string } = {}): ProjectView[] {

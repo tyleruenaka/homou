@@ -21,6 +21,8 @@ import { WayBack } from '@/features/needs/line'
 import { Screens } from '@/features/needs/screens'
 import { NeedWindow } from '@/features/needs/window'
 import { usePhone } from '@/features/phone/phone-provider'
+import { useFreshProject } from '@/features/projects/data'
+import { ProjectBar } from '@/features/projects/groups'
 import { ProjectSwitcher } from '@/features/projects/project-switcher'
 import { RecordSheets } from '@/features/records/record-sheets'
 import { ConnectionBanner } from '@/features/settings/connection-banner'
@@ -133,6 +135,7 @@ export function Shell() {
   const { who } = useInboxOf(), { data: unread } = useQuery({ queryKey: ['conversations', 'unread', who], queryFn: () => api.get<{ count: number }>(`/conversations/unread${qs({ who })}`) })
   const { data: review } = useQuery({ queryKey: ['approvals', 'count'], queryFn: () => api.get<{ count: number }>('/ai/approvals/count') })
   useAlerts()
+  useFreshProject()
   // Seen in the browser's tab bar while you are on another page.
   useEffect(() => { document.title = unread?.count ? `(${unread.count}) Homou` : 'Homou' }, [unread?.count])
   useEffect(() => {
@@ -202,6 +205,7 @@ export function Shell() {
         {/* With the menu folded away or out of sight, top bars make room for the window's buttons on a Mac. */}
         <div data-frame className="flex min-w-0 flex-1 flex-col peer-data-[state=expanded]:[--menu-beside:1]">
           <LookingBar />
+          <ProjectBar />
           <SetupBar />
           <WayBack />
           <ConnectionBanner />

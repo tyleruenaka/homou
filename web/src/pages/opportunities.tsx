@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { byFolder, opportunityFields } from '@shared/fields'
-import { fitsProject, shownPipeline } from '@shared/projects'
+import { shownPipeline } from '@shared/projects'
 import type { ConditionGroup, ListSort, OpportunityView, PipelineView, TaskView } from '@shared/types'
 import { hasWords } from '@shared/words'
 import { FilterMenu } from '@/components/app/filter-builder'
@@ -41,8 +41,8 @@ const readFilters = (text: string | null): ConditionGroup | undefined => { try {
 export default function OpportunitiesPage() {
   const [params, setParams] = useSearchParams()
   const { team, nameOf } = useAssignees()
-  const here = useGroups(), { projectId, segmentId, setSegment } = here
-  const { data: everyPipeline, isPending: loadingPipelines, error: noPipelines, refetch: refetchPipelines } = usePipelines()
+  const here = useGroups(), { chosen, segmentId, setSegment } = here
+  const { data: pipelines, isPending: loadingPipelines, error: noPipelines, refetch: refetchPipelines } = usePipelines()
   const [savedPipeline, savePipeline, loadingPref] = usePref<string | null>('opportunities_pipeline', null)
   const [view, setView, loadingView] = usePref<'board' | 'table'>('opportunities_view', 'board')
   const [sort, setSort] = usePref('opportunities_sort', 'mine')
@@ -59,12 +59,8 @@ export default function OpportunitiesPage() {
   const linked = params.get('open')
   useEffect(() => { if (linked) set({ open: null, deal: linked }) }, [linked, set])
 
-  const inside = useRef(projectId)
-  useEffect(() => { if (inside.current !== projectId) set({ pipeline: null }); inside.current = projectId }, [projectId, set])
-
   const ready = !loadingPipelines && !loadingPref && !loadingView
-  const fits = (p: PipelineView) => fitsProject(p, projectId, here.projects)
-  const pipeline = ready ? shownPipeline(everyPipeline ?? [], { asked: params.get('pipeline'), saved: savedPipeline, projectId, projects: here.projects }) : undefined
+  const pipeline = ready ? shownPipeline(pipelines ?? [], { asked: params.get('pipeline'), saved: savedPipeline }) : undefined
   const status = (params.get('status') ?? 'open') as Status | 'all'
   // Kept here as well as in the address, because typing has to be instant.
   const [search, setSearch] = useState(params.get('q') ?? '')
@@ -77,7 +73,6 @@ export default function OpportunitiesPage() {
   const { data: perPipeline } = useQuery({
     queryKey: ['opportunities', 'per-pipeline', here.only, status, complete, whose.who], queryFn: () => api.post<Record<string, number>>('/opportunities/counts', { ...here.only, status: status === 'all' ? undefined : status, filters: complete?.conditions.length ? complete : undefined, who: whose.who }), placeholderData: keepPreviousData,
   })
-  const pipelines = everyPipeline?.filter(p => fits(p) || p.id === pipeline?.id || perPipeline?.[p.id])
   const elsewhere = Object.entries(perPipeline ?? {}).reduce((n, [id, count]) => (id === pipeline?.id ? n : n + count), 0)
   const deals = useMemo(() => {
     const needle = search.trim()
@@ -113,12 +108,11 @@ export default function OpportunitiesPage() {
   const filtered = !!search || !!complete?.conditions.length || status !== 'open'
   const unfilter = () => { setSearch(''); set({ q: null, filters: null, status: null }) }, clear = () => { unfilter(); setSegment(null) }
   const switchTo = (id: string) => {
-    const own = !!everyPipeline?.some(p => p.id === id && fits(p))
-    if (own) savePipeline(id)
+    savePipeline(id)
     setAdding(null)
     // The stages belong to the old one. Everything else you filter on means the same here.
     const keep = filters?.conditions.filter(c => c.field !== 'opportunity.stage_id')
-    set({ pipeline: own ? null : id, filters: keep?.length ? JSON.stringify({ ...filters, conditions: keep }) : null })
+    set({ pipeline: null, filters: keep?.length ? JSON.stringify({ ...filters, conditions: keep }) : null })
   }
 
   const toolbar = (
@@ -182,14 +176,13 @@ export default function OpportunitiesPage() {
         </>
       )}>
       {error || noPipelines ? <EmptyState icon={KanbanSquare} title="Opportunities did not load" description={(error ?? noPipelines)!.message}><Button variant="outline" onClick={() => void (noPipelines ? refetchPipelines() : refetch())}>Try again</Button></EmptyState>
-        : ready && !pipeline && here.project && !!everyPipeline?.length ? <EmptyState icon={KanbanSquare} title={`No pipeline for ${here.project.name} yet`} description="Every pipeline you have belongs to another project."><div className="flex flex-wrap justify-center gap-2">{may('setup') && <Button variant="outline" asChild><Link to="/settings/pipelines">Set up a pipeline</Link></Button>}<Button variant="outline" onClick={() => here.setProjectId(null)}>Show all projects</Button></div></EmptyState>
         : ready && !pipeline ? !may('setup') ? <EmptyState icon={KanbanSquare} title="No pipeline for you yet" description="An admin decides who sees which one. Ask them to add you." />
           : <EmptyState icon={KanbanSquare} title="No pipeline yet" description="A pipeline is the list of stages an opportunity moves through."><Button variant="outline" asChild><Link to="/settings/pipelines">Set up a pipeline</Link></Button></EmptyState>
         : !deals || !pipeline ? <BoardSkeleton />
         : !deals.length && filtered ? <EmptyState icon={Search} title="Nothing matches" description={elsewhere && !search ? `Nothing in ${pipeline.name}, but ${elsewhere} in other pipelines. Pick another one at the top left.` : 'No opportunities in this pipeline fit the search, status and filters.'}><Button variant="outline" onClick={clear}>Clear all</Button></EmptyState>
         : !deals.length && whose.who ? <NothingHere icon={KanbanSquare} what="opportunities" whose={whose} />
-        : view === 'table' ? (deals.length ? <DealTable key={projectId} place={`${pipeline.id} ${status} ${whose.who} ${filterText} ${search} ${projectId} ${segmentId}`} deals={deals} stages={pipeline.stages} columns={tableColumns} sort={tableSort} onSort={setTableSort} onOpen={open} openId={openId} compact={mobile} /> : here.narrows ? <NothingInGroup icon={KanbanSquare} what="open opportunities" here={here} /> : <EmptyState icon={KanbanSquare} title="No open opportunities" description="Add one for anyone who might buy, then move it along as you talk."><Button variant="outline" onClick={() => addDeal()}><Plus />Add opportunity</Button></EmptyState>)
-        : <Board key={`${pipeline.id} ${!!people}`} place={`${pipeline.id} ${status} ${whose.who} ${filterText} ${search} ${projectId} ${segmentId}`} group={here.only} onAdded={o => { if (filtered) unfilter(); if (whose.who === 'none' ? o.assignedId : whose.who && !['me', 'both'].includes(whose.who) && o.assignedId !== whose.who) toast('Opportunity added', { description: 'It is yours, so it is not in this list.', action: { label: "Show everyone's", onClick: () => whose.setValue('all') } }) }} addFor={whose.person} stages={people ?? pipeline.stages} people={people && stageOf} deals={deals} tasks={tasks} ctx={ctx} manual={sort === 'mine' && !people} adding={adding} setAdding={setAdding} onOpen={open} openId={openId} />}
+        : view === 'table' ? (deals.length ? <DealTable key={chosen} place={`${pipeline.id} ${status} ${whose.who} ${filterText} ${search} ${chosen} ${segmentId}`} deals={deals} stages={pipeline.stages} columns={tableColumns} sort={tableSort} onSort={setTableSort} onOpen={open} openId={openId} compact={mobile} /> : here.narrows ? <NothingInGroup icon={KanbanSquare} what="open opportunities" here={here} /> : <EmptyState icon={KanbanSquare} title="No open opportunities" description="Add one for anyone who might buy, then move it along as you talk."><Button variant="outline" onClick={() => addDeal()}><Plus />Add opportunity</Button></EmptyState>)
+        : <Board key={`${pipeline.id} ${!!people}`} place={`${pipeline.id} ${status} ${whose.who} ${filterText} ${search} ${chosen} ${segmentId}`} group={here.only} onAdded={o => { if (filtered) unfilter(); if (whose.who === 'none' ? o.assignedId : whose.who && !['me', 'both'].includes(whose.who) && o.assignedId !== whose.who) toast('Opportunity added', { description: 'It is yours, so it is not in this list.', action: { label: "Show everyone's", onClick: () => whose.setValue('all') } }) }} addFor={whose.person} stages={people ?? pipeline.stages} people={people && stageOf} deals={deals} tasks={tasks} ctx={ctx} manual={sort === 'mine' && !people} adding={adding} setAdding={setAdding} onOpen={open} openId={openId} />}
     </Page>
   )
 }

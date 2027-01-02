@@ -8,6 +8,7 @@ import type { Me, MemberLite, Whose } from '@shared/team'
 import type { AccountSettings, Calendar, ContactView, CustomField, CustomValue, PipelineView, ProjectView, SegmentView, Tag } from '@shared/types'
 import type { FieldSources } from '@shared/fields'
 import type { NeedStates } from '@shared/needs'
+import { NO_PROJECT } from '@shared/projects'
 import type { PhoneChoice, SetupView } from '@shared/views'
 import { api, qs, showError, stopped } from './api'
 import { START_IT, TEAM_DOOR } from './keys'
@@ -111,7 +112,12 @@ export const useContact = (id: string | null | undefined) => useQuery({ queryKey
 export const useMailboxes = (enabled = true) => useQuery({ queryKey: ['mailboxes', 'list'], queryFn: () => api.get<MailboxView[]>('/mailboxes'), enabled })
 /** The automation an opportunity or an appointment came from, by the same rule as its own numbers. */
 export const useCameFrom = (recordId: string) => useQuery({ queryKey: ['workflows', 'source', recordId], queryFn: () => api.get<{ id: string; name: string } | null>(`/workflows/source/${recordId}`) }).data
-export const useContactSearch = (search: string) => useQuery({ queryKey: ['contacts', 'search', search], queryFn: () => api.get<{ rows: ContactView[]; total: number }>(`/contacts${qs({ search, limit: 20 })}`), placeholderData: prev => prev })
+const contactSearch = (search: string, project?: 'all') => ({ queryKey: ['contacts', 'search', search, ...(project ? [project] : [])], queryFn: () => api.get<{ rows: ContactView[]; total: number }>(`/contacts${qs({ search, limit: 20, project })}`) })
+export function useContactSearch(search: string, beyond = false) {
+  const here = useQuery({ ...contactSearch(search), placeholderData: prev => prev }), { chosen } = useActiveProject(), asks = beyond && !!chosen && !!search.trim() && !here.isPlaceholderData && here.data?.rows.length === 0
+  const all = useQuery({ ...contactSearch(search, 'all'), enabled: asks })
+  return asks ? { data: all.data ?? here.data, isPlaceholderData: !all.data && !all.isError, elsewhere: !!all.data?.rows.length } : { data: here.data, isPlaceholderData: here.isPlaceholderData, elsewhere: false }
+}
 
 /** Everything the filter builder and merge tag menu need to list fields. */
 export function useFieldSources(): FieldSources {
@@ -143,9 +149,10 @@ export function usePref<T>(key: string, fallback: T): [T, (value: T) => void, bo
 }
 
 const NO_PROJECTS: NonNullable<Me['groups']>['projects'] = []
+const chooseProject = (id: string | null) => void api.put('/prefs/active_project', { value: id }).then(() => queryClient.setQueryData(PREFS.queryKey, old => ({ ...old, active_project: id })), showError)
 export function useActiveProject() {
-  const projects = useMe()?.groups?.projects ?? NO_PROJECTS, [saved, setProjectId] = usePref<string | null>('active_project', null), project = projects.find(p => p.id === saved && !p.archived) ?? null
-  return { projects, project, projectId: project?.id ?? null, setProjectId }
+  const me = useMe(), projects = me?.groups?.projects ?? NO_PROJECTS, [saved, , loading] = usePref<string | null>('active_project', null), open = projects.filter(p => !p.archived), project = open.find(p => p.id === saved) ?? null, none = saved === NO_PROJECT && open.length > 0
+  return { projects, project, projectId: project?.id ?? null, none, chosen: none ? NO_PROJECT : project?.id ?? null, ready: !!me && !loading, setProjectId: chooseProject }
 }
 export function useWhose(screen: string, preset: Whose) {
   const me = useMe(), alone = me?.alone !== false, usual = alone ? 'all' : preset, [saved, setValue] = usePref<Whose>(`whose_${alone ? 'alone_' : ''}${screen}`, usual), team = me?.team ?? NOBODY

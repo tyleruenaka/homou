@@ -16,6 +16,7 @@ import { useNow } from '@/hooks/use-now'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { showError } from '@/lib/api'
 import { ago, plural } from '@/lib/format'
+import { useActiveProject } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const COLUMNS = 'grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-4 px-4 @2xl:grid-cols-[2rem_minmax(0,1fr)_8rem_7rem_4.5rem] @4xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,14rem)_9rem_7rem_4.5rem]'
@@ -52,7 +53,7 @@ export default function FormsPage() {
 }
 
 function Row({ form: f, may }: { form: FormRow; may: boolean }) {
-  const navigate = useNavigate(), { icon: Icon, name: kind } = kindOf(f.kind), answers = f.answers ? plural(f.answers, 'answer') : 'No answers yet', where = f.sites.map(s => s.name).join(', ')
+  const { chosen } = useActiveProject(), navigate = useNavigate(), { icon: Icon, name: kind } = kindOf(f.kind), answers = f.answers ? plural(f.answers, 'answer') : chosen ? 'No answers' : 'No answers yet', where = f.sites.map(s => s.name).join(', ')
   const duplicate = () => copyForm(f.id).then(made => toast.success(`Made "${made.name}"`, { action: { label: 'Open', onClick: () => void navigate(`/forms/${made.id}`) } }), showError)
   return (
     <li className={cn(COLUMNS, 'relative py-2.5 hover:bg-muted/40')}>

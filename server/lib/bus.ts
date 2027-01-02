@@ -39,6 +39,7 @@ export type ActorContext = {
   eyes: Eyes | null
   /** Questions to the database only find what `eyes` may see. Only while somebody reads: a change is checked at the door and then sees everything. */
   looks: boolean
+  project?: string | null
   token?: { id: string; asks: boolean }
 }
 export const NO_START = 98
@@ -47,11 +48,13 @@ const NOBODY: ActorContext = { actor: 'me', depth: 0, by: null, eyes: null, look
 const store = new AsyncLocalStorage<ActorContext>()
 export const currentActor = (): ActorContext => store.getStore() ?? NOBODY
 /** Runs fn so everything it changes is recorded as done by this actor. Who is behind it and what they see stay as they are unless they are given. `runId` left out is none. */
-export const runAs = <T>(ctx: Switch, fn: () => T): T => { const { by, eyes, looks, alone, token } = currentActor(); return store.run({ by, eyes, looks, token, ...(!('by' in ctx) && { alone }), ...ctx }, fn) }
+export const runAs = <T>(ctx: Switch, fn: () => T): T => { const { by, eyes, looks, alone, token, project } = currentActor(); return store.run({ by, eyes, looks, token, project, ...(!('by' in ctx) && { alone }), ...ctx }, fn) }
 /** The CRM's own work, whoever caused it: it sees everything. `by` stays, so what comes of it still says who was behind it. */
-export const asCrm = <T>(fn: () => T): T => runAs({ ...currentActor(), eyes: null, looks: false }, fn)
+export const asCrm = <T>(fn: () => T): T => runAs({ ...currentActor(), eyes: null, looks: false, project: undefined }, fn)
 /** The other way round, in the middle of a change: only what whoever is behind it sees. For a change that finds its records by a filter, a name or "whoever is next", because the door only checks ids. */
 export const asSeen = <T>(fn: () => T): T => runAs({ ...currentActor(), looks: true }, fn)
+
+export const inAllProjects = <T>(fn: () => T): T => runAs({ ...currentActor(), project: undefined }, fn)
 
 type Handler = (event: CrmEvent) => void | Promise<void>
 const handlers: Handler[] = []
@@ -105,7 +108,7 @@ export function missedSince(mark: string | undefined): string[] | null {
   return start === START && missed >= 0 && missed <= lately.length ? [...new Set(lately.slice(lately.length - missed).flat())] : null
 }
 /** It stands for what several people did, so it is nobody's, and it sees everything: the booking page is made from here. */
-const tell = () => runAs({ ...currentActor(), by: null, eyes: null, looks: false, token: undefined }, tellAll)
+const tell = () => runAs({ ...currentActor(), by: null, eyes: null, looks: false, project: undefined, token: undefined }, tellAll)
 function tellAll() {
   const batch = [...dirty]
   dirty = new Set()

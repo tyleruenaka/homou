@@ -1036,17 +1036,18 @@ Locks travel to the other computers on the same Supabase, in Supabase's time. Co
 - **Exports** have everybody who fits and whom this person sees, cold leads last ("Type" says cold), with "Do not contact" and every field of your own. Only who was deleted is missing. A cell that a spreadsheet would run as a formula gets a ' in front.
 
 ## Projects and segments (`server/routes/projects.ts`, `server/routes/segments.ts`)
-Both are optional. A project is one product or line of business, a segment one kind of customer, in a project or in none. Companies, contacts and opportunities have a `projectId` and a `segmentId`, as fields and as filters, and pipelines a `projectId`. Everybody reads them, changing them takes the right `setup`.
+Both are optional. A project is one product or line of business, a segment one kind of customer, in a project or in none. Companies, contacts and opportunities have a `projectId` and a `segmentId`, as fields and as filters. The `projectId` of an opportunity is the one of its contact: changing it changes the contact, and only one without a contact keeps its own. A company is in every project that somebody of it is in, besides its own. The `projectId` of a pipeline is from before and does nothing. Everybody reads them, changing them takes the right `setup`.
 
 - `GET /me` has `groups: { projects: { id, name, archived? }[], segments }` once there is one of them, so the screens ask nothing while there is none. Topic `me`.
-- The project somebody looks at is the preference `active_project`. `useActiveProject` leaves out one that was archived or deleted. What they add by hand, or import, goes into it unless the request names a `projectId`, also null. Nothing does that comes in by itself, from an API token or from AI.
-- `inGroups` in `server/services/segments.ts` keeps the two together for every record: a segment brings its project along, another project takes the segment off, and naming two that do not fit is a 400. A new opportunity without a project has the one of its pipeline, or else of its contact. Moving a segment to another project moves what is in it, and is a 400 while something in it belongs to a third one.
+- The project somebody looks at is the preference `active_project`, or `none` for everybody without one. `useActiveProject` and `selectedProject` leave out one that was archived or deleted. What they add by hand, or import, goes into it unless the request names a `projectId`, also null. So does what Ask AI adds. Nothing does that comes in by itself, from an API token or from an agent.
+- `inGroups` in `server/services/segments.ts` keeps the two together for every record: a segment brings its project along, another project takes the segment off, and naming two that do not fit is a 400. Moving a segment to another project moves what is in it, and is a 400 while something in it belongs to a third one.
 - `status` of a segment is only a label. Nothing starts or stops by it. On screen: Active, Testing, On hold (`paused`), Not now (`ignored`).
 - Deleting only sets `deletedAt`. What was in it keeps its ids, so `/back` brings all of it back. `demandScore` and `aeoScore` are for tools and on no screen.
 - `contact.project_id` and `contact.segment_id` work in the filters of contacts and saved lists, and with `company.` and `opportunity.` in front in `/many`.
 
 | Route | Returns |
 |---|---|
+| `GET` of anything with people in it, and the `query` routes | Only the people of the project in the pref `active_project` (an id, or `none` for people without one), as the screens show it. Not with an API token, not for a record asked for by its id, and not with `?project=all` |
 | `GET /projects?status=&search=` | `ProjectView[]` with pipeline, segment, company, contact and opportunity counts, and `listCount` and `workflowCount`: how many smart lists and automations use it |
 | `POST /projects` `{ name, slug?, domain?, description?, status? }` | `ProjectView` (201) |
 | `GET /projects/:id`, `PATCH /projects/:id`, `DELETE /projects/:id` | Single project view, updated project, or `{ ok: true, usedBy }`, the names of what still uses it, such as a smart list |

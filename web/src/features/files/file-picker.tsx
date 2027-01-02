@@ -16,7 +16,7 @@ export function FilePicker({ open, onOpenChange, onPick, ...purpose }: { open: b
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="flex h-[min(36rem,85svh)] flex-col sm:max-w-lg"><Picker {...purpose} onPick={files => { onPick(files); onOpenChange(false) }} /></DialogContent></Dialog>
 }
 function Picker({ onPick, title = 'Attach files', verb = 'Attach', fits = () => true, folder }: { onPick: (files: FileRow[]) => void } & Purpose) {
-  const { rows, isPending } = useFiles()
+  const { rows, isPending } = useFiles({})
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string[]>([])
   const needle = search.trim().toLowerCase()

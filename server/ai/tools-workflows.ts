@@ -54,7 +54,7 @@ const state = (w: WorkflowSummary) => [
 ].filter(Boolean).join(', ')
 const starts = (w: Workflow, list = !!w.settings.sending) => [...(list ? ['A list of people'] : []), ...w.draft.triggers.map(t => triggerDef(t.type)?.label ?? t.type)].join(', ') || 'People added by hand'
 const crowdOf = ({ people: p }: WorkflowSummary) => (p.total ? `${many(p.total)}: ${p.waiting} waiting, ${p.going} in it now, ${p.over} through` : 'Nobody in it yet')
-const line = (w: WorkflowSummary) => `${to(w)} (workflowId ${w.id}), ${state(w)}. Starts with: ${starts(w)}. ${crowdOf(w)}${w.opened != null ? `, ${Math.round(w.opened * 100)}% opened` : ''}${w.answered != null ? `, ${Math.round(w.answered * 100)}% replied` : ''}${w.failedRuns ? `, ${w.failedRuns} failed` : ''}.${w.holdUp ? ` ${w.holdUp.text}` : w.nextSendAt ? ` Next email ${when(w.nextSendAt)}.` : ''}`
+const line = (all: WorkflowSummary) => lineOf({ ...all, ...all.shown }), lineOf = (w: WorkflowSummary) => `${to(w)} (workflowId ${w.id}), ${state(w)}. Starts with: ${starts(w)}. ${crowdOf(w)}${w.opened != null ? `, ${Math.round(w.opened * 100)}% opened` : ''}${w.answered != null ? `, ${Math.round(w.answered * 100)}% replied` : ''}${w.failedRuns ? `, ${w.failedRuns} failed` : ''}.${w.holdUp ? ` ${w.holdUp.text}` : w.nextSendAt ? ` Next email ${when(w.nextSendAt)}.` : ''}`
 
 const outcomes = (s: Pick<PeopleStats, 'opportunities' | 'opportunityCents' | 'meetings' | 'won' | 'wonCents'>) => `${many(s.meetings, 'meeting')}, ${many(s.opportunities, 'opportunity', 'opportunities')} worth ${money(s.opportunityCents)}, ${s.won} won worth ${money(s.wonCents)}`
 /** A rate nobody can measure must not read as zero. */

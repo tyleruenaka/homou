@@ -62,7 +62,7 @@ export function SegmentSheet({ segment, onClose }: { segment: SegmentView | unde
   const { projects } = useActiveProject(), { data: pipelines = [] } = usePipelines()
   return (
     <GroupSheet kind="segments" group={segment} onClose={onClose}>{(s, may) => {
-      const save = (patch: Partial<SegmentView>, shown?: Partial<SegmentView>) => void patchGroup('segments', s.id, patch, shown), fit = pipelines.filter(p => !s.projectName || !projects.some(x => x.id === p.projectId) || p.projectId === s.projectId), open = projects.filter(p => !p.archived || p.id === s.projectId)
+      const save = (patch: Partial<SegmentView>, shown?: Partial<SegmentView>) => void patchGroup('segments', s.id, patch, shown), open = projects.filter(p => !p.archived || p.id === s.projectId)
       return (
         <>
           <div className="flex flex-wrap gap-2">
@@ -75,7 +75,7 @@ export function SegmentSheet({ segment, onClose }: { segment: SegmentView | unde
               <DetailRow label="Status" htmlFor="segment-status"><FieldInput id="segment-status" kind="select" required options={Object.entries(STATUSES).map(([value, { label }]) => ({ value, label }))} value={s.status} onChange={(status: Segment['status']) => save({ status })} /><p className="px-2 pb-1 text-xs text-muted-foreground">Only a label. It does not start or stop anything.</p></DetailRow>
               {s.status === 'ignored' && <DetailField id="segment-reason" label="Why not now" value={s.ignoredReason} onSave={ignoredReason => save({ ignoredReason })} />}
               {open.length > 0 && <DetailField id="segment-project" label="Project" kind="select" choices={open.map(p => ({ value: p.id, label: p.archived ? `${p.name} (archived)` : p.name }))} value={s.projectName && s.projectId} onSave={(projectId: string | null) => save({ projectId }, { projectName: projects.find(p => p.id === projectId)?.name ?? null })} />}
-              <DetailField id="segment-pipeline" label="Pipeline" kind="select" choices={fit.map(p => ({ value: p.id, label: p.name }))} value={s.pipelineId} onSave={(pipelineId: string | null) => save({ pipelineId }, { pipelineName: pipelines.find(p => p.id === pipelineId)?.name ?? null })} />
+              <DetailField id="segment-pipeline" label="Pipeline" kind="select" choices={pipelines.map(p => ({ value: p.id, label: p.name }))} value={s.pipelineId} onSave={(pipelineId: string | null) => save({ pipelineId }, { pipelineName: pipelines.find(p => p.id === pipelineId)?.name ?? null })} />
               <DetailField id="segment-who" label="Who they are" kind="longtext" placeholder="Such as dental offices in Austin with two to ten people" value={s.icpSummary} onSave={icpSummary => save({ icpSummary })} />
               <DetailField id="segment-not" label="Who does not fit" kind="longtext" placeholder="Such as chains, and offices that just opened" value={s.disqualifiers} onSave={disqualifiers => save({ disqualifiers })} />
               <DetailField id="segment-notes" label="Notes" kind="longtext" placeholder="Anything else worth knowing" value={s.notes} onSave={notes => save({ notes })} />

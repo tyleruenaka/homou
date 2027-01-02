@@ -59,8 +59,8 @@ export default function CompaniesPage() {
   usePageRecords('company', ids)
   const add = () => sheet.add('company', { ...(whose.person ? { assignedId: whose.person } : {}), ...here.only })
   useNewKey(add)
-  const ticks = may('write'), gives = may('give'), [ticked, setTicked] = useState<Set<string>>(new Set()), selected = useMemo(() => new Set(ids.filter(id => ticked.has(id))), [ids, ticked]), [inside, setInside] = useState(here.projectId)
-  if (inside !== here.projectId) { setInside(here.projectId); setTicked(new Set()) }
+  const ticks = may('write'), gives = may('give'), [ticked, setTicked] = useState<Set<string>>(new Set()), selected = useMemo(() => new Set(ids.filter(id => ticked.has(id))), [ids, ticked]), [inside, setInside] = useState(here.chosen)
+  if (inside !== here.chosen) { setInside(here.chosen); setTicked(new Set()) }
   useAssignKey(() => (sheet.kind || !gives || !selected.size ? null : 'ticked'))
   const onAssign = useCallback((id: string) => { if (mobile || !shown.includes('assignedId')) { open(id); openAssign(`company:${id}`) } else openAssign(`row:${id}`) }, [mobile, shown, open])
   const choices = useMemo(() => columnsFor(fields, account?.currency ?? 'USD'), [fields, account?.currency])
@@ -79,7 +79,7 @@ export default function CompaniesPage() {
       </>
     }>
       {head.isError ? <div className="grid h-full place-items-center"><EmptyState icon={Building2} title="Could not load your companies" description={head.error.message}><Button variant="outline" onClick={() => void head.refetch()}>Try again</Button></EmptyState></div> : (
-        <div className="relative h-full"><RecordTable place={`/companies?${cold}${search} ${whose.who} ${here.projectId} ${here.segmentId}`} {...(ticks && { selected, onSelect: setTicked })} onAssign={gives ? onAssign : undefined} name="company" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={head.isPending || columnsPending || sortPending || fieldsPending} onOpen={open} openId={openId}
+        <div className="relative h-full"><RecordTable place={`/companies?${cold}${search} ${whose.who} ${here.chosen} ${here.segmentId}`} {...(ticks && { selected, onSelect: setTicked })} onAssign={gives ? onAssign : undefined} name="company" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={head.isPending || columnsPending || sortPending || fieldsPending} onOpen={open} openId={openId}
           empty={search ? <EmptyState icon={Building2} title={`No company matches "${search}"`}><Button variant="outline" onClick={() => setSearch(null)}>Clear search</Button></EmptyState>
             : cold ? <EmptyState icon={Building2} title="None are left" description="Every company you got from cold leads has someone who is more than that by now."><Button variant="outline" onClick={() => change({ list: null })}>Show all companies</Button></EmptyState>
             : here.narrows ? <NothingInGroup icon={Building2} what="companies" here={here} />

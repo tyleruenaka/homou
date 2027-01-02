@@ -10,7 +10,7 @@ import { importContacts } from '../server/services/contact-bulk.ts'
 import { createContact, getContact, mergeContacts, updateContact } from '../server/services/contacts.ts'
 import { saveSmartList } from '../server/services/lists.ts'
 import { createOpportunity, createPipeline, getOpportunity, getPipeline, updateOpportunity } from '../server/services/opportunities.ts'
-import { createProject } from '../server/services/projects.ts'
+import { asSelected, createProject } from '../server/services/projects.ts'
 import { createSegment } from '../server/services/segments.ts'
 import { createToken } from '../server/services/tokens.ts'
 import { createWorkflow } from '../server/workflows/store.ts'
@@ -194,11 +194,12 @@ describe('Multi-project and multi-segment support', () => {
     expect(merged({ segmentId: homes.id }, { projectId: solar.id }, ['projectId', 'segmentId'])).toEqual([solar.id, null])
   })
 
-  it('gives an opportunity the project of its pipeline, or else of its contact', () => {
+  it('gives an opportunity the project of its contact, whatever its pipeline', () => {
     const [roofs, solar] = [createProject({ name: 'Roofs' }), createProject({ name: 'Solar' })], ana = createContact({ name: 'Ana', projectId: solar.id })
     const shared = createPipeline({ name: 'Shared' }), own = createPipeline({ name: 'Own', projectId: roofs.id })
     const projectOf = (more: object) => createOpportunity({ contactId: ana.id, ...more }).projectId
-    expect([projectOf({ pipelineId: own.id }), projectOf({ pipelineId: shared.id }), projectOf({ pipelineId: own.id, projectId: null })]).toEqual([roofs.id, solar.id, null])
+    expect([projectOf({ pipelineId: own.id }), projectOf({ pipelineId: shared.id })]).toEqual([solar.id, solar.id])
+    expect([projectOf({ pipelineId: shared.id, projectId: roofs.id }), getContact(ana.id).projectId]).toEqual([roofs.id, roofs.id])
   })
 
   it('puts what you add into the project you are looking at, and nothing that comes in by itself', async () => {
@@ -210,7 +211,7 @@ describe('Multi-project and multi-segment support', () => {
     const { added } = await answer<{ added: string[] }>('POST', '/contacts/import', { rows: [{ name: 'From a file' }] })
     expect(getContact(added[0]).projectId).toBe(roofs.id)
     expect(getContact(importContacts({ rows: [{ name: 'From elsewhere' }] }).added[0]).projectId).toBeNull()
-    expect(getPipeline((await answer<{ id: string }>('POST', '/pipelines', { name: 'Roof jobs' })).id).projectId).toBe(roofs.id)
+    expect(getPipeline((await answer<{ id: string }>('POST', '/pipelines', { name: 'Roof jobs' })).id).projectId).toBeNull()
     await req('PATCH', `/api/projects/${roofs.id}`, { status: 'archived' }); expect((await add()).projectId).toBeNull()
     await req('PATCH', `/api/projects/${roofs.id}`, { status: 'active' }); await req('DELETE', `/api/projects/${roofs.id}`); expect((await add()).projectId).toBeNull()
   })
@@ -228,20 +229,21 @@ describe('Multi-project and multi-segment support', () => {
     expect([companyOf(added[0]), companyOf(dan.id)]).toEqual([solar.id, solar.id])
   })
 
-  it('tells Ask AI what the screen shows: the project you look at, the segment in the address, and the pipeline that goes with them', async () => {
+  it('tells Ask AI what the screen shows: the project you look at, and the segment in the address', async () => {
     const [roofs, solar] = [createProject({ name: 'Roofs' }), createProject({ name: 'Solar' })], homes = createSegment({ name: 'Homes', projectId: roofs.id }), sunny = createSegment({ name: 'Sunny', projectId: solar.id })
     const own = createPipeline({ name: 'Roof jobs', projectId: roofs.id }), other = createPipeline({ name: 'Solar jobs', projectId: solar.id }), names = ['Rita', 'Paul', 'Olga']
     for (const [i, groups] of [{ segmentId: homes.id }, { projectId: roofs.id }, { projectId: null }].entries()) { createContact({ name: names[i], ...groups }); createCompany({ name: `${names[i]} Inc`, ...groups }); createOpportunity({ name: `${names[i]} deal`, pipelineId: own.id, ...groups }) }
-    const shown = (path: string) => { const { text } = lookAt(path); return names.filter(name => text.includes(name)) }
+    const at = (path: string) => asSelected(() => lookAt(path)), shown = (path: string) => { const { text } = at(path); return names.filter(name => text.includes(name)) }
     await req('PUT', '/api/prefs/opportunities_pipeline', { value: other.id })
     expect([shown('/contacts'), shown(`/contacts?segment=${homes.id}`), lookAt('/opportunities').label]).toEqual([names, ['Rita'], 'Solar jobs pipeline'])
-    await req('PUT', '/api/prefs/active_project', { value: roofs.id })
+    await req('PUT', '/api/prefs/active_project', { value: roofs.id }); expect(at('/opportunities').label).toBe('Solar jobs pipeline')
+    await req('PUT', '/api/prefs/opportunities_pipeline', { value: own.id })
     for (const page of ['/contacts', '/companies', '/opportunities']) {
       expect([page, shown(page), shown(`${page}?segment=${homes.id}`), shown(`${page}?segment=${sunny.id}`)]).toEqual([page, ['Rita', 'Paul'], ['Rita'], ['Rita', 'Paul']])
-      expect(lookAt(`${page}?segment=${homes.id}`).text).toContain(`only those in the project "Roofs" (project_id ${roofs.id}) and the segment "Homes" (segment_id ${homes.id})`)
+      expect(at(`${page}?segment=${homes.id}`).text).toContain(`only those in the project "Roofs" (project_id ${roofs.id}) and the segment "Homes" (segment_id ${homes.id})`)
     }
-    expect(lookAt('/contacts').text).not.toContain('all contacts')
-    expect([lookAt('/opportunities').label, lookAt(`/opportunities?pipeline=${other.id}`).label]).toEqual(['Roof jobs pipeline', 'Solar jobs pipeline'])
+    expect(at('/contacts').text).not.toContain('all contacts')
+    expect([at('/opportunities').label, at(`/opportunities?pipeline=${other.id}`).label]).toEqual(['Roof jobs pipeline', 'Solar jobs pipeline'])
   })
 
   it('changes many at once, and Undo gives each their own back', async () => {

@@ -83,9 +83,11 @@ describe('the switcher', () => {
   it('begins with all projects and leaves out what was archived', async () => {
     put('projects', { id: 'old', slug: 'old', name: 'Gutters', status: 'archived' })
     await show(await switcher()); await click(named('Project: All projects. Switch'))
-    expect(all('[role=menuitemradio]').map(o => o.textContent)).toEqual(['All projects', 'Roofs'])
+    expect(all('[role=menuitemradio]').map(o => o.textContent)).toEqual(['All projects', 'Roofs', 'No project'])
     await click(named('Roofs'))
     expect(last('PUT', '/prefs/active_project')).toEqual({ value: P }); expect(named('Project: Roofs. Switch')).toBeTruthy()
+    await click(named('Project: Roofs. Switch')); await click(named('No project'))
+    expect(last('PUT', '/prefs/active_project')).toEqual({ value: 'none' }); expect(named('Project: No project. Switch')).toBeTruthy()
   })
   it('lets go of a project that is archived or deleted while it is chosen', async () => {
     await choose(P); await show(await switcher()); expect(named('Project: Roofs. Switch')).toBeTruthy()
@@ -97,12 +99,26 @@ describe('the switcher', () => {
   })
 })
 
+describe('the whole app', () => {
+  it('is fetched anew when another project is chosen, also in another tab, and not when it opens', async () => {
+    const { useFreshProject } = await import('../web/src/features/projects/data'), { useQuery } = await import('@tanstack/react-query'), { useActiveProject } = await import('../web/src/lib/queries')
+    const Counts = () => { useFreshProject(); const { chosen } = useActiveProject(), { data } = useQuery({ queryKey: ['anything'], queryFn: () => fetch('/api/conversations/unread').then(r => r.json()) }); return createElement('p', null, `${chosen} ${data?.count}`) }
+    await choose(P); await show(createElement(Counts)); const times = () => asked.filter(a => a.url === '/conversations/unread').length
+    expect(times()).toBe(1); await choose('none'); await wait(200); expect(text()).toContain('none'); expect(times()).toBe(2)
+  })
+  it('says on a phone that it shows only one, with a way back to all', async () => {
+    const { ProjectBar } = await import('../web/src/features/projects/groups')
+    await choose(P); await show(createElement(ProjectBar)); expect(text()).toContain('Only Roofs'); await click(named('Show all projects')); expect(last('PUT', '/prefs/active_project')).toEqual({ value: null }); expect(text()).not.toContain('Only')
+    await choose('none'); await wait(200); expect(text()).toContain('Only people without a project')
+  })
+})
+
 describe('contacts in a project', () => {
   const contacts = async () => createElement((await import('../web/src/pages/contacts')).default)
   beforeEach(async () => { for (const who of ['kim', 'sam'] as const) await ask(FIRST_ID, 'PATCH', `/contacts/${SETS[who].contact}`, { segmentId: S }); await choose(P) })
   it('say so, count as a list, and are saved as one', async () => {
     await show(await contacts(), `/contacts?segment=${S}`)
-    expect(last('POST', '/contacts/query')).toMatchObject({ projectId: P, segmentId: S })
+    expect(last('POST', '/contacts/query')).toMatchObject({ segmentId: S })
     expect([named(/^Only Roofs/).textContent, named(/^Segment/).textContent]).toEqual(['Only Roofs', 'SegmentHomes'])
     await click(named('More actions')); expect(text()).toContain('Export this list'); expect(text()).not.toMatch(/(Export|Add|Call) everyone/)
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) }); await wait()
@@ -124,14 +140,14 @@ describe('contacts in a project', () => {
   })
 })
 
-it('shows a pipeline without a project in every project, and adds to the project from a column', async () => {
+it('shows every pipeline in every project, and adds to the project from a column', async () => {
   const { default: Opportunities } = await import('../web/src/pages/opportunities')
   put('projects', { id: 'other', slug: 'other', name: 'Solar' }); put('pipelines', { id: 'solar', name: 'Solar jobs', project_id: 'other', position: 9 })
   await choose(P); await show(createElement(Opportunities), `/opportunities?segment=${S}`)
-  await click(named('Pipeline: Sales. Switch')); expect(all('[role=menuitemradio]').map(o => o.textContent)).toEqual(['Sales'])
+  await click(named('Pipeline: Sales. Switch')); expect(all('[role=menuitemradio]').map(o => o.textContent)).toEqual(['Sales', 'Solar jobs'])
   await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) }); await wait()
   await click(named('Add to New')); await fill(document.querySelector('input[aria-label="Opportunity name"]')!, 'New roof'); await click(named('Add'))
-  expect(last('POST', '/opportunities')).toMatchObject({ name: 'New roof', projectId: P, segmentId: S }); expect(address().get('segment')).toBe(S); expect(text()).toContain('New roof')
+  expect(last('POST', '/opportunities')).toMatchObject({ name: 'New roof', segmentId: S }); expect(sqlite.prepare("select project_id from opportunities where name = 'New roof'").pluck().get()).toBe(P); expect(address().get('segment')).toBe(S); expect(text()).toContain('New roof')
   sqlite.exec("delete from pipelines where id = 'solar'")
 })
 
@@ -151,9 +167,6 @@ it('brings a deleted stage back with Undo, once', async () => {
   await show(createElement(PipelineSettings)); expect(stages()).toEqual(['New', 'Later'])
   await click(named('Delete Later')); expect(stages()).toEqual(['New'])
   await undo(); expect(stages()).toEqual(['New', 'Later'])
-  await click(document.getElementById(`project-${SHARED.pipeline}`)!); await click(all('[role=option]').find(o => o.textContent === 'Roofs')!)
-  expect(last('PATCH', `/pipelines/${SHARED.pipeline}`)).toMatchObject({ projectId: P })
-  sqlite.prepare('update pipelines set project_id = null where id = ?').run(SHARED.pipeline)
 })
 
 describe('segments and projects in Settings', () => {

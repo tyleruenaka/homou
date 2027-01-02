@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { fieldsForMany, type ManyWhat } from '../../shared/fields.ts'
 import { conditionGroup } from '../../shared/inputs.ts'
-import { asSeen, changed } from '../lib/bus.ts'
+import { NO_PROJECT } from '../../shared/projects.ts'
+import { asSeen } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { setPref } from '../lib/settings.ts'
 import { findCompany, queryCompanies } from '../services/companies.ts'
@@ -47,14 +48,13 @@ own({
   },
 })
 own({
-  name: 'switch_project', label: 'Look at one project', group: 'Set up', risk: 'write', available: () => !!groupsInUse()?.projects.length, description: 'Shows the owner only one project in every list, like the menu at the top left, or all of them again with null.',
-  input: z.object({ projectId: ref('Project').nullable() }), title: a => (a.projectId ? `Show only the project "${projectFor(a.projectId).name}"` : 'Show all projects'),
+  name: 'switch_project', label: 'Look at one project', group: 'Set up', risk: 'write', available: () => !!groupsInUse()?.projects.length, description: 'Shows the owner only the people of one project on every screen, like the menu at the top left, or everybody again with null.',
+  input: z.object({ projectId: ref('Project').nullable().describe('Id or name, or "none" for people without a project') }), title: a => (a.projectId === NO_PROJECT ? 'Show only people without a project' : a.projectId ? `Show only the project "${projectFor(a.projectId).name}"` : 'Show all projects'),
   run: a => {
-    const project = a.projectId ? projectFor(a.projectId) : null
+    const none = a.projectId === NO_PROJECT, project = a.projectId && !none ? projectFor(a.projectId) : null
     if (project?.status === 'archived') throw new AppError(`"${project.name}" is archived. Bring it back first`)
-    setPref('active_project', project?.id ?? null)
-    changed('prefs')
-    return project ? `Lists show only "${project.name}" now` : 'Lists show all projects now'
+    setPref('active_project', none ? NO_PROJECT : project?.id ?? null)
+    return none ? 'Every screen shows only people without a project now' : project ? `Every screen shows only "${project.name}" now` : 'Every screen shows all projects now'
   },
 })
 

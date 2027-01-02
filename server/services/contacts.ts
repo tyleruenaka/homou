@@ -336,7 +336,7 @@ export function updateContact(id: string, { assignedId, ...input }: ContactInput
   }
   readdress(id, [before.phone, ...before.additionalPhones], [after.phone, ...after.additionalPhones])
   readdress(id, [before.email, ...before.additionalEmails], [after.email, ...after.additionalEmails])
-  changed('contacts', 'conversations', ...(after.companyId !== before.companyId ? ['companies', 'tasks'] : []), ...(after.projectId !== before.projectId ? ['projects'] : []), ...(after.segmentId !== before.segmentId ? ['segments'] : []), ...(changedFields.some(k => ['name', 'email', 'phone'].includes(k)) ? NAMED_IN : []))
+  changed('contacts', 'conversations', ...(after.companyId !== before.companyId ? ['companies', 'tasks'] : []), ...(after.projectId !== before.projectId ? ['projects', 'companies', 'messages', 'notes', 'files', 'workflows', 'agents', 'forms', 'lists', ...NAMED_IN] : []), ...(after.segmentId !== before.segmentId ? ['segments'] : []), ...(changedFields.some(k => ['name', 'email', 'phone'].includes(k)) ? NAMED_IN : []))
   return after
 }
 /** Messages still waiting, or failed and maybe tried again, go to the main address when theirs was corrected or taken off. One sent to somewhere else on purpose stays as it is. */

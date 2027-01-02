@@ -8,6 +8,7 @@ import { logActivity, logChanges } from './activity.ts'
 import { adder, assign, tell } from './assign.ts'
 import { team, whoseOnly } from './members.ts'
 import { arrange, fold, foundIn, inOrder } from './search.ts'
+import { companyIn } from './projects.ts'
 import { inGroups } from './segments.ts'
 
 export type CompanyInput = Partial<Omit<Company, 'id' | 'createdAt' | 'updatedAt'>>
@@ -28,7 +29,7 @@ const COLUMNS = getTableColumns(companies)
 export type CompanyQuery = { search?: string; sort?: string; dir?: 'asc' | 'desc'; limit?: number; offset?: number; /** The ones that are only here because of cold leads. They are left out otherwise. */ cold?: boolean; who?: string; projectId?: string; segmentId?: string }
 /** `cold` is how many such companies match too but were left out. */
 export function queryCompanies(q: CompanyQuery = {}) {
-  const needle = q.search?.trim(), where = and(needle ? foundIn(HAYSTACK, needle) : undefined, whoseOnly(companies.assignedId, q.who), q.projectId ? eq(companies.projectId, q.projectId) : undefined, q.segmentId ? eq(companies.segmentId, q.segmentId) : undefined), sort = q.sort ?? 'name', custom = sort.startsWith('custom.')
+  const needle = q.search?.trim(), where = and(needle ? foundIn(HAYSTACK, needle) : undefined, whoseOnly(companies.assignedId, q.who), q.projectId ? companyIn(q.projectId) : undefined, q.segmentId ? eq(companies.segmentId, q.segmentId) : undefined), sort = q.sort ?? 'name', custom = sort.startsWith('custom.')
   const value = sort === 'openValueCents' ? null : sort === 'contactCount' ? sql`(select count(*) from ${contacts} where ${contacts.companyId} = ${companies.id})` : custom ? sql`${companies.custom} -> ${`$."${sort.slice(7).replaceAll('"', '')}"`}` : COLUMNS[sort as keyof typeof COLUMNS] ?? null
   const open = sort === 'openValueCents' ? openValues() : null
   const all = db.all<{ id: string; cold: number; v?: any }>(sql`select ${companies.id} id, ${COLD} cold${value ? sql`, ${value} v` : sql``} from ${companies}${where ? sql` where ${where}` : sql``} order by ${inOrder(companies.name)}, ${companies}.rowid`)
@@ -46,7 +47,7 @@ function companiesById(ids: string[]) {
 }
 export function listCompanies(q: { search?: string; limit?: number; projectId?: string; segmentId?: string } = {}): CompanyView[] {
   const needle = q.search?.trim()
-  const where = and(needle ? foundIn(HAYSTACK, needle) : undefined, q.projectId ? eq(companies.projectId, q.projectId) : undefined, q.segmentId ? eq(companies.segmentId, q.segmentId) : undefined)
+  const where = and(needle ? foundIn(HAYSTACK, needle) : undefined, q.projectId ? companyIn(q.projectId) : undefined, q.segmentId ? eq(companies.segmentId, q.segmentId) : undefined)
   return toViews(db.select().from(companies).where(where).orderBy(...(q.limit ? [COLD] : []), inOrder(companies.name)).limit(q.limit ?? -1).all())
 }
 export function getCompany(id: string): CompanyView {

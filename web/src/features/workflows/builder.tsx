@@ -164,14 +164,14 @@ export function Builder({ workflow }: { workflow: WorkflowSummary }) {
   }, [draft, select, pipelines, calendars, base, id, team])
 
   // ---- The people at the top ----
-  const { total } = workflow.people, { data: firsts } = useFirstPeople(id, total > 0), { data: newest } = usePersonAt(id, total - 1, total > 0)
+  const { total, waiting } = workflow.shown?.people ?? workflow.people, { data: firsts } = useFirstPeople(id, total > 0), { data: newest } = usePersonAt(id, total - 1, total > 0)
   const line = useMemo(() => {
     if (!total) return 'From a file or your contacts'
-    if (workflow.people.waiting === total && state !== 'on') return `${people(total)}, not started yet`
+    if (waiting === total && state !== 'on') return `${people(total)}, not started yet`
     if (graph.triggers.length) return 'From a file or added by hand'
     const from = [...new Set([...firsts?.rows ?? [], ...newest?.rows ?? []].map(p => p.source).filter(Boolean))]
     return `${people(total)}${from.length ? ` from ${from[0]}${from.length > 1 ? ' and more' : ''}` : ''}`
-  }, [total, workflow.people.waiting, state, firsts, newest, !graph.triggers.length])
+  }, [total, waiting, state, firsts, newest, !graph.triggers.length])
   const start = useSteady<PeopleStart>({ total: graph.triggers.length && !workflow.settings.sending ? 0 : total, line }, `${total} ${line}`), settings = useSteady(workflow.settings, JSON.stringify(workflow.settings)), off = useSteady(workflow.wordingsOff, workflow.wordingsOff.join())
 
   const shared = { workflowId: id, draft, names, settings, off, lines, setLines: (on: boolean) => setView(on ? 'list' : 'map'), selected, branch, select, problems, ways, counts: workflow.totalRuns ? counts : undefined, people: start, addPeople, showPeople, marks: test.marks, fresh: shown?.fresh.size ? shown.fresh : null, ...actions }

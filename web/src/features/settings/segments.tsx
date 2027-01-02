@@ -57,7 +57,7 @@ function SegmentList({ open, ...shown }: Shown & { open: string | null }) {
   )
   return (
     <>
-      {(!!all?.length || project) && <div className="flex flex-wrap items-center gap-2">{!!all?.length && <><SearchInput placeholder="Search segments" value={q} onChange={text => set({ q: text })} />{may && <Button size="sm" variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</>}<ProjectChip here={{ project, setProjectId }} /></div>}
+      {(!!all?.length || project) && <div className="flex flex-wrap items-center gap-2">{!!all?.length && <><SearchInput placeholder="Search segments" value={q} onChange={text => set({ q: text })} />{may && <Button size="sm" variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</>}<ProjectChip here={{ project, none: false, setProjectId }} /></div>}
       {error && !data ? <EmptyState icon={Target} title="Segments did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
         : !all ? <Loading />
         : !all.length ? <EmptyState icon={Target} title={project ? `No segments in ${project.name} yet` : 'No segments yet'} description="A segment is one kind of customer you go after, like dentists in Austin. Put contacts, companies and opportunities in it to see how each kind does.">{may && <Button variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</EmptyState>

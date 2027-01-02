@@ -19,6 +19,7 @@ export type WorkflowSummary = Workflow & {
   /** 0 to 1. Null: not counted, or it writes to nobody. */
   opened: number | null
   answered: number | null
+  shown?: Pick<WorkflowSummary, 'people' | 'opened' | 'answered'>
   nextSendAt: number | null
   holdUp: HoldUp | null
 }

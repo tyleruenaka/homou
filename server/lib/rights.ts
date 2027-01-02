@@ -381,6 +381,16 @@ export function tokenLacks(asks: boolean, rule: Rule, c: Context, body: unknown)
   return on(WITHOUT_ASKING) && !STILL_ASKS[path]?.((body ?? {}) as Record<string, any>, idIn(c)) ? null : 'yes'
 }
 
+const BY_PROJECT = new Set(`
+/activities /ai/agents /ai/agents/:id /ai/agents/:id/report /ai/approvals /ai/approvals/count /ai/runs /ai/screen /appointments
+/companies /companies/:id /companies/export.csv /companies/query /contacts /contacts/:id /contacts/cold /contacts/export.csv /contacts/query
+/conversations /conversations/:id /conversations/counts /conversations/unread /dashboards/:id/data /dashboards/run /dashboards/work
+/files /forms /forms/:id/answers /forms/:id/answers.csv /forms/:id/stats /lists /messages /messages/scheduled /notes
+/opportunities /opportunities/:id /opportunities/counts /opportunities/query /phone/calls /phone/list /reports/overview /reports/today /search /tasks
+/workflows /workflows/:id /workflows/:id/activity /workflows/:id/counts /workflows/:id/people /workflows/:id/runs /workflows/:id/stats /workflows/email-stats`.trim().split(/\s+/))
+export const goesByProject = (method: string, path: string) => BY_PROJECT.has(path) && (method === 'GET' || ruleOf(method, path)?.mark === 'look')
+export const showsOneProject = (c: Context) => { const route = routeOf(c); return !!route && goesByProject(route.method, route.path.slice(4)) }
+
 // ---- AI tools ----
 
 /** What somebody needs for each AI tool, by the same words as the routes. `look`: it only reads. A tool that is not here is refused, and a test fails. Ask AI is only ever told about the ones they may use. */

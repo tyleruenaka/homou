@@ -1,3 +1,4 @@
+import { NO_PROJECT } from '../../shared/projects.ts'
 import type { Eyes } from '../../shared/team.ts'
 
 /** Their contacts. Everything about a contact comes with it. */
@@ -64,6 +65,23 @@ export const RULES: Record<string, Rule> = {
 }
 const rule = (table: string, e: Eyes) => { const r = RULES[table]; return r === 'open' ? null : r === 'closed' ? '0' : r(e) }
 
+const belongs = (p: string, on = '') => (p === NO_PROJECT ? `(${on}project_id is null or ${on}project_id not in (select id from main.projects where deleted_at is null))` : `${on}project_id = '${p}'`)
+const personIn = (p: string) => `exists (select 1 from main.contacts of_it where of_it.id = contact_id and ${belongs(p, 'of_it.')})`
+const ofPerson = (p: string) => `contact_id is null or ${personIn(p)}`
+const dealIn = (p: string) => `(contact_id is null and ${belongs(p)}) or ${personIn(p)}`
+const HERE = 'id not in (select id from main.trash)'
+const companyIn = (p: string) => `id in (select company_id from main.contacts where ${belongs(p)} and ${HERE}) or (${belongs(p)}${p === NO_PROJECT ? ` and id not in (select company_id from main.contacts where company_id is not null and ${HERE})` : ''})`
+const ofAnything = (p: string) => `${personIn(p)} or (contact_id is null and case when opportunity_id is not null then opportunity_id in (select id from main.opportunities where ${dealIn(p)}) when company_id is not null then company_id in (select id from main.companies where ${companyIn(p)}) else 1 end)`
+const ofRun = (p: string) => `${personIn(p)} or (contact_id is null and (opportunity_id is null or opportunity_id in (select id from main.opportunities where ${dealIn(p)})))`
+export const IN_PROJECT: Record<string, null | ((project: string) => string)> = {
+  contacts: p => belongs(p), companies: companyIn, opportunities: dealIn,
+  ...Object.fromEntries(['contact_tags', 'contact_followers', 'conversations', 'messages', 'message_facts', 'calls', 'appointments', 'workflow_people', 'email_sends', 'form_answers', 'ai_runs', 'approvals'].map(t => [t, ofPerson])),
+  ...Object.fromEntries(['tasks', 'notes', 'activities', 'files'].map(t => [t, ofAnything])),
+  workflow_runs: ofRun, workflow_logs: p => `run_id in (select id from main.workflow_runs where ${ofRun(p)})`, email_events: p => `message_id in (select message_id from main.email_sends where ${ofPerson(p)})`,
+  ...Object.fromEntries(['conversation_marks', 'notifications', 'ai_threads', 'settings', 'projects', 'segments', 'tags', 'custom_fields', 'custom_values', 'pipelines', 'stages', 'calendars', 'google_calendars', 'google_events', 'workflows', 'workflow_versions', 'agents', 'knowledge', 'knowledge_chunks', 'mailboxes', 'blocklist', 'contact_locks',
+    'members', 'numbers', 'turns', 'smart_lists', 'dashboards', 'templates', 'sites', 'site_pages', 'site_files', 'site_versions', 'domains', 'forms', 'member_logins', 'sessions', 'api_tokens', 'links', 'sign_in_steps', 'sign_in_tries', 'audit', 'assign_log', 'trash', 'silenced', 'forgotten', 'waiting_events', 'sync_log', 'sync_state', 'sync_conflicts', 'sync_files'].map(t => [t, null])),
+}
+
 // ---- What is deleted ----
 
 const kept = (column: string) => `(${column} is null or ${column} not in (select id from main.trash))`
@@ -105,7 +123,7 @@ const EVENTS = (e: Eyes) => {
   return `select rowid, id, iif(${own}, title, 'Busy') title, start_at, end_at, all_day, busy, iif(${own}, link, null) link, iif(${own}, attendees, '[]') attendees, calendar_id from main.google_events`
 }
 const NAMES = new RegExp(`\\b(all_)?(${Object.keys(RULES).join('|')})\\b`, 'gi'), made = new Map<string, string>()
-const checked = (e: Eyes) => { if (!/^[\w-]{1,64}$/.test(e.id)) throw new Error('Not the id of a person') }
+const checked = (e: Pick<Eyes, 'id'>) => { if (!/^[\w-]{1,64}$/.test(e.id)) throw new Error('Not the id of a person') }
 
 /** Remarks in front of a question. With them in the way it would not look like one. */
 const REMARKS = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)+/
@@ -113,17 +131,18 @@ const REMARKS = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)+/
  * The same question, with the names of the tables meaning only what is there for this person. Anything that changes something stays as it is. No eyes: the CRM
  * itself, which sees everything but what is deleted. That is only there with `deleted`, or in a question that says all_messages instead of messages.
  */
-export function look(sql: string, e: Eyes | null, deleted = false): string {
+export function look(sql: string, e: Eyes | null, deleted = false, project: string | null = null): string {
   const text = sql.replace(REMARKS, '')
   if (!/^(select|with)\b/i.test(text)) return sql
   if (e) checked(e)
-  const key = `${e ? `${e.id} ${e.sees} ${!!e.guest} ${!!e.admin}` : ''} ${deleted} ${sql}`, known = made.get(key)
+  if (project) checked({ id: project })
+  const key = `${project ?? ''} ${e ? `${e.id} ${e.sees} ${!!e.guest} ${!!e.admin}` : ''} ${deleted} ${sql}`, known = made.get(key)
   if (known) return known
   const parts = new Map<string, string>(), whole = new Set<string>()
   for (const name of new Set(text.match(NAMES)?.map(t => t.toLowerCase()))) {
     const all = name.startsWith('all_'), t = all ? name.slice(4) : name, temp = t === 'message_facts'
     if (e && t === 'google_events') { parts.set(name, EVENTS(e)); continue }
-    const only = [e && rule(t, e), !all && !deleted && STAYS[t]].filter(Boolean)
+    const only = [e && rule(t, e), project && IN_PROJECT[t]?.(project), !all && !deleted && STAYS[t]].filter(Boolean)
     if (only.length) parts.set(name, `select ${temp ? '*' : 'rowid, *'} from ${temp ? 'temp' : 'main'}.${t} where ${only.map(o => `(${o})`).join(' and ')}`)
     else if (all) whole.add(name)
   }
@@ -152,10 +171,12 @@ export function idsIn(value: unknown): string[] {
   return [...out]
 }
 /** The first of these that exists and that this person does not see. Null: nothing wrong. `ask` is the database without filters. */
-export function hidden(ids: string[], e: Eyes, ask: (sql: string, list: string) => unknown): string | null {
-  checked(e)
+export const hidden = (ids: string[], e: Eyes, ask: Ask) => { checked(e); return outside(ids, t => rule(t, e), ask) }
+export const elsewhere = (ids: string[], project: string, ask: Ask) => { checked({ id: project }); return outside(ids, t => IN_PROJECT[t]?.(project) ?? null, ask) }
+type Ask = (sql: string, list: string) => unknown
+function outside(ids: string[], ruleOf: (table: string) => string | null, ask: Ask): string | null {
   if (!ids.length) return null
   const list = JSON.stringify(ids)
-  for (const [t, col] of KEYED) { const only = rule(t, e); if (only !== null && ask(`select 1 from main.${t} where ${col} in (select value from json_each(?)) and not coalesce((${only}), 0) limit 1`, list)) return t }
+  for (const [t, col] of KEYED) { const only = ruleOf(t); if (only !== null && ask(`select 1 from main.${t} where ${col} in (select value from json_each(?)) and not coalesce((${only}), 0) limit 1`, list)) return t }
   return null
 }

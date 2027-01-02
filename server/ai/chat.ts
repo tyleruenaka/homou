@@ -1,8 +1,10 @@
 import { and, asc, eq, like, sql } from 'drizzle-orm'
 import type { Effort, ModelChoice } from '../../shared/models.ts'
 import type { AiRun, AiStep } from '../../shared/types.ts'
-import { aiRuns, aiThreads, db, files } from '../db/index.ts'
-import { asCrm, changed, currentActor } from '../lib/bus.ts'
+import { NO_PROJECT } from '../../shared/projects.ts'
+import { idsIn } from '../db/eyes.ts'
+import { aiRuns, aiThreads, db, files, notInProject } from '../db/index.ts'
+import { asCrm, changed, currentActor, runAs } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getSetting, removeSetting, setSetting } from '../lib/settings.ts'
 import { cloudReady } from '../providers/cloud.ts'
@@ -11,6 +13,7 @@ import { unreadCount } from '../services/conversations.ts'
 import { deleteFile } from '../services/files.ts'
 import { alone, isHere, team } from '../services/members.ts'
 import { wayFor } from '../services/needs.ts'
+import { asSelected, getProject, selectedProject } from '../services/projects.ts'
 import { fold } from '../services/search.ts'
 import { findTool } from './all-tools.ts'
 import { pendingCount } from './approvals.ts'
@@ -70,6 +73,8 @@ function rightNow() {
     !cloudReady() && `Cloudflare is not connected yet, so nobody can open a booking link or the website chat. ${way('cloud')}`,
   ].filter(Boolean).join('\n')
 }
+
+const onlyProject = (project: string) => `The owner has selected ${project === NO_PROJECT ? 'people without a project' : `the project "${inline(getProject(project).name, 60)}"`} at the top left. Every screen shows only ${project === NO_PROJECT ? 'these' : 'its'} people, and so does what you look up, count or change by a filter, unless you pass a project or an id yourself. When you do not find somebody, say that they may be in another project.`
 
 // ---- What was said before ----
 
@@ -148,15 +153,16 @@ export function startChat({ threadId, message, context = {}, model = 'smart', ef
   }
   const earlier = threadId ? getThread(threadId) : []
   if (earlier.some(r => r.status === 'running')) throw new AppError('Still working on the question before', { status: 409, code: 'busy' })
-  const seen = context.path ? lookAt(context.path) : null
+  const project = selectedProject(), shown = context.path && project && !notInProject(idsIn([context.path]), project) ? project : null
+  const seen = context.path ? runAs({ ...currentActor(), looks: currentActor().looks || !!shown, project: shown }, () => lookAt(context.path!)) : null
   const run = openRun({ kind: 'assistant', threadId: threadId || crypto.randomUUID(), title: message.trim().replace(/\s+/g, ' ').replace(/^(.{70}\S*)\s.*$/, '$1…').slice(0, 100) || 'Files', prompt: message, fileIds, contactId: seen?.contactId, model: runName(model) })
   const files = [{ fileIds, now: true }, ...split(earlier).recent.toReversed().map(r => ({ fileIds: r.fileIds, now: false }))].filter(q => q.fileIds.length)
   const topics = topicsFor({ said: [message, ...earlier.slice(-3).map(r => r.prompt).toReversed()], path: context.path, used: earlier.slice(-3).flatMap(r => r.steps.flatMap(s => (s.type === 'tool' ? [s.name] : []))) })
   const start = (given: { fileIds: string[]; text: string } | null) => runSession({
-    runId: run.id, agentId: null, contactId: null, by: currentActor().by, outside: false, depth: 0, test: false, tools: null, ownerAsked: asksForChange(message, !alone()), model: pin(model), effort, rush, maxSteps: 30, fileIds: given?.fileIds, topics,
+    runId: run.id, agentId: null, contactId: null, by: currentActor().by, project, outside: false, depth: 0, test: false, tools: null, ownerAsked: asksForChange(message, !alone()), model: pin(model), effort, rush, maxSteps: 30, fileIds: given?.fileIds, topics,
     system: [basePrompt(), knowledgeText(), HOW].filter(Boolean).join('\n\n'),
     prompt: [
-      rightNow(), history(run.threadId!, earlier), context.path && `The owner is on the screen ${context.path.slice(0, 300)}${seen?.text ? `. On it:\n${seen.text}` : ''}`, given?.text,
+      asSelected(rightNow), project && onlyProject(project), history(run.threadId!, earlier), context.path && `The owner is on the screen ${context.path.slice(0, 300)}${seen?.text ? `. On it:\n${seen.text}` : ''}`, given?.text,
       `The owner now says:\n${message.trim() || '(nothing, they only added the files)'}`,
     ].filter(Boolean).join('\n\n'),
   }, live)

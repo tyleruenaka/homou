@@ -1,12 +1,24 @@
 import { toast } from 'sonner'
 import type { ProjectView, SegmentView } from '@shared/types'
 import { api, showError } from '@/lib/api'
-import { putBack, queryClient } from '@/lib/queries'
+import { useEffect, useRef } from 'react'
+import { putBack, queryClient, useActiveProject } from '@/lib/queries'
 
 type Kinds = { projects: ProjectView; segments: SegmentView }
 export type Kind = keyof Kinds
 const show = <K extends Kind>(kind: K, change: (all: Kinds[K][]) => Kinds[K][]) => queryClient.setQueryData<Kinds[K][]>([kind], all => all && change(all))
 
+export function useFreshProject() {
+  const { chosen, ready } = useActiveProject(), was = useRef<string | null>(undefined)
+  useEffect(() => {
+    if (!ready || was.current === chosen) return
+    const first = was.current === undefined
+    was.current = chosen
+    if (first) return
+    queryClient.removeQueries({ type: 'inactive' })
+    void queryClient.invalidateQueries()
+  }, [chosen, ready])
+}
 export async function makeGroup<K extends Kind>(kind: K, input: { name: string; projectId?: string | null }) {
   const made = await api.post<Kinds[K]>(`/${kind}`, input)
   queryClient.setQueryData<Kinds[K][]>([kind], all => [...(all ?? []).filter(x => x.id !== made.id), made])

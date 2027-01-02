@@ -4,7 +4,7 @@ import type { Eyes } from '../../shared/team.ts'
 import { currentActor } from '../lib/bus.ts'
 import { land } from '../host/work.ts'
 import { BACKUP_DIR, DB_FILE } from '../lib/paths.ts'
-import { hidden, look } from './eyes.ts'
+import { elsewhere, hidden, look } from './eyes.ts'
 import * as schema from './schema.ts'
 import { bringUpToDate, STEPS, take, UpdateError } from './update.ts'
 
@@ -37,7 +37,7 @@ function open() {
   // Every question goes through eyes.ts, whoever asks it, so nothing that is deleted turns up anywhere, and nothing that this person may not see.
   // get() on "insert ... returning" stops at the record and never hears that keeping it failed, such as on a full disk. all() does.
   const prepare = plain = sqlite.prepare.bind(sqlite)
-  sqlite.prepare = ((sql: string) => { const { looks, eyes } = currentActor(), s = prepare(look(sql, looks ? eyes : null, deletedToo > 0)); if (s.reader && !s.readonly) s.get = (...values: unknown[]) => s.all(...values)[0]; return s }) as typeof sqlite.prepare
+  sqlite.prepare = ((sql: string) => { const { looks, eyes, project } = currentActor(), s = prepare(look(sql, looks ? eyes : null, deletedToo > 0, looks ? project : null)); if (s.reader && !s.readonly) s.get = (...values: unknown[]) => s.all(...values)[0]; return s }) as typeof sqlite.prepare
   return sqlite
 }
 const isDamaged = (err: unknown) => /^SQLITE_(NOTADB|CORRUPT)/.test((err as { code?: string }).code ?? '')
@@ -57,6 +57,7 @@ export const db = drizzle(sqlite, { schema, casing: 'snake_case' })
 
 /** The table of the first of these ids that is there and that this person does not see. Null: nothing wrong. */
 export const hiddenFrom = (ids: string[], eyes: Eyes) => hidden(ids, eyes, (sql, list) => plain(sql).get(list))
+export const notInProject = (ids: string[], project: string) => elsewhere(ids, project, (sql, list) => plain(sql).get(list)) !== null
 /**
  * Whether whoever is acting right now sees all of these. For services that find somebody by an address or a name instead of an id, which the door cannot check.
  * The CRM itself, and somebody who works alone, sees everything.
