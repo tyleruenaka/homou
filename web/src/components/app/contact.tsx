@@ -31,7 +31,7 @@ export const newPerson = (typed: string) => (typed.includes('@') ? { email: type
 /** The search inside a contact picker. `start` is searched for from the beginning. `onClear` offers to have nobody. */
 export function ContactSearch({ value, start = '', allowCreate = true, onPick, onType, onClear }: { value: string | null | undefined; start?: string; allowCreate?: boolean; onPick: (contact: ContactView) => void; onType?: (text: string) => void; onClear?: () => void }) {
   const [search, setSearch] = useState(start)
-  const { data, isPlaceholderData } = useContactSearch(search), waiting = !data || isPlaceholderData
+  const { data, isPlaceholderData, elsewhere } = useContactSearch(search, true), waiting = !data || isPlaceholderData
   const create = useMutation({ mutationFn: (typed: string) => api.post<ContactView>('/contacts', newPerson(typed)), onSuccess: onPick })
   const typed = search.trim(), add = () => { if (onType) onType(typed); else if (!create.isPending) create.mutate(typed) }
   // Results arrive after typing, so point Enter at the first one each time. An Enter that was quicker than they are picks it now.
@@ -54,7 +54,7 @@ export function ContactSearch({ value, start = '', allowCreate = true, onPick, o
           {data?.rows.map(c => (
             <CommandItem key={c.id} value={c.id} onSelect={() => onPick(c)}>
               <ContactAvatar name={c.name} className="size-6" />
-              <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block truncate text-xs text-muted-foreground">{[c.type === 'cold' && 'Cold lead', c.companyName ?? c.email ?? phoneText(c.phone)].filter(Boolean).join(' · ')}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block truncate text-xs text-muted-foreground">{[elsewhere && 'Not in the selected project', c.type === 'cold' && 'Cold lead', c.companyName ?? c.email ?? phoneText(c.phone)].filter(Boolean).join(' · ')}</span></span>
               {c.id === value && <Check />}
             </CommandItem>
           ))}

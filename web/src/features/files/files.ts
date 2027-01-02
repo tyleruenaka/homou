@@ -14,7 +14,8 @@ export const folderOf = (f: FileRow) => (f.messageId ? FROM_MESSAGES : f.folder 
 const store = optimistic<FileView>('files')
 export const { patch: patchFile, remove: removeFile } = store
 export type FileLinks = { contactId?: string; companyId?: string; opportunityId?: string }
-export function useFiles(q: FileLinks = {}) {
+const EVERY = { project: 'all' } as const
+export function useFiles(q: FileLinks | typeof EVERY = EVERY) {
   const query = useQuery({ queryKey: ['files', q], queryFn: () => api.get<FileView[]>(`/files${qs(q)}`) })
   return { ...query, rows: store.useRows(query.data) }
 }

@@ -7,7 +7,7 @@ import type { Condition, ConditionGroup } from '../../shared/types.ts'
 import { FIRST_ID, type Whose } from '../../shared/team.ts'
 import { byName } from '../../shared/words.ts'
 import { sqlite } from '../db/index.ts'
-import { asCrm, currentActor } from '../lib/bus.ts'
+import { asCrm, currentActor, inAllProjects } from '../lib/bus.ts'
 import { startOf } from '../lib/day.ts'
 import { AppError } from '../lib/errors.ts'
 import { formatPhone } from '../lib/phone.ts'
@@ -29,7 +29,7 @@ function catalog() {
   const at = changes(), { eyes, looks } = currentActor(), who = looks && eyes && !eyes.admin ? eyes.id : ''
   if (made.at !== at) made = { at, sources: new Map() }
   // It holds names of what is set up and of teammates, and nobody from the CRM. Kept for each member, because a pipeline can be only for some of them.
-  return made.sources.get(who) ?? made.sources.set(who, who ? sources() : asCrm(sources)).get(who)!
+  return made.sources.get(who) ?? made.sources.set(who, who ? inAllProjects(sources) : asCrm(sources)).get(who)!
 }
 export function catalogInfo(): SourceInfo[] {
   return catalog().map(s => ({

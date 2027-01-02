@@ -6,7 +6,7 @@ import { AGENT_EVENTS } from '../../shared/ai.ts'
 import type { AgentToolSetting, AgentTrigger, Availability, ToolMode } from '../../shared/types.ts'
 import { sells } from '../../shared/widget.ts'
 import { activities, contacts, db } from '../db/index.ts'
-import { asSeen } from '../lib/bus.ts'
+import { asSeen, inAllProjects } from '../lib/bus.ts'
 import { AppError } from '../lib/errors.ts'
 import { formatPhone, normalizeEmail, normalizePhone } from '../lib/phone.ts'
 import { setAccount } from '../lib/settings.ts'
@@ -40,11 +40,11 @@ import { deleteWorkflow, listWorkflows } from '../workflows/store.ts'
 import { agentInput, deleteAgent, draftAgent, getAgent, listAgents, saveAgent, startAgent } from './agents.ts'
 import { fileText } from './attach.ts'
 import { contactLink, held } from './context.ts'
-import { contactId, findTool, groupInput, id, isOffer, lines, own, pick, ref, same, short, time, toMs, who } from './registry.ts'
+import { contactId, findTool, id, isOffer, lines, own, pick, ref, same, short, time, toMs, who } from './registry.ts'
 import { agentText, filterText } from './screens.ts'
 import { isGone, isScreen, lookAt } from './screen.ts'
 import { source } from './tools-knowledge.ts'
-import { groups, projectFor, segmentFor, users, withIds } from './tools.ts'
+import { projectFor, segmentFor, users, withIds } from './tools.ts'
 import { fence, inline, when } from './voice.ts'
 
 /** How the CRM itself is set up, and work on many records at once. Only Ask AI has these, because there the owner is right there to see it. */
@@ -101,7 +101,7 @@ own({
 
 own({
   name: 'find_duplicates', label: 'Find duplicates', group: 'Look up', risk: 'read', description: 'Contacts that look like the same person, for merge_contacts.', input: z.object({}), title: () => 'Find duplicates',
-  run: () => lines(findDuplicates().map(g => `${inline(g.reason)}: ${g.contacts.map(c => `${contactLink(c)} (${[formatPhone(c.phone), inline(c.email, 80), `added ${when(c.createdAt)}`].filter(Boolean).join(', ')})`).join(' and ')}`), 'Nobody is there twice.', 30),
+  run: () => lines(inAllProjects(findDuplicates).map(g => `${inline(g.reason)}: ${g.contacts.map(c => `${contactLink(c)} (${[formatPhone(c.phone), inline(c.email, 80), `added ${when(c.createdAt)}`].filter(Boolean).join(', ')})`).join(' and ')}`), 'Nobody is there twice.', 30),
 })
 own({
   name: 'save_addresses', label: 'Add another email or phone number', group: 'Contacts', risk: 'write', description: 'Adds more email addresses or phone numbers to a contact, or takes some of these off. The main ones change with update_contact.', input: z.object({ contactId, add: z.array(z.string().min(3).max(320)).max(20).optional(), remove: z.array(z.string().min(3).max(320)).max(20).optional() }),
@@ -284,17 +284,17 @@ const pipe = (value: string) => pick(asSeen(listPipelines), value, 'pipeline')
 const dropped = (p: ReturnType<typeof pipe>, stages: StageChange[]) => p.stages.filter(s => !stages.some(n => same(n.was ?? n.name, s.name)))
 own({
   name: 'save_pipeline', label: 'Make or change a pipeline', group: 'Set up', risk: 'write', description: 'Makes a pipeline, renames it, or sets its stages. stages is the whole list in order: a stage that is not in it is removed, and its deals go where moveTo says.',
-  input: z.object({ pipelineId: ref('Pipeline').optional().describe('Leave out for a new one'), name: z.string().min(1).max(200).optional(), projectId: groupInput.projectId, stages: z.array(stageInput).min(1).max(30).optional(), moveTo: z.string().max(100).optional().describe('Name of the stage that takes the deals of removed stages') }),
+  input: z.object({ pipelineId: ref('Pipeline').optional().describe('Leave out for a new one'), name: z.string().min(1).max(200).optional(), stages: z.array(stageInput).min(1).max(30).optional(), moveTo: z.string().max(100).optional().describe('Name of the stage that takes the deals of removed stages') }),
   careful: a => !!a.pipelineId && !!a.stages && dropped(pipe(a.pipelineId), a.stages).length > 0,
   title: a => {
     const p = a.pipelineId ? pipe(a.pipelineId) : null, gone = p && a.stages ? dropped(p, a.stages) : []
-    return `${p ? `Change the pipeline "${p.name}"${a.name ? `, call it "${a.name}"` : ''}` : `Make the pipeline "${a.name ?? 'New pipeline'}"`}${a.projectId === undefined ? '' : a.projectId ? ` in the project "${projectFor(a.projectId).name}"` : ' in no project'}${a.stages ? `: ${a.stages.map(s => s.name).join(' > ')}` : ''}${gone.length ? `. Removes ${gone.map(s => `"${s.name}"`).join(', ')}${a.moveTo ? ` and moves their deals to "${a.moveTo}"` : ''}` : ''}`
+    return `${p ? `Change the pipeline "${p.name}"${a.name ? `, call it "${a.name}"` : ''}` : `Make the pipeline "${a.name ?? 'New pipeline'}"`}${a.stages ? `: ${a.stages.map(s => s.name).join(' > ')}` : ''}${gone.length ? `. Removes ${gone.map(s => `"${s.name}"`).join(', ')}${a.moveTo ? ` and moves their deals to "${a.moveTo}"` : ''}` : ''}`
   },
   run: a => {
-    const p = a.pipelineId ? pipe(a.pipelineId) : null, to = groups({ projectId: a.projectId })
+    const p = a.pipelineId ? pipe(a.pipelineId) : null
     const stages = a.stages?.map(s => { const old = p?.stages.find(x => same(x.name, s.was ?? s.name)); return { ...(old ? { id: old.id } : {}), name: s.name, color: s.color ?? old?.color, probability: s.chance ?? old?.probability, ...(s.staleDays ? { staleDays: s.staleDays } : {}) } })
     const target = a.moveTo && p?.stages.find(s => same(s.name, a.moveTo!))
-    const saved = p ? savePipeline(p.id, { name: a.name, ...to, stages, ...(target ? { moveTo: Object.fromEntries(dropped(p, a.stages ?? []).map(s => [s.id, target.id])) } : {}) }) : createPipeline({ name: a.name ?? 'New pipeline', ...to, stages })
+    const saved = p ? savePipeline(p.id, { name: a.name, stages, ...(target ? { moveTo: Object.fromEntries(dropped(p, a.stages ?? []).map(s => [s.id, target.id])) } : {}) }) : createPipeline({ name: a.name ?? 'New pipeline', stages })
     return `Saved ${link(saved.name, `/opportunities?pipeline=${saved.id}`)}: ${saved.stages.map(s => s.name).join(' > ')}`
   },
 })
@@ -370,7 +370,7 @@ const tables = {
   project: { say: (v: string) => { const p = projectFor(v); return `the project "${p.name}"${users(p.id)}. What is in it stays: ${held(p)}` }, remove: (v: string) => deleteProject(projectFor(v).id) },
   segment: { say: (v: string) => { const s = segmentFor(v); return `the segment "${s.name}"${users(s.id)}. What is in it stays: ${held(s)}` }, remove: (v: string) => deleteSegment(segmentFor(v).id) },
   dashboard: { say: (v: string) => `the dashboard "${pick(asSeen(listDashboards), v, 'dashboard').name}"`, remove: (v: string) => deleteDashboard(pick(asSeen(listDashboards), v, 'dashboard').id) },
-  form: { say: (v: string) => { const f = pick(asSeen(listForms), v, 'form'); return `the form "${f.name}"${f.live ? ', which is online' : ''}${f.answers ? `, and its ${f.answers} answers` : ''}` }, remove: (v: string) => deleteForm(pick(asSeen(listForms), v, 'form').id) },
+  form: { say: (v: string) => { const f = pick(inAllProjects(() => asSeen(listForms)), v, 'form'); return `the form "${f.name}"${f.live ? ', which is online' : ''}${f.answers ? `, and its ${f.answers} answers` : ''}` }, remove: (v: string) => deleteForm(pick(asSeen(listForms), v, 'form').id) },
   website: { say: (v: string) => { const s = pick(asSeen(listSites), v, 'website'); return `the website "${s.name}"${s.url ? `, which is online at ${s.url}` : ''}` }, remove: (v: string) => dropSite(pick(asSeen(listSites), v, 'website').id) },
   knowledge: { say: (v: string) => `"${source(v).name}" from Company knowledge`, remove: (v: string) => removeKnowledge(source(v).id) },
   file: { say: (v: string) => `the file "${getFile(v).name}"`, remove: (v: string) => deleteFile(v) },

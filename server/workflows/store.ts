@@ -8,7 +8,7 @@ import { FIRST_ID, type Stale } from '../../shared/team.ts'
 import type { WorkflowSummary } from '../../shared/views.ts'
 import { DEFAULT_WORKFLOW_SETTINGS, eachStep, emailsAList, resultsOf, stepDef, triggerDef, visible, type ConfigField, type ExtractField, type FieldValue, type Problem } from '../../shared/workflows.ts'
 import { agents, blocklist, contacts, db, forms, smartLists, turns, workflowLogs, workflowPeople, workflowRuns, workflows, workflowVersions, withDeleted } from '../db/index.ts'
-import { asCrm, changed, currentActor } from '../lib/bus.ts'
+import { asCrm, changed, currentActor, inAllProjects } from '../lib/bus.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { getAccount, getSetting, removeSetting, setSetting } from '../lib/settings.ts'
 import { notify } from '../services/activity.ts'
@@ -69,6 +69,12 @@ const FAILED = sql`${workflowRuns.status} = 'failed' and (${workflowRuns.contact
 
 export const listWorkflows = () => db.select().from(workflows).orderBy(desc(workflows.updatedAt)).all()
 export function listSummaries(one?: string): WorkflowSummary[] {
+  const now = currentActor()
+  if (!now.looks || !now.project) return summaries(one)
+  const shown = new Map(summaries(one).map(({ id, people, opened, answered }) => [id, { people, opened, answered }]))
+  return inAllProjects(() => summaries(one)).map(w => ({ ...w, shown: shown.get(w.id)! }))
+}
+function summaries(one?: string): WorkflowSummary[] {
   const only = one ? sql`and p.workflow_id = ${one}` : sql``
   const totals = new Map(db.select({ id: workflowRuns.workflowId, active: sql<number>`count(distinct iif(${workflowRuns.status} in ('active', 'waiting'), ${WHO}, null))`, failed: sql<number>`sum(${FAILED})`, total: count(), last: sql<number>`max(${workflowRuns.createdAt})` }).from(workflowRuns).where(and(eq(workflowRuns.test, false), one ? eq(workflowRuns.workflowId, one) : undefined)).groupBy(workflowRuns.workflowId).all().map(r => [r.id, r]))
   const emails = statsByWorkflow(one), groups = Map.groupBy(db.all<{ id: string; status: string; n: number; reached: number; answered: number; added: number }>(sql`select p.workflow_id id, ${sql.raw(PERSON_STATUS)} status, count(*) n, count(*) filter (where ${sql.raw(REACHED)}) reached, count(p.first_answer_at) answered, count(p.source) added from workflow_people p left join workflow_runs r on r.id = p.run_id where true ${only} group by 1, 2`), g => g.id)

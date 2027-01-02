@@ -3,12 +3,16 @@
 ## Next
 
 **Ask AI**
-- **Projects and segments:** Ask AI makes, renames, archives and deletes them, and puts contacts, companies, opportunities and pipelines into one when you say its name. Before, it could not look them up, so it said that it cannot set a project.
+- **Projects and segments:** Ask AI makes, renames, archives and deletes them, and puts contacts, companies and opportunities into one when you say its name. Before, it could not look them up, so it said that it cannot set a project.
 - **Many at once:** "set the project to Marketing for all of them" works, and so does any other field of many contacts, companies or opportunities. Past 25 it asks you first. Automations do not start because of it.
 - It can do more of what you do by hand: bring back what you deleted, find duplicates, add a second email or phone number, change a note, rename or move a file, move or rewrite a planned message, change the never-email list, write into Company knowledge, change your website chat, turn booking pages and reminders on, read the answers to a form and take it offline, set when an agent starts, and delete a dashboard, form or website. Whatever goes out to people, shows in public or cannot be undone still waits for your yes.
 - It can open every screen of the settings.
 
-**Contacts**
+**Projects**
+- **The project you pick at the top left counts on every screen now:** conversations, calls, calendar, tasks, automations, reports, files, Home, the search and Ask AI show only its people. Before, only contacts, companies and opportunities did. Calendars, automations, pipelines and everything else you set up stay in view, with only the people of that project in them.
+- **No project** is a choice there too, for everybody who is not in one. All projects shows everybody.
+- Turning on an automation, deleting a pipeline and the warning about two appointments at once still count everybody, and so do notifications and everything that runs by itself.
+- An opportunity is always in the project of its contact. Move one of them and the other goes along. A pipeline has no project of its own any more.
 - Segments and Projects moved from the sidebar into Settings, under Contacts. Old links still lead there.
 
 ## 1.6.1

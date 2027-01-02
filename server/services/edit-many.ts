@@ -60,6 +60,7 @@ export async function editMany(what: ManyWhat, input: Input): Promise<{ was: Pat
   const { object, find, save } = KINDS[what], own = new Set(listFields().filter(f => f.object === object).map(f => f.key)), actor = currentActor(), depth = input.automations ? actor.depth : NO_START
   const one = input.changes ? null : patchFor(what, input.values ?? {}), list = input.changes ?? [...new Set(input.ids)].map(id => ({ id, ...one }))
   const paths = one && !input.automations ? Object.keys(input.values!) : [], ids = list.map(r => r.id), edit = startEdit(ids, one?.type === 'customer'), used: string[] = []
+  if (what === 'opportunities' && one && (one.projectId !== undefined || one.segmentId)) edit.people = db.all(sql`select distinct c.id, c.project_id projectId, c.segment_id segmentId from contacts c join ${opportunities} o on o.contact_id = c.id where o.id in (select value from json_each(${JSON.stringify(ids)}))`)
   const change = () => inParts(list, 200, part => db.transaction(() => changeQuietly(what, part.map(r => r.id), paths, () => part.flatMap(({ id, dates, ...patch }: Patch) => {
     const row = find(id)
     if (!row) return []
@@ -82,6 +83,7 @@ export async function editMany(what: ManyWhat, input: Input): Promise<{ was: Pat
   for (const [key, { at }] of hiddenCompanies) if (!fresh(at)) hiddenCompanies.delete(key)
   const undone = one ? null : editOf(input.undo)
   if (undone) asCrm(() => takeBackEnds(what, ids, undone))
+  for (const { id, ...groups } of undone?.people ?? []) if (findContact(id)) runAs({ ...actor, depth: NO_START }, () => updateContact(id, groups))
   return { was, undo: seal(JSON.stringify(edit)) }
 }
 

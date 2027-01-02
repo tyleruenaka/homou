@@ -29,7 +29,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { useWide } from '@/hooks/use-wide'
 import { showError } from '@/lib/api'
-import { useAccount, useCalendars, useConnections, useMe, usePref } from '@/lib/queries'
+import { useAccount, useActiveProject, useCalendars, useConnections, useMe, usePref } from '@/lib/queries'
 
 const VIEWS = [
   { id: 'timeGridDay', label: 'Day', key: 'd' }, { id: 'timeGridWeek', label: 'Week', key: 'w' }, { id: 'dayGridMonth', label: 'Month', key: 'm' }, { id: 'agenda', label: 'Agenda', key: 'a' },
@@ -69,6 +69,7 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
   const [range, setRange] = useState<{ from: number; to: number } | null>(null)
   const [booking, setBooking] = useState<Booking>({ open: false }), may = useMay()
   const { data: appointments, isError, refetch } = useAppointments(range ?? {}, !!range)
+  const { chosen } = useActiveProject(), { data: inAll } = useAppointments({ ...range, project: 'all' }, !!range && !!chosen), everybody = chosen ? inAll : appointments
   const { data: google } = useGoogleEvents(range ?? { from: 0, to: 0 }, !!range)
   const { move, give } = useAppointmentActions()
   const view = controller.view
@@ -125,7 +126,7 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
     }
     // What belongs to nobody is always there.
     const whose = (a: AppointmentView) => !people.length || (!a.assignedId && !a.withIds.length) || peopleIn(a).some(id => people.includes(id))
-    for (const a of appointments ?? []) if (a.id === openId || (whose(a) && !hidden.includes(a.calendarId) && (isLive(a.status) || !hidden.includes(CANCELLED)))) add({ id: a.id, title: a.contactName ?? a.title, start: a.startAt, end: a.endAt, color: calendars.find(c => c.id === a.calendarId)?.color ?? a.calendarColor, editable: isLive(a.status) }, byPerson && !a.assignedId ? [columns[0]] : a.assignedId ? peopleIn(a) : a.withIds, { appt: a, clash: clashOf(a, appointments, google, calendars)?.title })
+    for (const a of appointments ?? []) if (a.id === openId || (whose(a) && !hidden.includes(a.calendarId) && (isLive(a.status) || !hidden.includes(CANCELLED)))) add({ id: a.id, title: a.contactName ?? a.title, start: a.startAt, end: a.endAt, color: calendars.find(c => c.id === a.calendarId)?.color ?? a.calendarColor, editable: isLive(a.status) }, byPerson && !a.assignedId ? [columns[0]] : a.assignedId ? peopleIn(a) : a.withIds, { appt: a, clash: clashOf(a, everybody, google, calendars)?.title })
     for (const g of google ?? []) if (!hidden.includes(googleKey(g.calendarId)) && (!people.length || !g.memberId || people.includes(g.memberId))) add({ id: `g:${g.id}`, title: g.title, start: g.startAt, end: g.endAt, allDay: g.allDay, color: colors[googleKey(g.calendarId)], editable: false }, [g.memberId ?? (byPerson && !columns.includes(FIRST_ID) ? columns[0] : FIRST_ID)], { google: g, own: !!colors[googleKey(g.calendarId)] })
     return list
   }, [appointments, google, hidden, shown, range, account, rules, viewId, shownType, openId, calendars, people, columns, colors])
@@ -144,8 +145,8 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
       const { person, at } = inColumn(start), long = end - start
       start = at; end = at + long
       // Into the column of somebody else: it is theirs now, and whoever else is in it stays.
-      go = person && person !== column ? give(a, (a.assignedId ?? column) === column ? { assignedId: person, withIds: a.withIds.filter(id => id !== person) } : { assignedId: a.assignedId, withIds: [...new Set(a.withIds.map(id => (id === column ? person : id)))].filter(id => id !== a.assignedId) }, { appointments, google }, { startAt: start, endAt: end }) : move(a, start, end, { appointments, google })
-    } else go = move(a, start, end, { appointments, google })
+      go = person && person !== column ? give(a, (a.assignedId ?? column) === column ? { assignedId: person, withIds: a.withIds.filter(id => id !== person) } : { assignedId: a.assignedId, withIds: [...new Set(a.withIds.map(id => (id === column ? person : id)))].filter(id => id !== a.assignedId) }, { appointments: everybody, google }, { startAt: start, endAt: end }) : move(a, start, end, { appointments: everybody, google })
+    } else go = move(a, start, end, { appointments: everybody, google })
     void go.then(done => { if (!done) revert() })
   }
 
@@ -235,7 +236,7 @@ function CalendarScreen({ isMobile, savedView, onView }: { isMobile: boolean; sa
           /></div>
         </div>
       </div>
-      <EventCard eventId={openId} appt={openAppt} clash={openAppt && clashOf(openAppt, appointments, google, calendars)?.title} google={openGoogle} others={{ appointments, google }} onClose={closeCard} onEdit={id => { closeCard(); setBooking({ open: true, appointmentId: id }) }} />
+      <EventCard eventId={openId} appt={openAppt} clash={openAppt && clashOf(openAppt, everybody, google, calendars)?.title} google={openGoogle} others={{ appointments: everybody, google }} onClose={closeCard} onEdit={id => { closeCard(); setBooking({ open: true, appointmentId: id }) }} />
       <BookDialog {...booking} onOpenChange={open => setBooking(b => ({ ...b, open }))} />
     </Page>
   )

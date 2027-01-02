@@ -3,9 +3,10 @@ import { format } from 'date-fns'
 import { eq } from 'drizzle-orm'
 import { NO_VALUE_OPERATORS, OPERATOR_LABELS } from '../../shared/conditions.ts'
 import { contactFields, fieldsForGroups, opportunityFields, type FieldDef } from '../../shared/fields.ts'
-import { fitsProject, shownPipeline } from '../../shared/projects.ts'
+import { fitsProject, NO_PROJECT, shownPipeline } from '../../shared/projects.ts'
 import type { ConditionGroup } from '../../shared/types.ts'
 import { aiRuns, db } from '../db/index.ts'
+import { currentActor } from '../lib/bus.ts'
 import { getAccount, getPref } from '../lib/settings.ts'
 import { formatPhone } from '../lib/phone.ts'
 import { myNumbers } from '../providers/index.ts'
@@ -59,10 +60,10 @@ export function filterText(group: ConditionGroup | undefined, object: 'contact' 
 }
 
 function groupsShown(query: URLSearchParams) {
-  const projects = groupsInUse()?.projects ?? [], project = projects.find(p => p.id === getPref('active_project') && !p.archived), asked = query.get('segment')
+  const { looks, project: selected } = currentActor(), projects = groupsInUse()?.projects ?? [], project = looks ? projects.find(p => p.id === selected) : undefined, asked = query.get('segment')
   const segment = asked ? listSegments({ includeIgnored: true }).find(s => s.id === asked && fitsProject(s, project?.id, projects)) : undefined
-  const names = [project && `the project "${inline(project.name, 60)}" (project_id ${project.id})`, segment && `the segment "${inline(segment.name, 60)}" (segment_id ${segment.id})`].filter(Boolean).join(' and ')
-  return { projects, only: { projectId: project?.id, segmentId: segment?.id }, within: names && `only those in ${names}` }
+  const names = [looks && selected === NO_PROJECT && 'no project', project && `the project "${inline(project.name, 60)}" (project_id ${project.id})`, segment && `the segment "${inline(segment.name, 60)}" (segment_id ${segment.id})`].filter(Boolean).join(' and ')
+  return { only: { segmentId: segment?.id }, within: names && `only those in ${names}` }
 }
 
 // ---- Home and chat ----
@@ -146,7 +147,7 @@ describeOverlay('company', id => company(id, 'Open in a side panel:'))
 // ---- Selling ----
 
 describe('/opportunities', (_, query) => {
-  const { projects, only, within } = groupsShown(query), p = shownPipeline(listPipelines(), { asked: query.get('pipeline'), saved: getPref('opportunities_pipeline'), projectId: only.projectId, projects })
+  const { only, within } = groupsShown(query), p = shownPipeline(listPipelines(), { asked: query.get('pipeline'), saved: getPref('opportunities_pipeline') })
   if (!p) return { label: 'Opportunities', text: 'Opportunities. There is no pipeline yet.' }
   const status = (['won', 'lost', 'abandoned', 'open'] as const).find(s => s === query.get('status')), filters = finished(parse(query.get('filters'))), search = query.get('q') ?? undefined, said = filterText(filters, 'opportunity')
   const rows = listOpportunities({ ...only, pipelineId: p.id, status: query.get('status') === 'all' ? undefined : status ?? 'open', filters, search }), now = Date.now()

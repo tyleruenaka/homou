@@ -83,8 +83,8 @@ export default function ContactsPage() {
   const selectedIds = useMemo(() => [...selected], [selected])
   const listId = cold ? COLD : list?.id ?? null
   // Not in an effect: those run again when this screen comes back after setting something up.
-  const [listOf, setListOf] = useState(listId), [of, setOf] = useState(whose.value), [inside, setInside] = useState(here.projectId)
-  if (listOf !== listId || of !== whose.value || inside !== here.projectId) { setListOf(listId); setOf(whose.value); setInside(here.projectId); setSelected(new Set()) }
+  const [listOf, setListOf] = useState(listId), [of, setOf] = useState(whose.value), [inside, setInside] = useState(here.chosen)
+  if (listOf !== listId || of !== whose.value || inside !== here.chosen) { setListOf(listId); setOf(whose.value); setInside(here.chosen); setSelected(new Set()) }
   // Someone who was deleted or merged away is no longer picked. Whoever only left the list still is, such as after a tag.
   const asked = JSON.stringify([search, active, listId, here.only]), seen = useRef({ asked, ids })
   useEffect(() => {
@@ -121,7 +121,7 @@ export default function ContactsPage() {
   // Between all contacts and cold leads you go on looking for the same thing. A list of your own brings its own filters.
   const select = (id: string | null) => { if (list || (id && id !== COLD)) setParams(id ? { list: id } : {}); else change({ list: id, contact: null, company: null, deal: null, sheet: null }) }
   const filtered = !!search || active.conditions.length > 0, narrowed = filtered || here.narrows, whoseHere = whose.who !== undefined, joins = active.match === 'all' || !active.conditions.length
-  const contents = { filters: { ...active, ...(here.narrows && joins && { match: 'all' as const }), conditions: joins ? [...active.conditions, ...whoseFilter('contact.assigned_id', whose.who), ...asFilters('contact', here.only)] : active.conditions }, columns: shown, sort }
+  const contents = { filters: { ...active, ...(here.narrows && joins && { match: 'all' as const }), conditions: joins ? [...active.conditions, ...whoseFilter('contact.assigned_id', whose.who), ...asFilters('contact', here)] : active.conditions }, columns: shown, sort }
   const updated = segmentId ? { ...active, match: 'all' as const, conditions: [...active.conditions, ...asFilters('contact', { segmentId })] } : active
   return (
     <Page title="Contacts" count={head.data?.total} whose={<PersonFilter value={whose.value} onChange={whose.setValue} />} flush actions={
@@ -165,7 +165,7 @@ export default function ContactsPage() {
           {head.isError ? (
             <div className="grid h-full place-items-center"><EmptyState icon={Users} title="Could not load your contacts" description={head.error.message}><Button variant="outline" onClick={() => void head.refetch()}>Try again</Button></EmptyState></div>
           ) : (
-            <RecordTable place={`${url} ${whose.who} ${here.projectId}`} name="contact" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={waiting || head.isPending}
+            <RecordTable place={`${url} ${whose.who} ${here.chosen}`} name="contact" columns={columns} ids={ids} rowAt={rowAt} onRange={onRange} sort={sort} onSort={setSort} rowHeight={mobile ? 60 : 44} loading={waiting || head.isPending}
               selected={selected} onSelect={setSelected} onOpen={open} onPeek={open} onAssign={onAssign} openId={openId}
               empty={cold && !narrowed ? (
                 <EmptyState icon={Send} title="No cold leads" description="People you only write to in an automation wait here, so they do not crowd your contacts. Whoever replies becomes a lead by themselves.">{may('automations') && <Button variant="outline" asChild><Link to="/workflows">Go to automations</Link></Button>}</EmptyState>

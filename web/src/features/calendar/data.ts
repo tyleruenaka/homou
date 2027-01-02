@@ -15,7 +15,7 @@ import { findConflicts, peopleIn } from './hours'
 import { firstName, newsOf, sendNews, startTell, TellBox } from './tell'
 
 type Range = { from: number; to: number }
-export const useAppointments = (q: Partial<Range> & { contactId?: string }, enabled = true) =>
+export const useAppointments = (q: Partial<Range> & { contactId?: string; project?: 'all' }, enabled = true) =>
   useQuery({ queryKey: ['appointments', 'list', q], queryFn: () => api.get<AppointmentView[]>(`/appointments${qs(q)}`), placeholderData: prev => prev, enabled })
 export const useGoogleEvents = (q: Range, enabled = true) =>
   useQuery({ queryKey: ['appointments', 'google', q], queryFn: () => api.get<GoogleEventView[]>(`/appointments/google${qs(q)}`), placeholderData: prev => prev, enabled })

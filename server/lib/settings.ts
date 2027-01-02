@@ -26,7 +26,7 @@ export function prefKey(name: string) {
 export const getPref = <T>(name: string) => getSetting<T>(prefKey(name))
 export function setPref(name: string, value: unknown) {
   setSetting(prefKey(name), value)
-  if (TEAM_PREFS.has(name)) changed('prefs')
+  if (TEAM_PREFS.has(name) || name === 'active_project') changed('prefs')
 }
 /** Every per-screen choice of this person at once, by its short name. Somebody who only looks at it as them gets none: what AI wrote about their day is in there too. */
 export function allPrefs() {

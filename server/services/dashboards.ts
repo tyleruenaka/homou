@@ -135,8 +135,8 @@ const goodRange = (range: string | undefined, fallback: string) => (range && isR
 export function dashboardData(id: string, range?: string, who?: Whose): Promise<Record<string, WidgetData>> {
   const wanted = goodRange(range, getDashboard(id).range)
   // Everybody gets the numbers of what they see, so nobody waits for the answer to somebody else.
-  const { eyes, looks } = currentActor()
-  return calmly(`${id} ${wanted} ${looks && eyes ? `${eyes.id} ${eyes.sees}` : ''} ${who ?? ''}`, async () => {
+  const { eyes, looks, project } = currentActor()
+  return calmly(`${id} ${wanted} ${looks && eyes ? `${eyes.id} ${eyes.sees}` : ''} ${looks && project ? project : ''} ${who ?? ''}`, async () => {
     const out: Record<string, WidgetData> = {}
     // Other requests get a turn between two of them.
     for (const w of getDashboard(id).widgets) if (w.query) { out[w.id] = widgetData(w, wanted, who); await breathe() }

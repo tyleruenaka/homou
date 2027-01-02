@@ -67,18 +67,19 @@ export function useFolderActs({ folders, open, onOpen, what, inside, move }: Act
 }
 type Props = Acts & {
   total: number
+  counts?: (name: string) => number
   onFiles?: (files: FileList, folder: string) => void
   fixed?: boolean
   className?: string; children?: ReactNode
 }
-export function FolderRail({ folders, open, onOpen, what, total, inside, move, onFiles, fixed, className, children }: Props) {
+export function FolderRail({ folders, open, onOpen, what, total, inside, counts = name => inside(name).length, move, onFiles, fixed, className, children }: Props) {
   const [naming, setNaming] = useState(false), { names, home } = folders, nav = useRef<HTMLElement>(null), { rename, remove, removing } = useFolderActs({ folders, open, onOpen, what, inside, move })
   useEffect(() => { nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [open, names.length, total])
   return (
     <nav ref={nav} aria-label="Folders" className={cn('flex shrink-0 items-center gap-1 overflow-x-auto border-b p-2 md:block md:w-52 md:space-y-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-3', className)}>
       <FolderItem label={`All ${what}s`} icon={<Folders />} count={total} active={!open} onOpen={() => onOpen(null)} />
       {names.map(n => (
-        <FolderItem key={n} label={n} icon={<FolderClosed />} count={inside(n).length} active={open === n} onOpen={() => onOpen(n)}
+        <FolderItem key={n} label={n} icon={<FolderClosed />} count={counts(n)} active={open === n} onOpen={() => onOpen(n)}
           onDrop={fixed ? undefined : id => move(id, n)} onFiles={onFiles && (files => onFiles(files, n))}
           own={fixed || n === home ? undefined : { onRename: to => rename(n, to), onRemove: () => remove(n), removing: removing(n) }} />
       ))}

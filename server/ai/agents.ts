@@ -11,7 +11,7 @@ import { conditionGroup, day, sendAsInput, whoInput } from '../../shared/inputs.
 import type { ModelErrorData } from '../../shared/models.ts'
 import type { Agent, AiRun, AiStep, Schedule } from '../../shared/types.ts'
 import { agents, aiRuns, approvals, conversations, db, messages, workflowPeople, workflows, withDeleted } from '../db/index.ts'
-import { asSeen, changed, currentActor, type CrmEvent, type EventType } from '../lib/bus.ts'
+import { asSeen, changed, currentActor, inAllProjects, type CrmEvent, type EventType } from '../lib/bus.ts'
 import { ai } from '../lib/ai-hooks.ts'
 import { AppError, notFound } from '../lib/errors.ts'
 import { doneBefore } from '../lib/hold.ts'
@@ -58,9 +58,9 @@ export function getAgent(id: string): Agent {
   return row
 }
 export function listAgents(): AgentView[] {
-  const used = new Map(withDeleted(() => db.select({ id: aiRuns.agentId, runs: sql<number>`sum(${aiRuns.status} <> 'skipped')`, usd: sum(aiRuns.valueUsd) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart())).groupBy(aiRuns.agentId).all()).map(r => [r.id, r]))
+  const used = new Map(inAllProjects(() => withDeleted(() => db.select({ id: aiRuns.agentId, runs: sql<number>`sum(${aiRuns.status} <> 'skipped')`, usd: sum(aiRuns.valueUsd) }).from(aiRuns).where(gte(aiRuns.createdAt, monthStart())).groupBy(aiRuns.agentId).all())).map(r => [r.id, r]))
   const waiting = new Map(db.select({ id: approvals.agentId, n: count() }).from(approvals).where(eq(approvals.status, 'pending')).groupBy(approvals.agentId).all().map(r => [r.id, r.n]))
-  const all = db.select().from(agents).orderBy(asc(agents.createdAt)).all(), last30 = lastDays(), looks = looksOf(all.map(a => a.id)), latest = lastRuns(), late = Map.groupBy(missed(), r => r.agentId)
+  const all = db.select().from(agents).orderBy(asc(agents.createdAt)).all(), last30 = lastDays(), looks = looksOf(all.map(a => a.id)), latest = lastRuns(), late = Map.groupBy(inAllProjects(missed), r => r.agentId)
   const working = new Set(db.selectDistinct({ id: aiRuns.agentId }).from(aiRuns).where(eq(aiRuns.status, 'running')).all().map(r => r.id))
   // The model of a teammate's agent can be one that only the first person's plan has.
   const noAi = (a: Agent) => { const who = payerOf(a); return whyOff(who) ?? (who === FIRST_ID ? null : whyNot(a.model, who)) }

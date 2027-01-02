@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, sql } from 'drizzle-orm'
 import type { ManyWhat } from '../../shared/fields.ts'
-import type { ConditionGroup, WorkflowRun } from '../../shared/types.ts'
+import type { ConditionGroup, Contact, WorkflowRun } from '../../shared/types.ts'
 import { db, workflowPeople, workflowRuns } from '../db/index.ts'
 import type { CrmEvent } from '../lib/bus.ts'
 import { findContact } from '../services/contacts.ts'
@@ -41,7 +41,7 @@ export function changeQuietly<T>(what: ManyWhat, ids: string[], paths: string[],
 }
 export const waitsBy = (what: ManyWhat, ids: string[], paths: string[]) => [...Map.groupBy(waitingFor(what, ids, paths), run => run.workflowId)].map(([id, runs]) => ({ id, name: getWorkflow(id).name, people: new Set(runs.map(run => run.contactId ?? run.opportunityId)).size }))
 
-export type Edit = { at: number; leftBefore: string[] | null }
+export type Edit = { at: number; leftBefore: string[] | null; people?: Pick<Contact, 'id' | 'projectId' | 'segmentId'>[] }
 const leftAsCustomers = (ids: string[]) => db.select().from(workflowPeople).where(and(eq(workflowPeople.leftOut, BECAME_CUSTOMER), sql`${workflowPeople.contactId} in ${given(ids)}`)).all()
 export const startEdit = (ids: string[], toCustomer: boolean): Edit => ({ at: Date.now(), leftBefore: toCustomer ? leftAsCustomers(ids).map(p => p.id) : null })
 export function takeBackEnds(what: ManyWhat, ids: string[], { at, leftBefore }: Edit) {

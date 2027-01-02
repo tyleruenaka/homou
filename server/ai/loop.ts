@@ -32,7 +32,7 @@ import { isBest } from './companies.ts'
 import { conversationText } from './context.ts'
 import { findTool, getTool, parseArgs, TOOLS, type Tool } from './all-tools.ts'
 import { shareableFiles } from './tools-knowledge.ts'
-import { assertMay, useAs } from './use-as.ts'
+import { assertMay, selectedFor, useAs } from './use-as.ts'
 import { FILTERS, GROUPS, inReach, manual, MINE, MORE, takesFilters, USE, WHOSE } from './toolbox.ts'
 import { nowLine } from './voice.ts'
 import { inTheirName, payerOf } from './whose.ts'
@@ -44,6 +44,7 @@ export type Session = {
   contactId: string | null
   /** Who asked, or who started the agent by hand. All of it goes on in their name, with what they may do and see by then. Null: an agent that works by itself, or there is no team. */
   by?: string | null
+  project?: string | null
   /** An agent only: whose AI it runs on. Also a teammate's when it is theirs, or when their automation started it. */
   who?: string
   /** Started by an event or a workflow, so by something people outside can cause, and not by the owner. */
@@ -202,18 +203,19 @@ export async function useTool(s: Session, t: Tool, raw: unknown, live: Live = {}
     const args = parseArgs(t, locked(s) && 'contactId' in t.input.shape ? { contactId: s.contactId, ...given } : given)
     assertStill(s)
     // What it names has to be theirs to see. After that a change sees everything, so its title counts all that goes, and not only what they see of it.
-    const verdict = inTheirName(by, t.risk === 'read', () => { assertMay(t, args); label = t.title(args); return decide(s, t, args) })
+    const project = selectedFor(s.project, args), within = <T>(fn: () => T) => runAs({ ...currentActor(), project }, fn)
+    const verdict = inTheirName(by, t.risk === 'read', () => within(() => { assertMay(t, args); label = t.title(args); return decide(s, t, args) }))
     if (typeof verdict === 'object') return log('failed', verdict.no)
     if ((t.risk === 'outbound' || t.risk === 'destructive') && doneBefore(s, t, args)) return { text: 'You have already asked for exactly this in this run, and it is not done a second time. Carry on with the rest.' }
     if (s.test && t.risk !== 'read') return log('done', `Test run, so nothing happened. ${verdict === 'ask' ? 'You would be asked first' : 'It would do this by itself'}: ${label}`)
     if (verdict === 'ask') {
-      const held = requestApproval({ tool: t.name, args: inTheirName(by, false, () => spokenBy(s, t, args, true)), title: label, contactId: args.contactId ?? s.contactId, agentId: s.agentId, runId: s.runId, askedId: s.agentId ? by : null })
+      const held = requestApproval({ tool: t.name, args: { ...inTheirName(by, false, () => spokenBy(s, t, args, true)), ...(project && 'filters' in t.input.shape && { within: project }) }, title: label, contactId: args.contactId ?? s.contactId, agentId: s.agentId, runId: s.runId, askedId: s.agentId ? by : null })
       return log('waiting', 'Not done yet. The owner has been asked to approve it, and you will hear back when they do. Do not try it again or another way. Finish anything that does not depend on it, then stop. The owner has the whole draft in front of them and knows that it waits, so in your last words only say why you did it like this and what they should know.', held.id)
     }
     const mine = { tool: t.name, args }
     underway.set(s.runId, [...underway.get(s.runId) ?? [], mine])
     const now = spokenBy(s, t, s.agentId && t.risk === 'outbound' ? disclose(t, args) : args, false)
-    try { return log('done', await inTheirName(by, false, () => runAs({ actor: 'agent', runId: s.runId, depth: s.depth + 1 }, () => useAs(t, now, { agentId: s.agentId, runId: s.runId })))) }
+    try { return log('done', await inTheirName(by, false, () => runAs({ actor: 'agent', runId: s.runId, depth: s.depth + 1, project }, () => useAs(t, now, { agentId: s.agentId, runId: s.runId })))) }
     finally { const left = underway.get(s.runId)!.filter(x => x !== mine); if (left.length) underway.set(s.runId, left); else underway.delete(s.runId) }
   } catch (err) {
     if (!(err instanceof AppError)) console.error(`[ai tool ${t.name}]`, err)

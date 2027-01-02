@@ -155,7 +155,7 @@ add({
     tags: () => listTags().map(t => `${t.name} (${t.contactCount} contacts)`),
     projects: () => listProjects().map(p => (agentId ? `${p.name} (projectId ${p.id})` : projectLine(p))),
     segments: () => listSegments({ includeIgnored: true }).map(s => (agentId ? `${s.name} (segmentId ${s.id})` : segmentLine(s))),
-    pipelines: () => listPipelines().map(p => `${p.name} (pipelineId ${p.id})${groupNames({ projectId: p.projectId, segmentId: null })}: ${p.stages.map(s => `${s.name} (stageId ${s.id})`).join(' > ')}`),
+    pipelines: () => listPipelines().map(p => `${p.name} (pipelineId ${p.id}): ${p.stages.map(s => `${s.name} (stageId ${s.id})`).join(' > ')}`),
     calendars: () => listCalendars().filter(c => c.active).map(c => `${c.name}, ${c.durationMin} min (calendarId ${c.id})`),
     workflows: () => listWorkflows().map(w => `${w.name}, ${w.status === 'published' ? 'on' : w.status === 'paused' ? 'paused' : 'off'} (workflowId ${w.id})`),
     custom_fields: () => listFields().map(f => `${f.object}.${f.key}: ${f.name}, ${f.type}${f.options.length ? `, one of ${f.options.join(' | ')}` : ''}${f.folder ? `, in the folder "${f.folder}"` : ''}`),

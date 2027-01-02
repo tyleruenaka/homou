@@ -21,7 +21,7 @@ import { useGone } from '@/hooks/use-gone'
 import { useMore } from '@/hooks/use-more'
 import { useSearchParams } from '@/hooks/use-search-params'
 import { dayLabel, fileSize } from '@/lib/format'
-import { usePref } from '@/lib/queries'
+import { useActiveProject, usePref } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const SORTS = [{ value: 'newest', label: 'Newest first' }, { value: 'name', label: 'Name' }, { value: 'size', label: 'Largest first' }]
@@ -33,7 +33,7 @@ export default function FilesPage() {
   const [view, setView] = usePref<'grid' | 'list'>('files_view', 'grid')
   const [sort, setSort] = usePref('files_sort', 'newest')
   const [search, setSearch] = useState(params.get('q') ?? '')
-  const { rows, error, refetch } = useFiles()
+  const { chosen } = useActiveProject(), { rows, error, refetch } = useFiles(chosen ? {} : undefined), { rows: everybodys } = useFiles()
   const folders = useFolders()
   const folder = params.get('folder'), openId = params.get('open')
   const needle = search.trim()
@@ -55,7 +55,7 @@ export default function FilesPage() {
       </>
     )}>
       <div className="flex h-full flex-col md:flex-row">
-        <FolderRail className="glass-pane" folders={folders} open={folder} onOpen={(name, replace) => set({ folder: name }, replace, replace)} what="file" total={rows?.length ?? 0} inside={idsIn}
+        <FolderRail className="glass-pane" folders={folders} open={folder} onOpen={(name, replace) => set({ folder: name }, replace, replace)} what="file" total={rows?.length ?? 0} inside={name => everybodys?.filter(f => folderOf(f) === name).map(f => f.id) ?? []} counts={name => idsIn(name).length}
           move={(id, to) => void patchFile(id, { folder: to })} onFiles={(files, to) => void uploadFiles(files, { folder: to })} fixed={!may('write')}>
           {idsIn(FROM_MESSAGES).length > 0 && <FolderItem label={FROM_MESSAGES} icon={<MessagesSquare />} count={idsIn(FROM_MESSAGES).length} active={folder === FROM_MESSAGES} onOpen={() => set({ folder: FROM_MESSAGES })} />}
         </FolderRail>
