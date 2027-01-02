@@ -564,7 +564,7 @@ describe('a domain from somewhere else', () => {
 
 describe('what the token may do', () => {
   it('names the permission that is missing', () => {
-    expect(['/accounts/a/d1/database', '/accounts/a/workers/domains', '/zones?name=x', '/zones/z/dns_records', '/zones/z/settings/always_use_https', '/accounts/a/registrar/domain-check', '/accounts'].map(rightFor)).toEqual(['D1 (Edit)', 'Workers Scripts (Edit)', 'Zone (Edit)', 'DNS (Edit)', 'Zone Settings (Edit)', 'Registrar Domains (Admin)', 'Account Settings (Read)'])
+    expect(['/accounts/a/d1/database', '/accounts/a/workers/domains', '/zones?name=x', '/zones/z/dns_records', '/zones/z/settings/always_use_https', '/accounts/a/registrar/domain-check', '/accounts'].map(rightFor)).toEqual(['D1 (Edit)', 'Workers Scripts (Edit)', 'Zone (Edit)', 'DNS (Edit)', 'Zone Settings (Edit)', 'Registrar: Domains (Admin)', 'Account Settings (Read)'])
   })
   it('goes on working with a token from before there were websites, and says what to add', async () => {
     const old = fake.addToken([account], { dns: false, settings: false, registrar: false })

@@ -207,7 +207,7 @@ describe('telling people from machines', () => {
 describe('connecting', () => {
   it('fills in the right permissions at Cloudflare', () => {
     const p = new URL(TOKEN_URL).searchParams
-    expect(JSON.parse(p.get('permissionGroupKeys')!)).toEqual([{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, ...['zone', 'dns', 'zone_settings', 'registrar_domains'].map(key => ({ key, type: 'edit' }))])
+    expect(JSON.parse(p.get('permissionGroupKeys')!)).toEqual([{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, ...['zone', 'dns', 'zone_settings'].map(key => ({ key, type: 'edit' })), { key: 'registrar_domains', type: 'admin' }])
     expect([p.get('accountId'), p.get('zoneId'), p.get('name')]).toEqual(['*', 'all', 'Homou'])
   })
   it('says in plain words what is wrong with a token', async () => {

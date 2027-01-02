@@ -96,6 +96,14 @@ describe('buying a domain', () => {
   })
 })
 
+it.each([[false, ['Open your tokens at Cloudflare', 'Click the pencil next to "Account policy"', 'Click the pencil next to "Zone policy"', 'Choose "Continue to summary", then "Update token"']], [true, ['Open your tokens at Cloudflare', 'Click the pencil next to "Account policy"', 'Choose "Continue to summary", then "Update token"']]])('says what to tick at Cloudflare before it can buy, and nothing that is ticked already (%s)', async (dns, steps) => {
+  answers['GET /api/domains'] = () => Response.json({ connected: true, rights: { dns, buy: false }, accountUrl: { card: 'https://dash.example.com/card', contact: 'https://dash.example.com/contact', token: '' }, domains: [] })
+  const { DomainWindows } = await import('../web/src/features/sites/buy-domain')
+  await show(createElement(DomainWindows), '/sites?tab=domains&add=buy')
+  await vi.waitFor(() => expect([...document.querySelectorAll('ol > li p.font-medium')].map(p => p.textContent)).toEqual(steps))
+  expect(document.querySelector('a[href="https://dash.example.com/contact"]')).toBeTruthy()
+})
+
 it('forwards to the website by itself, says that it takes the place of what is there, and does not ask again', async () => {
   const row = { id: 'main', host: 'acme-example.com', use: { kind: 'site', siteId: 's' }, www: true, state: 'on', text: '', nameservers: [], bought: null, inUse: null }, old = { ...row, id: 'old', host: 'old-example.com', use: { kind: 'none' }, www: false }
   answers['GET /api/domains'] = () => Response.json({ connected: true, rights: { dns: true, buy: true }, accountUrl: { card: '', contact: '', token: '' }, domains: [row] })

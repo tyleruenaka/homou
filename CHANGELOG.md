@@ -1,6 +1,6 @@
 # What changed
 
-## Next
+## 1.6.1
 
 **Hosting**
 - Moving to Vercel, updating there and coming home now and then started one machine more than needed, which was deleted again after a few minutes at most. Two of the reasons are gone.
@@ -9,6 +9,9 @@
 
 **Contacts**
 - Segments and Projects are always in the sidebar, each with a page of its own. Before, they only came once you had made one.
+
+**Domains**
+- Connecting Cloudflare gives Homou the permission to buy domains right away. Before, Cloudflare left that one out without saying so. If you connected earlier, the steps for adding it now match Cloudflare's page, click by click.
 
 ## 1.6.0
 

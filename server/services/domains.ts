@@ -100,7 +100,7 @@ function save(row: Row, news: News): Row {
 const WAITS = 'It is connected by itself as soon as the website is online.', SOON = 'Your website is offline. People who come here see that you will be back soon, and how to reach you.'
 const READY = 'Cloudflare is getting the address ready. This usually takes a few minutes.'
 const BUYING = 'Cloudflare is buying it. This usually takes less than a minute.'
-const lacks = (right: string) => `Your Cloudflare token needs the permission "${right}". Open it at Cloudflare under "My Profile", "API Tokens", add the permission and save. The token itself stays the same.`
+const lacks = (right: string) => `Your Cloudflare token needs the permission "${right}". Edit it at Cloudflare under "API tokens": click the pencil next to the policy and tick it there. Then choose "Continue to summary" and "Update token". The token itself stays the same.`
 const termsOf = (r: Registration | null | undefined) => (r ? { ...(r.expires_at && { expiresAt: Date.parse(r.expires_at) }), ...(r.auto_renew !== undefined && { autoRenew: r.auto_renew }) } : {})
 
 async function afterOrder(row: Row, page: Page, status: Status | null): Promise<Row | null> {

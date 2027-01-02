@@ -69,22 +69,21 @@ export function Step({ n, title, done, busy, children }: { n: number; title: Rea
   )
 }
 
-const RIGHTS = { dns: [['Zone', 'Zone', 'Edit'], ['Zone', 'DNS', 'Edit'], ['Zone', 'Zone Settings', 'Edit']], buy: [['Account', 'Registrar Domains', 'Admin']] }
+const Tick = ({ names, as }: { names: string[]; as: string }) => <ul className="space-y-1.5">{names.map(name => <li key={name} className="flex flex-wrap items-center gap-1.5 text-[13px]">{[name, as].map(p => <span key={p} className="rounded-md border bg-muted/50 px-2 py-0.5">{p}</span>)}</li>)}</ul>
 export function MissingRights({ what }: { what: 'dns' | 'buy' }) {
-  const { refetch } = useDomains(), [state, setState] = useState<'' | 'looking' | 'no'>('')
+  const { data, refetch } = useDomains(), [state, setState] = useState<'' | 'looking' | 'no'>(''), buys = what === 'buy', zone = !data?.rights.dns, small = 'text-[13px] text-pretty text-muted-foreground'
   const look = async () => { setState('looking'); const { data } = await refetch(); setState(data?.rights[what] ? '' : 'no') }
   return (
     <div className="space-y-4">
-      <p className="text-pretty text-muted-foreground">{what === 'buy' ? 'Cloudflare is connected, but the CRM may not buy anything there yet. You allow that once, and it still only buys when you click.' : 'Cloudflare is connected, but the CRM may not change domains there yet. You allow that once.'}</p>
+      <p className="text-pretty text-muted-foreground">{buys ? 'Cloudflare is connected, but the CRM may not buy anything there yet. You allow that once, and it still only buys when you click.' : 'Cloudflare is connected, but the CRM may not change domains there yet. You allow that once.'}</p>
       <ol className="space-y-4">
-        <Step n={1} title="Open your tokens at Cloudflare"><p className="text-[13px] text-pretty text-muted-foreground">Find the one called "Homou", open the menu next to it and choose "Edit".</p><Button variant="outline" size="sm" asChild><a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Open Cloudflare<ExternalLink /></a></Button></Step>
-        <Step n={2} title={`Under "Permissions", add ${RIGHTS[what].length > 1 ? 'these' : 'this'}`}>
-          <ul className="space-y-1.5">{RIGHTS[what].map(parts => <li key={parts[1]} className="flex flex-wrap items-center gap-1.5 text-[13px]">{parts.map((p, i) => <span key={i} className="rounded-md border bg-muted/50 px-2 py-0.5">{p}</span>)}</li>)}</ul>
-          {what === 'dns' && <p className="text-[13px] text-pretty text-muted-foreground">Below that, "Zone Resources" stays on "All zones".</p>}
-        </Step>
-        <Step n={3} title={'Choose "Continue to summary", then "Update token"'}><p className="text-[13px] text-pretty text-muted-foreground">The token itself stays the same, so there is nothing to copy.</p></Step>
+        <Step n={1} title="Open your tokens at Cloudflare"><p className={small}>Find the one called "Homou", click the three dots at the end of its line and choose "Edit".</p><Button variant="outline" size="sm" asChild><a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Open Cloudflare<ExternalLink /></a></Button></Step>
+        {buys && <Step n={2} title={'Click the pencil next to "Account policy"'}><p className={small}>Search for "registrar" and tick "Admin" in this line, not in the one called "Sandbox":</p><Tick names={['Registrar: Domains']} as="Admin" /><p className={small}>Close it with the X at its top right. What you ticked stays.</p></Step>}
+        {zone && <Step n={buys ? 3 : 2} title={'Click the pencil next to "Zone policy"'}><p className={small}>{buys ? 'So the domain can lead to your website. ' : ''}Open "DNS & Zones" and tick "Edit" in these three lines:</p><Tick names={['DNS', 'Zone', 'Zone Settings']} as="Edit" /></Step>}
+        <Step n={2 + Number(buys) + Number(zone)} title={'Choose "Continue to summary", then "Update token"'}><p className={small}>The token itself stays the same, so there is nothing to copy.</p></Step>
       </ol>
-      <div className="flex flex-wrap items-center gap-3"><Button size="sm" disabled={state === 'looking'} onClick={() => void look()}>{state === 'looking' && <Spinner />}I did that</Button>{state === 'no' && <p role="alert" className="min-w-48 flex-1 text-[13px] text-pretty text-muted-foreground">Cloudflare still says no. It can take a minute after you saved it.</p>}</div>
+      {buys && data?.accountUrl && <p className={small}>Before it sells you a domain, Cloudflare also wants <a href={data.accountUrl.card} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">a card</a> and <a href={data.accountUrl.contact} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">a default contact</a> in your account there.</p>}
+      <div className="flex flex-wrap items-center gap-3"><Button size="sm" disabled={state === 'looking'} onClick={() => void look()}>{state === 'looking' && <Spinner />}I did that</Button>{state === 'no' && <p role="alert" className={cn('min-w-48 flex-1', small)}>Cloudflare still says no. It can take a minute after you saved it.</p>}</div>
     </div>
   )
 }

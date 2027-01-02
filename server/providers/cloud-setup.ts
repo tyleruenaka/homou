@@ -8,7 +8,7 @@ import { AppError } from '../lib/errors.ts'
 import { WORKSPACE } from '../lib/paths.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
-const FOR_DOMAINS = ['zone', 'dns', 'zone_settings', 'registrar_domains'].map(key => ({ key, type: 'edit' }))
+const FOR_DOMAINS = [...['zone', 'dns', 'zone_settings'].map(key => ({ key, type: 'edit' })), { key: 'registrar_domains', type: 'admin' }]
 const PERMISSIONS = [{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'account_settings', type: 'read' }, ...FOR_DOMAINS]
 /** Cloudflare's own page for a new token, with the name and the permissions filled in. */
 export const TOKEN_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&accountId=*&zoneId=all&name=${encodeURIComponent('Homou')}`
@@ -53,7 +53,7 @@ export class CloudflareError extends AppError {
 }
 
 /** What a request needs, by its name on the page where the token is made. */
-const RIGHTS: [RegExp, string][] = [[/\/d1\//, 'D1 (Edit)'], [/\/workers\//, 'Workers Scripts (Edit)'], [/\/registrar\//, 'Registrar Domains (Admin)'], [/^\/zones\/[^/]+\/dns_records/, 'DNS (Edit)'], [/^\/zones\/[^/]+\/settings/, 'Zone Settings (Edit)'], [/^\/zones/, 'Zone (Edit)']]
+const RIGHTS: [RegExp, string][] = [[/\/d1\//, 'D1 (Edit)'], [/\/workers\//, 'Workers Scripts (Edit)'], [/\/registrar\//, 'Registrar: Domains (Admin)'], [/^\/zones\/[^/]+\/dns_records/, 'DNS (Edit)'], [/^\/zones\/[^/]+\/settings/, 'Zone Settings (Edit)'], [/^\/zones/, 'Zone (Edit)']]
 export const rightFor = (path: string) => RIGHTS.find(([at]) => at.test(path))?.[1] ?? 'Account Settings (Read)'
 const saysMore = (path: string, message: string) => path.includes('/registrar/') && !!message && !/authenticat|authoriz|permission|token|forbidden|access denied/i.test(message)
 export async function cloudflare<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {

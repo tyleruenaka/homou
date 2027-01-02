@@ -191,9 +191,10 @@ What runs there cannot reach into your CRM. It knows your booking times and rand
 
 **Connected it a while ago?** Everything goes on, and you can put websites online with the token you have. Only domains need more than an older token allows. The CRM says so when you get there, with a list of what to add:
 
-1. Open [your tokens at Cloudflare](https://dash.cloudflare.com/profile/api-tokens), find the one for the CRM, open the menu next to it and choose **Edit**.
-2. To use a domain, add **Zone, Zone, Edit**, then **Zone, DNS, Edit** and **Zone, Zone Settings, Edit**. To buy one as well, add **Account, Registrar Domains, Admin**.
-3. Choose **Continue to summary**, then **Update token**. The token stays the same, so there is nothing to paste.
+1. Open [your tokens at Cloudflare](https://dash.cloudflare.com/profile/api-tokens), find the one for the CRM, click the three dots at the end of its line and choose **Edit**.
+2. To use a domain, click the pencil next to **Zone policy**, open **DNS & Zones** and tick **Edit** for **DNS**, **Zone** and **Zone Settings**.
+3. To buy one as well, click the pencil next to **Account policy**, search for "registrar" and tick **Admin** for **Registrar: Domains**, not for the one called Sandbox. Cloudflare also wants a card and a default contact in your account.
+4. Choose **Continue to summary**, then **Update token**. The token stays the same, so there is nothing to paste.
 
 **Right times while the computer is off:** click **Allow** on the same card, and your booking page looks at Google Calendar by itself.
 
@@ -257,7 +258,7 @@ A name like example.com for your website. Go to **Websites > Domains**.
 **Buy one.** Cloudflare sells it at the price it pays itself, and it belongs to your account there.
 
 1. Add a card to your Cloudflare account. The CRM has the link. Cloudflare may also want you to agree to its terms for domains once, on its own page.
-2. The token needs the permission **Registrar Domains**, see [Cloudflare](#cloudflare).
+2. The token needs the permission **Registrar: Domains**, see [Cloudflare](#cloudflare).
 3. Search for a name, look at the price for the first year and the years after, and click **Buy**. Only an owner can, and it cannot be given back.
 4. Cloudflare may send an email to confirm your address. Click the link in it, or the domain stops working after some days.
 

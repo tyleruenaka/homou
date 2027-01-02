@@ -50,7 +50,7 @@ export const mayBuy = (page: Page) => orNull(cloudflare(page.token, 'GET', `${ho
 
 export function refusal(err: CloudflareError, account: string): AppError {
   const { card, contact } = links(account), say = (message: string, code: string, link?: string) => new AppError(message, { status: 409, code, ...(link && { data: { link } }) })
-  if (err.kind === 'permission') return say('Your Cloudflare token may not buy domains. Open it at Cloudflare under "My Profile", "API Tokens", add the permission "Registrar Domains" with "Admin" and save. The token itself stays the same.', 'no_right', 'https://dash.cloudflare.com/profile/api-tokens')
+  if (err.kind === 'permission') return say('Your Cloudflare token may not buy domains. Edit it at Cloudflare under "API tokens": click the pencil next to "Account policy", search for "registrar" and tick "Admin" for "Registrar: Domains". Then choose "Continue to summary" and "Update token". The token itself stays the same.', 'no_right', 'https://dash.cloudflare.com/profile/api-tokens')
   if (err.kind === 'email') return say('Cloudflare wants you to confirm your email address first. Open the email they sent you, click the link in it, then try again.', 'confirm_email')
   if (err.kind !== 'refused') return err
   if (/premium/i.test(err.said)) return say('This is a premium name. Cloudflare only sells these on its own page. Buy it there, then add it here.', 'premium', contact)
