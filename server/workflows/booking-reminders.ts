@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { eq } from 'drizzle-orm'
-import { z } from 'zod'
-import { REMINDER_CHANNELS, type BookingReminders, type ReminderChannel } from '../../shared/booking.ts'
+import type { z } from 'zod'
+import type { BookingReminders, ReminderChannel } from '../../shared/booking.ts'
+import type { remindersInput } from '../../shared/inputs.ts'
 import type { Calendar, WorkflowGraph, WorkflowStep } from '../../shared/types.ts'
 import { ANY_VALUE, DEFAULT_WORKFLOW_SETTINGS, durationMs, newStep, newTrigger, stepDef, type Duration } from '../../shared/workflows.ts'
 import { db, workflows } from '../db/index.ts'
@@ -18,7 +19,6 @@ import { sayDuration } from './time.ts'
  * the workflow itself. Only which workflow belongs to which type is kept here.
  */
 const KEY = 'booking_reminders'
-export const remindersInput = z.object({ on: z.boolean(), channel: z.enum(REMINDER_CHANNELS), before: z.array(z.object({ amount: z.number().int().min(1).max(365), unit: z.enum(['minutes', 'hours', 'days', 'weeks']) })).min(1, 'Pick at least one time').max(8) }).partial()
 
 const longest = (a: Duration, b: Duration) => durationMs(b) - durationMs(a)
 const same = (a: Duration, b: Duration) => durationMs(a) === durationMs(b)

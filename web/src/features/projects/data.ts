@@ -23,5 +23,5 @@ export async function deleteGroup(kind: Kind, { id, name }: { id: string; name: 
   toast(`Deleted "${name}"`, { description: 'The contacts, companies and opportunities in it are still here.', duration: 10_000, action: { label: 'Undo', onClick: () => void api.post(`/${kind}/${id}/back`, {}).catch(showError) } })
 }
 export async function archiveProject({ id, name }: { id: string; name: string }) {
-  if (await patchGroup('projects', id, { status: 'archived' })) toast(`Archived "${name}"`, { description: 'You find it under Projects, and can bring it back at any time.', action: { label: 'Undo', onClick: () => void patchGroup('projects', id, { status: 'active' }) } })
+  if (await patchGroup('projects', id, { status: 'archived' })) toast(`Archived "${name}"`, { description: 'You find it under Settings, Projects, and can bring it back at any time.', action: { label: 'Undo', onClick: () => void patchGroup('projects', id, { status: 'active' }) } })
 }

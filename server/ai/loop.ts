@@ -20,6 +20,7 @@ import { alone, can, memberOf, noRight } from '../services/members.ts'
 import { missingForAi } from '../services/needs.ts'
 import { neverEmail } from '../services/never-email.ts'
 import { getOpportunity } from '../services/opportunities.ts'
+import { groupsInUse } from '../services/projects.ts'
 import { speakerFor } from '../services/speaker.ts'
 import { getTask } from '../services/tasks.ts'
 import { hasSecret } from '../providers/github.ts'
@@ -32,7 +33,7 @@ import { conversationText } from './context.ts'
 import { findTool, getTool, parseArgs, TOOLS, type Tool } from './all-tools.ts'
 import { shareableFiles } from './tools-knowledge.ts'
 import { assertMay, useAs } from './use-as.ts'
-import { FILTERS, inReach, manual, MINE, MORE, takesFilters, USE, WHOSE } from './toolbox.ts'
+import { FILTERS, GROUPS, inReach, manual, MINE, MORE, takesFilters, USE, WHOSE } from './toolbox.ts'
 import { nowLine } from './voice.ts'
 import { inTheirName, payerOf } from './whose.ts'
 
@@ -141,7 +142,7 @@ export function decide(s: Session, t: Tool, args: Record<string, any>): 'auto' |
 }
 
 /** Whether the owner's own words ask for something to be done, and not only for an answer. Anything it misses is just asked about first. */
-const ASKS = /\b(add|assign|block|book|build|cancel|change|clear|close|complete|create|design (?:a|an|the|my|our|me|us|this|it)|do it|enroll|fill|finish|fix|go ahead|improve|log|make|mark|merge|move|note|notify|ok|okay|pause|put|redesign|remind|remove|rename|reopen|repeat|reschedule|rewrite|save|schedule|set|shorten|snooze|star|start|stop|sure|switch|tag|take|translate|turn|unstar|untag|update|write|yes|yep)\b/i
+const ASKS = /\b(add|archive|assign|block|book|build|cancel|change|clear|close|complete|create|design (?:a|an|the|my|our|me|us|this|it)|do it|enroll|fill|finish|fix|go ahead|improve|log|make|mark|merge|move|note|notify|ok|okay|pause|put|redesign|remind|remove|rename|reopen|repeat|reschedule|rewrite|save|schedule|set|shorten|snooze|star|start|stop|sure|switch|tag|take|translate|turn|unstar|untag|update|write|yes|yep)\b/i
 /** With a team, things can also be given to somebody. */
 const GIVES = /\b(give|hand|share|split|distribute)\b/i
 const POLITE = String.raw`^\W*((and|also|so|ok|okay|hey|hi|please|now|then)\W+)*`
@@ -263,7 +264,7 @@ async function work(s: Session, on: Live, more: string): Promise<AiRun> {
   }
   try {
     const reply = await callModel({
-      system: all.some(takesFilters) ? `${s.system}\n\n${FILTERS}\n${alone() ? MINE : WHOSE}` : s.system, prompt: s.prompt + more, files: modelFiles(s.fileIds ?? []), effort: s.effort ?? (!s.agentId && isBest(s.model) ? 'medium' : 'low'), rush: s.rush, model: s.model, who: payer(s), maxTurns: s.maxSteps + 1 + (s.agentId ? ROUND_OFF : 0), signal: stop.signal, timeoutMs: 10 * 60_000, urgent: !s.agentId, onUsage: u => addUsage(s.runId, u),
+      system: all.some(takesFilters) ? `${s.system}\n\n${FILTERS}\n${alone() ? MINE : WHOSE}${groupsInUse() ? `\n${GROUPS}` : ''}` : s.system, prompt: s.prompt + more, files: modelFiles(s.fileIds ?? []), effort: s.effort ?? (!s.agentId && isBest(s.model) ? 'medium' : 'low'), rush: s.rush, model: s.model, who: payer(s), maxTurns: s.maxSteps + 1 + (s.agentId ? ROUND_OFF : 0), signal: stop.signal, timeoutMs: 10 * 60_000, urgent: !s.agentId, onUsage: u => addUsage(s.runId, u),
       check: () => { assertStill(s); assertReady({ background: !!s.agentId && !s.byHand, model: s.model, who: payer(s) }); const agent = agentOf(s); if (agent) assertWithinCap(agent) },
       onText: delta => { streamed += delta; on.onText?.(delta) },
       tools: [

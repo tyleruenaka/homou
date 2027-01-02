@@ -80,6 +80,8 @@ export function listSegments(q: SegmentQuery = {}): SegmentView[] {
   return toViews(rows)
 }
 
+export const segmentNames = () => db.select({ id: segments.id, name: segments.name, projectName: projects.name }).from(segments).leftJoin(projects, and(eq(projects.id, segments.projectId), isNull(projects.deletedAt))).where(isNull(segments.deletedAt)).orderBy(inOrder(segments.name)).all()
+
 export function getSegment(id: string): SegmentView {
   const row = db.select().from(segments).where(and(eq(segments.id, id), isNull(segments.deletedAt))).get()
   if (!row) throw notFound('Segment')

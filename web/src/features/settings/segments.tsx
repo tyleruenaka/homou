@@ -1,8 +1,8 @@
 import { FolderKanban, Plus, Search, Target } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import type { ProjectView, SegmentView } from '@shared/types'
 import { hasWords } from '@shared/words'
-import { EmptyState, Page } from '@/components/app/page'
+import { EmptyState } from '@/components/app/page'
 import { SearchInput } from '@/components/app/search-input'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,16 +18,17 @@ import { cn } from '@/lib/utils'
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-x-4 px-4 @2xl:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem_2rem]', WIDE = '@4xl:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem_8rem_2rem]', WITH_PIPELINE = '@4xl:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_6rem_7rem_7rem_8rem_2rem]'
 type Shown = { q: string; set: (patch: Record<string, string | null>) => void; may: boolean }
 
-export default function SegmentsPage() {
+export const SegmentSettings = () => <Groups kind="segments" />
+export const ProjectSettings = () => <Groups kind="projects" />
+
+function Groups({ kind }: { kind: Kind }) {
   const [params, setParams] = useSearchParams(), may = useMay()('setup')
-  const kind: Kind = useLocation().pathname === '/projects' ? 'projects' : 'segments', shown: Shown = { q: params.get('q') ?? '', may, set: patch => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
+  const shown: Shown = { q: params.get('q') ?? '', may, set: patch => setParams(prev => { const p = new URLSearchParams(prev); for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k); return p }, { replace: true }) }
   return (
-    <Page title={kind === 'projects' ? 'Projects' : 'Segments'} flush actions={may && <Button size="sm" onClick={() => shown.set({ new: '1' })}><Plus />{kind === 'projects' ? 'New project' : 'New segment'}</Button>}>
-      <div className="flex h-full flex-col">
-        {kind === 'projects' ? <ProjectList {...shown} open={params.get('open')} /> : <SegmentList {...shown} open={params.get('open')} />}
-      </div>
+    <div className="space-y-4">
+      {kind === 'projects' ? <ProjectList {...shown} open={params.get('open')} /> : <SegmentList {...shown} open={params.get('open')} />}
       <NewGroup kind={kind} open={may && params.get('new') === '1'} onClose={() => shown.set({ new: null })} onMade={id => shown.set({ new: null, open: id })} />
-    </Page>
+    </div>
   )
 }
 
@@ -56,14 +57,12 @@ function SegmentList({ open, ...shown }: Shown & { open: string | null }) {
   )
   return (
     <>
-      {(!!all?.length || project) && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">{!!all?.length && <SearchInput placeholder="Search segments" value={q} onChange={text => set({ q: text })} />}<ProjectChip here={{ project, setProjectId }} /></div>}
-      <div className="@container min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-        {error && !data ? <EmptyState icon={Target} title="Segments did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
-          : !all ? <Loading />
-          : !all.length ? <EmptyState icon={Target} title={project ? `No segments in ${project.name} yet` : 'No segments yet'} description="A segment is one kind of customer you go after, like dentists in Austin. Put contacts, companies and opportunities in it to see how each kind does.">{may && <Button variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</EmptyState>
-          : !found!.length ? <NoMatch {...shown} />
-          : <ul className="divide-y overflow-hidden rounded-xl border">{found!.map(row)}</ul>}
-      </div>
+      {(!!all?.length || project) && <div className="flex flex-wrap items-center gap-2">{!!all?.length && <><SearchInput placeholder="Search segments" value={q} onChange={text => set({ q: text })} />{may && <Button size="sm" variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</>}<ProjectChip here={{ project, setProjectId }} /></div>}
+      {error && !data ? <EmptyState icon={Target} title="Segments did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
+        : !all ? <Loading />
+        : !all.length ? <EmptyState icon={Target} title={project ? `No segments in ${project.name} yet` : 'No segments yet'} description="A segment is one kind of customer you go after, like dentists in Austin. Put contacts, companies and opportunities in it to see how each kind does.">{may && <Button variant="outline" onClick={() => set({ new: '1' })}><Plus />New segment</Button>}</EmptyState>
+        : !found!.length ? <NoMatch {...shown} />
+        : <ul className="divide-y overflow-hidden rounded-xl border">{found!.map(row)}</ul>}
       <SegmentSheet segment={data?.find(s => s.id === open)} onClose={() => set({ open: null })} />
     </>
   )
@@ -80,14 +79,12 @@ function ProjectList({ open, ...shown }: Shown & { open: string | null }) {
   )
   return (
     <>
-      {!!all?.length && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2"><SearchInput placeholder="Search projects" value={q} onChange={text => set({ q: text })} /></div>}
-      <div className="@container min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-        {error && !all ? <EmptyState icon={FolderKanban} title="Projects did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
-          : !all ? <Loading />
-          : !all.length ? <EmptyState icon={FolderKanban} title="No projects yet" description="A project is one product or line of business. Once there is one, you can look at only its contacts, companies and opportunities, or at all of them together.">{may && <Button variant="outline" onClick={() => set({ new: '1' })}><Plus />New project</Button>}</EmptyState>
-          : !found!.length ? <NoMatch {...shown} />
-          : <ul className="divide-y overflow-hidden rounded-xl border">{found!.map(row)}</ul>}
-      </div>
+      {!!all?.length && <div className="flex flex-wrap items-center gap-2"><SearchInput placeholder="Search projects" value={q} onChange={text => set({ q: text })} />{may && <Button size="sm" variant="outline" onClick={() => set({ new: '1' })}><Plus />New project</Button>}</div>}
+      {error && !all ? <EmptyState icon={FolderKanban} title="Projects did not load" description={error.message}><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyState>
+        : !all ? <Loading />
+        : !all.length ? <EmptyState icon={FolderKanban} title="No projects yet" description="A project is one product or line of business. Once there is one, you can look at only its contacts, companies and opportunities, or at all of them together.">{may && <Button variant="outline" onClick={() => set({ new: '1' })}><Plus />New project</Button>}</EmptyState>
+        : !found!.length ? <NoMatch {...shown} />
+        : <ul className="divide-y overflow-hidden rounded-xl border">{found!.map(row)}</ul>}
       <ProjectSheet project={all?.find(p => p.id === open)} onClose={() => set({ open: null })} />
     </>
   )

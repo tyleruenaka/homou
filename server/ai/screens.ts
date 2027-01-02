@@ -2,7 +2,7 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { eq } from 'drizzle-orm'
 import { NO_VALUE_OPERATORS, OPERATOR_LABELS } from '../../shared/conditions.ts'
-import { contactFields, opportunityFields, type FieldDef } from '../../shared/fields.ts'
+import { contactFields, fieldsForGroups, opportunityFields, type FieldDef } from '../../shared/fields.ts'
 import { fitsProject, shownPipeline } from '../../shared/projects.ts'
 import type { ConditionGroup } from '../../shared/types.ts'
 import { aiRuns, db } from '../db/index.ts'
@@ -15,20 +15,21 @@ import { getContact, listContacts } from '../services/contacts.ts'
 import { getConversation, listConversations, listMessages } from '../services/conversations.ts'
 import { listFields, listValues } from '../services/fields.ts'
 import { listFiles } from '../services/files.ts'
+import { listKnowledge } from '../services/knowledge.ts'
 import { listSmartLists, listTemplates } from '../services/lists.ts'
 import { mailboxEmails } from '../services/mailboxes.ts'
 import { acting, alone, firstPerson, memberOf } from '../services/members.ts'
 import { needsForAi } from '../services/needs.ts'
 import { getOpportunity, listOpportunities, listPipelines } from '../services/opportunities.ts'
-import { groupsInUse } from '../services/projects.ts'
+import { groupsInUse, listProjects } from '../services/projects.ts'
 import { todayView } from '../services/reports.ts'
-import { listSegments } from '../services/segments.ts'
+import { listSegments, segmentNames } from '../services/segments.ts'
 import { listTags } from '../services/tags.ts'
 import { listNotes, listTasks } from '../services/tasks.ts'
 import { widgetView } from '../services/widget.ts'
 import { agentView, listAgents, listRuns as agentRuns } from './agents.ts'
 import { listApprovals, pendingCount } from './approvals.ts'
-import { contactLink, conversationText, describeContact, money } from './context.ts'
+import { contactLink, conversationText, describeContact, groupNames, money, plural, projectLine, segmentLine } from './context.ts'
 import { short, toMs } from './registry.ts'
 import { describe, describeOverlay, type Screen } from './screen.ts'
 import { todayText } from './tools.ts'
@@ -36,7 +37,6 @@ import { fence, inline, when } from './voice.ts'
 
 /** The screens that belong to no feature of their own. New features describe theirs in tools-<feature>.ts. */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const list = (rows: string[], none: string, max = 25) => (rows.length ? rows.slice(0, max).map(r => `- ${r}`).join('\n') + (rows.length > max ? `\n(${rows.length - max} more, not listed here)` : '') : none)
 const link = (name: string, to: string) => `[${inline(name).replace(/[[\]]/g, '')}](${to})`
 const day = (ms: number) => format(new TZDate(ms, getAccount().timezone), 'yyyy-MM-dd')
@@ -48,10 +48,10 @@ const nameOf = (text: string) => inline(text, 60).replace(/[^\p{L}\p{N} .'&-]/gu
 const parse = (text: string | null): ConditionGroup | undefined => { try { const g = JSON.parse(text ?? ''); return Array.isArray(g?.conditions) ? g : undefined } catch { return undefined } }
 /** Leaves out rows that are still being filled in, like the screens do. */
 const finished = (g: ConditionGroup | undefined): ConditionGroup | undefined => g && { ...g, conditions: g.conditions.filter(c => NO_VALUE_OPERATORS.includes(c.op) || (Array.isArray(c.value) ? c.value.length : c.value != null && c.value !== '')) }
-export const sources = () => ({ customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars() })
+export const sources = () => ({ customFields: listFields(), tags: listTags(), pipelines: listPipelines(), calendars: listCalendars(), projects: groupsInUse()?.projects, segments: segmentNames() })
 export function filterText(group: ConditionGroup | undefined, object: 'contact' | 'opportunity', more: FieldDef[] = []) {
   if (!group?.conditions.length) return ''
-  const fields = [...more, ...(object === 'contact' ? contactFields(sources()) : opportunityFields(sources()))]
+  const all = sources(), fields = [...more, ...(object === 'contact' ? contactFields(all) : opportunityFields(all)), ...fieldsForGroups(object, all)]
   return group.conditions.map(c => {
     const f = fields.find(x => x.path === c.field), said = [c.value].flat().map(v => f?.options?.find(o => o.value === v)?.label ?? String(v)).join(', ')
     return `${f?.label ?? c.field} ${OPERATOR_LABELS[c.op]}${NO_VALUE_OPERATORS.includes(c.op) ? '' : ` ${inline(said)}`}`
@@ -133,7 +133,7 @@ function company(id: string, where: string): Screen {
   return {
     label: c.name, ideas: [`Where do things stand with ${nameOf(c.name)}?`, `Who should I talk to at ${nameOf(c.name)}?`],
     text: [
-      `${where} the company ${link(c.name, `/companies/${c.id}`)} (companyId ${c.id}). ${[inline(c.industry), inline(c.website), [c.city, c.state].filter(Boolean).map(v => inline(v)).join(', '), `${money(c.openValueCents)} in open opportunities`].filter(Boolean).join('. ')}.`,
+      `${where} the company ${link(c.name, `/companies/${c.id}`)} (companyId ${c.id}). ${[inline(c.industry), inline(c.website), [c.city, c.state].filter(Boolean).map(v => inline(v)).join(', '), `${money(c.openValueCents)} in open opportunities`].filter(Boolean).join('. ')}${groupNames(c)}.`,
       c.description && fence('the company description', c.description, 1000), `People:\n${list(people.rows.map(p => `${contactLink(p)}${p.jobTitle ? `, ${inline(p.jobTitle, 60)}` : ''}`), 'Nobody yet.')}`,
       `Opportunities:\n${list(listOpportunities({ companyId: id }).map(o => `${link(o.name, `/opportunities?deal=${o.id}`)} ${money(o.valueCents)}, ${o.status}, ${o.stageName}`), 'None.', 15)}`,
       notes.length && `Notes:\n${notes.map(n => fence('a note on file', n.body, 500)).join('\n')}`,
@@ -227,14 +227,20 @@ const SETTINGS: Record<string, [name: string, text: () => string, ideas?: string
   profile: ['My profile', () => { const p = acting() ?? firstPerson(); return `Name: ${p.name || 'empty'}\nEmail: ${p.email ?? 'empty'}\nPhone: ${p.phone ?? 'empty'}\nEmail signature:\n${p.signature?.replace(/ src="data:[^"]+"/g, '') || 'empty'}` }, ['Make my email signature better']],
   connections: ['Connections', needsForAi, ['What do I need to connect first?', 'What works without Twilio?']],
   phone: ['Phone numbers', () => list(myNumbers().map((n, i) => `${formatPhone(n.number)}${n.label ? ` (${inline(n.label)})` : ''}${i ? '' : ', the default one'}: ${[n.sms && 'texts', n.voice && 'calls'].filter(Boolean).join(' and ')}${n.problem ? `. ${n.problem}` : ''}`), 'None yet.') + '\nOnly the owner can buy a number or give one back, on this screen.', ['Which number should be my default?', 'What does registering for texts mean?']],
+  team: ['Team', () => 'Everyone who works in this CRM. list_team says who. Inviting somebody and what they may do only change on this screen, by hand.', ['Who has the most open work?']],
+  appearance: ['Appearance', () => 'Light or dark, the glass look and the background. They only change on this screen.'],
   tags: ['Tags', () => list(listTags().map(t => `${inline(t.name)}: ${plural(t.contactCount, 'contact')}${t.workflowCount ? `, used in ${plural(t.workflowCount, 'automation')}` : ''}`), 'None yet.', 80), ['Which tags are never used?', 'Which tags mean the same thing?']],
+  segments: ['Segments', () => list(listSegments({ includeIgnored: true }).map(segmentLine), 'None yet.', 60), ['Which segment brings in the most?', 'Help me describe who fits this segment']],
+  projects: ['Projects', () => list(listProjects().map(projectLine), 'None yet.', 60), ['What is going on in each project?', 'Put everybody tagged VIP in a project']],
   fields: ['Fields', () => list(listFields().map(f => `${f.object}: ${inline(f.name)}, ${f.type}${f.options.length ? `, one of ${f.options.map(o => inline(o, 60)).join(' | ')}` : ''}${f.folder ? `, in the folder "${inline(f.folder)}"` : ''}`), 'None yet.', 80), ['Which fields should I add?']],
   values: ['Custom values', () => list(listValues().map(v => `${inline(v.name)} ({{custom_values.${v.key}}}): ${short(inline(v.value, 300), 200)}`), 'None yet.', 60), ['What are custom values good for?']],
   pipelines: ['Pipelines', () => list(listPipelines().map(p => `${p.name} (pipelineId ${p.id}): ${p.stages.map(s => `${s.name} ${s.probability}%`).join(' > ')}`), 'None yet.'), ['Are these stages a good fit for how I sell?', 'Add a stage before "Won"']],
   calendars: ['Calendars', () => list(listCalendars().map(c => `${inline(c.name)} (calendarId ${c.id}), ${c.durationMin} min, ${c.active ? 'on' : 'off'}. Hours: ${Object.entries(c.availability).map(([d, spans]) => `${d} ${spans!.map(s => `${s.start} to ${s.end}`).join(' and ')}`).join(', ') || 'none'}`), 'None yet.'), ['Change my hours on Friday to 9 to 1', 'Add a 15 minute call']],
-  widget: ['Website chat', () => { const w = widgetView(); return `The chat on the owner's website is ${w.settings.on ? 'on' : 'off'}. Own page: ${w.links?.join ?? 'not online yet'}. ${plural(w.agreed, 'person', 'people')} agreed to texts.${w.check?.items.length ? `\nLast look at ${w.check.url}:\n${list(w.check.items.map(i => `${i.title}${i.fix ? `. ${i.fix}` : ''}`), '')}` : ''}` }, ['What do phone carriers want to see on my website?', 'Write a friendlier greeting for my chat']],
+  widget: ['Website chat', () => { const w = widgetView(); return `The chat on the owner's website is ${w.settings.on ? 'on' : 'off'}. Greeting: "${inline(w.settings.greeting, 120)}" Below it: "${inline(w.settings.intro, 300)}" After somebody wrote: "${inline(w.settings.thanks, 300)}" Own page: ${w.links?.join ?? 'not online yet'}. ${plural(w.agreed, 'person', 'people')} agreed to texts.${w.check?.items.length ? `\nLast look at ${w.check.url}:\n${list(w.check.items.map(i => `${i.title}${i.fix ? `. ${i.fix}` : ''}`), '')}` : ''}` }, ['What do phone carriers want to see on my website?', 'Write a friendlier greeting for my chat']],
   templates: ['Templates', () => list(listTemplates().map(t => `${inline(t.name)} (${t.channel}): ${short(inline(t.body, 400), 200)}`), 'None yet.', 40), ['Write a template for a first follow-up', 'Which templates should I have?']],
-  knowledge: ['Company knowledge', () => 'Notes, pages, files and code that every agent may use. search_knowledge reads it.', ['What is missing in what we wrote down?']],
+  ai: ['AI', () => 'Which model does what, what it may cost, and the switch that pauses AI. Only the owner can change these, on this screen.', ['Which model is best for what?']],
+  'api-mcp': ['API & MCP', () => 'Lets another AI app or a script work with the CRM. Access is only given on this screen, by hand.', ['What can I connect here?']],
+  knowledge: ['Company knowledge', () => `Notes, pages, files and code that every agent may use. search_knowledge reads it.\n${list(listKnowledge().map(k => `"${inline(k.title)}", ${{ note: 'a note', link: 'a web page', file: 'a file', repo: 'code' }[k.kind]}${k.agentIds ? ', only for some agents' : ''}${k.enabled ? '' : ', switched off'}`), 'Nothing yet.', 60)}`, ['What is missing in what we wrote down?']],
   data: ['Data', () => 'Practice mode, sample data and backups. Only the owner can change these, on this screen.', ['What does practice mode do?']],
 }
 const settings = (key: string, query: URLSearchParams): Screen | null => {

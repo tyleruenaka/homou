@@ -11,7 +11,7 @@ import { plainText } from '@/features/conversations/data'
 import { EmailBody } from '@/features/conversations/email-body'
 import { EmailEditor } from '@/features/conversations/email-editor'
 import { dateTime, dayLabel, money, phoneText, plural } from '@/lib/format'
-import { useAccount, useCalendars, useContact, useFields, usePipelines } from '@/lib/queries'
+import { useAccount, useActiveProject, useCalendars, useContact, useFields, usePipelines, useSegments } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePractice } from './data'
 
@@ -22,7 +22,7 @@ export const messageChannel = (tool: string) => (tool === 'send_sms' ? 'sms' : t
 
 // ---- Reading what a tool was given ----
 
-const LABELS: Record<string, string> = { dueAt: 'Due', startAt: 'When', scheduledAt: 'Goes out', snoozedUntil: 'Until', expectedCloseAt: 'Expected close', stageId: 'Stage', pipelineId: 'Pipeline', calendarId: 'Calendar', companyName: 'Company', address1: 'Street address', body: 'Text', dateOfBirth: 'Birthday', lostReason: 'Reason', aboutBusiness: 'About your business', aiVoice: 'How AI writes', emailSignature: 'Email signature' }
+const LABELS: Record<string, string> = { dueAt: 'Due', startAt: 'When', scheduledAt: 'Goes out', snoozedUntil: 'Until', expectedCloseAt: 'Expected close', stageId: 'Stage', pipelineId: 'Pipeline', calendarId: 'Calendar', projectId: 'Project', segmentId: 'Segment', about: 'What it is', companyName: 'Company', address1: 'Street address', body: 'Text', dateOfBirth: 'Birthday', lostReason: 'Reason', aboutBusiness: 'About your business', aiVoice: 'How AI writes', emailSignature: 'Email signature' }
 const labelOf = (key: string) => LABELS[key] ?? key.replace(/([A-Z])/g, ' $1').replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase())
 /** Tools say times as local text, such as 2026-03-04T15:30. */
 export const toMs = (text: string) => new Date(text.length === 10 ? `${text}T00:00` : text).getTime()
@@ -31,17 +31,19 @@ const TIMES = ['dueAt', 'startAt', 'scheduledAt', 'snoozedUntil', 'expectedClose
 const CHOICES: Record<string, string[]> = { priority: ['none', 'low', 'medium', 'high'], 'create_task.type': ['todo', 'call', 'sms', 'email'], 'contact.type': ['lead', 'customer', 'other'], 'update_opportunity.status': ['open', 'won', 'lost', 'abandoned'], 'create_opportunity.status': ['open', 'won', 'lost', 'abandoned'], 'update_appointment.status': ['unconfirmed', 'confirmed', 'showed', 'no_show', 'cancelled'] }
 const choicesFor = (tool: string, key: string) => CHOICES[`${tool}.${key}`] ?? CHOICES[key] ?? (key === 'type' && /_contact$/.test(tool) ? CHOICES['contact.type'] : undefined)
 const choiceName = (value: string) => ({ todo: 'To-do', sms: 'Text' })[value] ?? value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
+const GROUPS = ['projectId', 'segmentId']
 /** Links to other records mean nothing to a person, and the title already names them. */
-const hidden = (key: string, value: unknown) => value == null || value === '' || (Array.isArray(value) && !value.length) || (/Id$/.test(key) && !['stageId', 'pipelineId', 'calendarId'].includes(key)) || ['html', 'fileIds', 'custom', 'filters', 'dnd'].includes(key)
+const hidden = (key: string, value: unknown) => (GROUPS.includes(key) ? value === undefined : value == null || value === '' || (Array.isArray(value) && !value.length) || (/Id$/.test(key) && !['stageId', 'pipelineId', 'calendarId'].includes(key)) || ['html', 'fileIds', 'custom', 'filters', 'dnd'].includes(key))
 
 export const findStage = (pipelines: PipelineView[] | undefined, value: string) => pipelines?.flatMap(p => p.stages).find(s => s.id === value || s.name.toLowerCase() === value.toLowerCase())
 
 function useSay() {
-  const { data: pipelines } = usePipelines(), { data: calendars } = useCalendars(), { data: account } = useAccount()
+  const { data: pipelines } = usePipelines(), { data: calendars } = useCalendars(), { data: account } = useAccount(), { projects } = useActiveProject(), { data: segments } = useSegments()
   return (tool: string, key: string, value: unknown): string => {
     if (typeof value === 'boolean') return value ? 'Yes' : 'No'
     if (typeof value === 'number') return key === 'value' ? money(value * 100, account?.currency) : value.toLocaleString()
     if (Array.isArray(value)) return value.join(', ')
+    if (GROUPS.includes(key)) return value ? (key === 'projectId' ? projects : segments)?.find(x => x.id === value)?.name ?? String(value) : 'None'
     const text = String(value)
     if (TIMES.includes(key)) return sayTime(text)
     if (key === 'stageId') return findStage(pipelines, text)?.name ?? text
@@ -73,7 +75,7 @@ export function ActionView({ call, className }: { call: ToolCall; className?: st
   return LISTED.includes(tool) ? <Details tool={tool} args={args} before={before} className={className} /> : <Texts args={args} className={className} />
 }
 /** Whole texts that will be saved or sent. The title only says that they change. */
-const TEXTS = ['subject', 'body', 'instructions', 'change', 'aboutBusiness', 'aiVoice', 'emailSignature', 'address']
+const TEXTS = ['subject', 'body', 'text', 'about', 'whoTheyAre', 'whoDoesNotFit', 'notes', 'instructions', 'change', 'aboutBusiness', 'aiVoice', 'emailSignature', 'address']
 function Texts({ args, className }: { args: Args; className?: string }) {
   const keys = TEXTS.filter(k => typeof args[k] === 'string' && args[k])
   if (Array.isArray(args.emails)) return <Emails emails={args.emails} className={className} />

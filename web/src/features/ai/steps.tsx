@@ -16,7 +16,7 @@ const TEST = /^Test run, so nothing happened\. (You would be asked first|It woul
 const PAST: Record<string, string> = {
   Search: 'Searched', Find: 'Looked for', List: 'Listed', Look: 'Looked', Add: 'Added', Update: 'Updated', Tag: 'Tagged', Remove: 'Removed', Create: 'Created', Book: 'Booked', Change: 'Changed', Stop: 'Stopped', Allow: 'Allowed',
   Close: 'Closed', Open: 'Opened', Star: 'Starred', Unstar: 'Unstarred', Snooze: 'Snoozed', Text: 'Texted', Email: 'Emailed', Take: 'Took', Notify: 'Notified', Delete: 'Deleted', Mark: 'Marked', Reopen: 'Reopened', Comment: 'Commented',
-  Save: 'Saved', Make: 'Made', Switch: 'Switched', Merge: 'Merged', Write: 'Wrote', Start: 'Started', Cancel: 'Cancelled', Leave: 'Left', See: 'Saw', Work: 'Worked', Build: 'Built', Pause: 'Paused', Launch: 'Launched', Practice: 'Practiced', Turn: 'Turned', Carry: 'Carried', Try: 'Tried', Repeat: 'Repeated', Get: 'Got', Read: 'Read', Check: 'Checked', Put: 'Put', Send: 'Sent', Move: 'Moved', Label: 'Labelled', Give: 'Gave', Share: 'Shared',
+  Save: 'Saved', Make: 'Made', Switch: 'Switched', Merge: 'Merged', Write: 'Wrote', Start: 'Started', Cancel: 'Cancelled', Leave: 'Left', See: 'Saw', Work: 'Worked', Build: 'Built', Pause: 'Paused', Launch: 'Launched', Practice: 'Practiced', Turn: 'Turned', Carry: 'Carried', Try: 'Tried', Repeat: 'Repeated', Get: 'Got', Read: 'Read', Check: 'Checked', Put: 'Put', Send: 'Sent', Move: 'Moved', Label: 'Labelled', Archive: 'Archived', Bring: 'Brought', Rename: 'Renamed', Show: 'Showed', Give: 'Gave', Share: 'Shared',
 }
 const past = (label: string) => label.replace(/^\w+/, verb => PAST[verb] ?? verb)
 const lower = (label: string) => label.replace(/^./, c => c.toLowerCase())

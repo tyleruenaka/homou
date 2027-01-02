@@ -30,10 +30,10 @@ import { counts, createWorkflow, listSummaries, pauseWorkflow, publish, saveWork
 import { listAgents } from './agents.ts'
 import { contactLink, money } from './context.ts'
 import { asHtml, wordingId } from './email-write.ts'
-import { add, briefs, contactId, lines, own, RANGE_WORDS, ref, short, time, toMs, who } from './registry.ts'
+import { add, briefs, contactId, lines, own, pick, RANGE_WORDS, ref, short, time, toMs, who } from './registry.ts'
 import { clip, describe } from './screen.ts'
 import { filterText, sources } from './screens.ts'
-import { flow, link, people, pick } from './tools-setup.ts'
+import { flow, link, people } from './tools-setup.ts'
 import { fence, inline, when } from './voice.ts'
 import { draftWorkflow } from './workflow-draft.ts'
 

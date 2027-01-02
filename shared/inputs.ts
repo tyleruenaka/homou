@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isWebLink } from './booking.ts'
+import { isWebLink, REMINDER_CHANNELS } from './booking.ts'
 import { EMAIL_STATUSES, INTERESTS } from './campaigns.ts'
 import { RIGHTS, isPhone, type Right } from './team.ts'
 import { isWorkspaceId } from './workspaces.ts'
@@ -132,6 +132,7 @@ export const calendarInput = z.object({
   availability: z.partialRecord(day, z.array(z.object({ start: hhmm, end: hhmm })).max(10)),
   booking: bookingInput, googleCalendarId: z.string().max(500).nullable(), conflictIds: z.array(z.string().max(500)).max(100).nullable(), team: calendarTeam.nullable(),
 }).partial()
+export const remindersInput = z.object({ on: z.boolean(), channel: z.enum(REMINDER_CHANNELS), before: z.array(z.object({ amount: z.number().int().min(1).max(365), unit: z.enum(['minutes', 'hours', 'days', 'weeks']) })).min(1, 'Pick at least one time').max(8) }).partial()
 const dayText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 export const bookingRulesInput = z.object({
   /** Whole days nobody can book, first and last day included. */

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { addDays, format, nextMonday, set } from 'date-fns'
-import { ArrowLeft, BookOpen, Bot, Building2, CalendarDays, CalendarPlus, ChartNoAxesColumn, CircleCheckBig, ClipboardList, FileText, FolderClosed, FolderKanban, Globe, History, House, Inbox, KanbanSquare, Link2, ListPlus, Mail, MailX, MessageSquare, MessagesSquare, Phone, ScanSearch, Send, Settings, Sparkles, StickyNote, SunMoon, Target, UserRoundPlus, Users, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Building2, CalendarDays, CalendarPlus, ChartNoAxesColumn, CircleCheckBig, ClipboardList, FileText, FolderClosed, Globe, History, House, Inbox, KanbanSquare, Link2, ListPlus, Mail, MailX, MessageSquare, MessagesSquare, Phone, ScanSearch, Send, Settings, Sparkles, StickyNote, SunMoon, UserRoundPlus, Users, Zap, type LucideIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -41,7 +41,7 @@ const KINDS: Record<HitType, { heading: string; icon: LucideIcon }> = {
 const PAGES: [label: string, to: string, icon: LucideIcon, words?: string][] = [
   ['Home', '/', House], ['Ask AI', '/chat', Sparkles, 'chat assistant claude'], ['Conversations', '/conversations', MessagesSquare], ['Contacts', '/contacts', Users], ['Companies', '/companies', Building2], ['Opportunities', '/opportunities', KanbanSquare], ['Calendar', '/calendar', CalendarDays], ['Tasks', '/tasks', CircleCheckBig],
   ['Websites', '/sites', Globe, 'website pages builder landing page site'], ['Domains', '/sites?tab=domains', Globe, 'domain address buy forward redirect'], ['Forms', '/forms', ClipboardList, 'survey quiz questionnaire lead form'],
-  ['Segments', '/segments', Target, 'kinds of customers groups'], ['Projects', '/projects', FolderKanban, 'products lines of business brands'], ['Find leads', '/leads', ScanSearch], ['Email stats', '/workflows?tab=email-stats', Send], ['Mailboxes', '/workflows?tab=mailboxes', Mail], ['Never email', '/workflows?tab=never-email', MailX, 'blocklist unsubscribed'],
+  ['Find leads', '/leads', ScanSearch], ['Email stats', '/workflows?tab=email-stats', Send], ['Mailboxes', '/workflows?tab=mailboxes', Mail], ['Never email', '/workflows?tab=never-email', MailX, 'blocklist unsubscribed'],
   ['Automations', '/workflows', Zap, 'workflows campaigns outreach'], ['AI Agents', '/agents', Bot], ['For review', '/review', Inbox], ['Reports', '/reports', ChartNoAxesColumn, 'leaderboard top users agents statistics'], ['Files', '/files', FolderClosed],
 ]
 /** What a page needs, for whoever may not do everything. */

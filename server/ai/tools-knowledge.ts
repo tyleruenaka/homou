@@ -3,8 +3,9 @@ import { z } from 'zod'
 import type { Agent, AgentShare } from '../../shared/types.ts'
 import { agents, db, files } from '../db/index.ts'
 import { AppError } from '../lib/errors.ts'
-import { findPage, hasRepo, hitText, listPages, searchKnowledge } from '../services/knowledge.ts'
-import { add } from './registry.ts'
+import { getFile } from '../services/files.ts'
+import { addKnowledge, findPage, hasRepo, hitText, listKnowledge, listPages, saveKnowledge, searchKnowledge } from '../services/knowledge.ts'
+import { add, id, own, pick, ref } from './registry.ts'
 import { fence, inline } from './voice.ts'
 
 /** What an agent, or Ask AI, can look up. An agent only ever sees its own sources and the company's. */
@@ -23,6 +24,18 @@ add({
     const found = findPage(page, { agentId, companyOnly, only: 'text' })
     if (!found) throw new AppError(`There is no page called "${page}". Copy the address or the title from a search result.`)
     return found.source.kind === 'note' ? `## ${found.source.title}\n${found.text}` : fence(`${found.title} (${found.path})`, found.text, 30_000)
+  },
+})
+export const source = (value: string) => pick(listKnowledge().map(k => ({ ...k, name: k.title })), value, 'note or page')
+own({
+  name: 'save_knowledge', label: 'Write into Company knowledge', group: 'Set up', risk: 'write', careful: () => true, description: 'Writes a note into Company knowledge, which every AI here goes by, changes one, or adds a web page or a file for AI to read. Read a note first and send the whole new text.',
+  input: z.object({ source: ref('Note').optional().describe('Its title, to change it. Leave out for a new one'), title: z.string().trim().min(1).max(300).optional(), text: z.string().max(100_000).optional(), url: z.string().max(2000).optional(), wholeSite: z.boolean().optional().describe('Also the pages below url'), fileId: id.optional(), enabled: z.boolean().optional().describe('false: AI leaves it alone') }),
+  title: a => `${a.source ? `Change "${source(a.source).name}" in Company knowledge${a.title ? `, call it "${a.title}"` : ''}${a.enabled === undefined ? '' : a.enabled ? ', switch it on' : ', switch it off'}` : `Add ${a.url ? `${a.url}${a.wholeSite ? ' and the pages below it' : ''}` : a.fileId ? `the file "${getFile(a.fileId).name}"` : `"${a.title ?? ''}"`} to Company knowledge`}${a.source && a.text !== undefined ? ', with new words' : ''}`,
+  run: ({ source: old, title, text, url, wholeSite, fileId, enabled }) => {
+    const was = old ? source(old) : null
+    if (was && text !== undefined && was.kind !== 'note') throw new AppError('Only the words of a note can be changed here')
+    const k = was ? saveKnowledge(was.id, { title, body: text, enabled }) : addKnowledge({ kind: url ? 'link' : fileId ? 'file' : 'note', title, body: text, enabled, config: { url, pages: wholeSite, fileId } })
+    return `Saved "${inline(k.title)}"${k.status === 'working' ? '. AI is reading it now' : ''}. It is under [Company knowledge](/settings/knowledge)`
   },
 })
 const CODE = { ...READ, available: hasRepo }

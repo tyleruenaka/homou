@@ -50,7 +50,6 @@ const Contacts = lazy(() => import('@/pages/contacts'))
 const Contact = lazy(() => import('@/pages/contact'))
 const Companies = lazy(() => import('@/pages/companies'))
 const Company = lazy(() => import('@/pages/company'))
-const Segments = lazy(() => import('@/pages/segments'))
 const Opportunities = lazy(() => import('@/pages/opportunities'))
 const CalendarPage = lazy(() => import('@/pages/calendar'))
 const Tasks = lazy(() => import('@/pages/tasks'))
@@ -76,6 +75,7 @@ const TABS: Record<string, string> = { results: 'email-stats', mailboxes: 'mailb
 function Moved() {
   const { pathname, search } = useLocation(), params = new URLSearchParams(search), tab = TABS[params.get('tab') ?? '']
   if (pathname.startsWith('/automations')) return <Navigate replace to={`/workflows${pathname.slice('/automations'.length)}${search}`} />
+  if (/^\/(segments|projects)/.test(pathname)) return <Navigate replace to={`/settings${pathname}${search}`} />
   const [, id] = /^\/campaigns\/([\w-]{20,})/.exec(pathname) ?? []
   if (id) return <Navigate replace to={`/workflows/${id}`} />
   if (tab) params.set('tab', tab); else params.delete('tab')
@@ -88,13 +88,13 @@ if (!joining() && !AWAY) askForBasics()
 async function fetchAhead() { for (const load of loads) { await new Promise(done => setTimeout(done, 50)); await load().catch(() => { /* tried again when it is opened */ }) } }
 setTimeout(fetchAhead, 1500)
 
-const router = createBrowserRouter([{
+export const router = createBrowserRouter([{
   element: <FirstRun><PhoneProvider><Shell /></PhoneProvider></FirstRun>, errorElement: <RouteError />,
   children: [
-    page('/', Home), page('/chat/:id?', Chat, 'ai'), page('/leads', FindLeads, 'leads'), page('/segments', Segments), page('/projects', Segments), page('/conversations/:id?', Conversations), page('/contacts', Contacts), page('/contacts/:id', Contact), page('/companies', Companies), page('/companies/:id', Company),
+    page('/', Home), page('/chat/:id?', Chat, 'ai'), page('/leads', FindLeads, 'leads'), page('/conversations/:id?', Conversations), page('/contacts', Contacts), page('/contacts/:id', Contact), page('/companies', Companies), page('/companies/:id', Company),
     page('/opportunities', Opportunities), page('/calendar', CalendarPage), page('/tasks', Tasks), page('/workflows', Workflows, 'automations', 'bulk'), page('/workflows/new', NewAutomation, 'automations'), page('/workflows/:id', WorkflowPage, 'automations'), page('/agents', Agents, 'automations'), page('/agents/:id', Agent, 'automations'),
     page('/review', Approvals), page('/reports/:id?', Reports, 'reports'), page('/files', Files), page('/sites', Sites), page('/sites/new', NewSite, 'setup'), page('/sites/:id', SitePage), page('/forms', Forms), page('/forms/:id', FormPage), page('/settings', Settings), page('/settings/phone/registration', Registration), page('/settings/:section', Settings),
-    { path: '/campaigns/*', element: <Moved /> }, { path: '/automations/*', element: <Moved /> },
+    { path: '/segments', element: <Moved /> }, { path: '/projects', element: <Moved /> }, { path: '/campaigns/*', element: <Moved /> }, { path: '/automations/*', element: <Moved /> },
     // Inside the frame, so the menu stays.
     { path: '*', loader: () => { throw new Response(null, { status: 404 }) }, errorElement: <RouteError /> },
   ],

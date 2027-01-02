@@ -1,4 +1,4 @@
-import { BookOpen, Braces, Building2, CalendarDays, Database, FileText, KanbanSquare, KeyRound, MessageCircle, Palette, Phone, Plug, Sparkles, Tag, TextCursorInput, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { BookOpen, Braces, Building2, CalendarDays, Database, FileText, FolderKanban, KanbanSquare, KeyRound, MessageCircle, Palette, Phone, Plug, Sparkles, Tag, Target, TextCursorInput, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import type { Me, Right } from '@shared/team'
 import { useMe } from '@/lib/queries'
 
@@ -12,6 +12,8 @@ export const SETTINGS_SECTIONS: Section[] = [
   { key: 'phone', group: 'General', label: 'Phone numbers', description: 'The numbers you text and call from. Get as many as you like.', icon: Phone, words: 'twilio sms text call voicemail greeting recording record calls consent transcript transcription call intelligence rename friendly name assign own voice forwarding ring my mobile cell transfer buy cancel call results outcomes dispositions area code toll-free registration a2p 10dlc', for: 'admin' },
   { key: 'appearance', group: 'General', label: 'Appearance', description: 'How the CRM looks.', icon: Palette, words: 'theme dark light mode glass transparent see-through blur color picture background wallpaper' },
   { key: 'tags', group: 'Contacts', label: 'Tags', description: 'Labels for grouping people.', icon: Tag, words: 'labels', for: 'setup' },
+  { key: 'segments', group: 'Contacts', label: 'Segments', description: 'The kinds of customers you go after.', icon: Target, words: 'kinds of customers groups' },
+  { key: 'projects', group: 'Contacts', label: 'Projects', description: 'Your products or lines of business, each with its own contacts, companies and opportunities.', icon: FolderKanban, words: 'products lines of business brands' },
   { key: 'fields', group: 'Contacts', label: 'Fields', description: 'Extra details to keep on contacts, companies and opportunities.', icon: TextCursorInput, words: 'custom fields', for: 'setup' },
   { key: 'values', group: 'Contacts', label: 'Custom values', description: 'Text you reuse in messages, changed in one place.', icon: Braces, words: 'variables merge', for: 'setup' },
   { key: 'pipelines', group: 'Selling', label: 'Pipelines', description: 'The stages an opportunity moves through.', icon: KanbanSquare, words: 'stages deals opportunities', for: 'setup' },
