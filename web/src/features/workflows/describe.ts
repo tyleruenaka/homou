@@ -181,7 +181,14 @@ export function stepText(s: WorkflowStep, graph: WorkflowGraph, names: Names): {
       const said = quote(c.html, 'Same thread, still empty')
       return 'todo' in said ? said : { parts: [{ text: 'Same thread, ' }, ...said.parts] }
     }
-    case 'notify_me': { const alert = quote(c.title, 'Write the alert'); return c.to && !('todo' in alert) ? whom(c.to) : alert }
+    case 'notify_me': {
+      const by = ({ email: 'Email', sms: 'SMS' } as Record<string, string>)[c.type], said = quote({ email: c.subject, sms: c.message }[c.type as string] ?? c.title, by ? 'Write the message' : 'Write the alert'), custom = c.type === 'email' ? c.address : c.phone
+      if ('todo' in said) return said
+      if (!by) return c.to ? whom(c.to) : said
+      if (c.custom && !custom) return todo(c.type === 'email' ? 'Add the email address' : 'Add the phone number')
+      const to: ReturnType<typeof whom> = c.custom ? say(custom) : c.to ? whom(c.to) : say('You')
+      return to.todo ? to : { parts: [{ text: `${by}: ` }, ...to.parts] }
+    }
     case 'assign': return give(c.to)
     case 'followers': { const said = whom(c.who); return said.todo ? said : say(`${c.action === 'remove' ? 'Take away' : 'Add'} ${flat(said.parts).replace(/^(The|You|Everybody|Admins|Followers)\b/, x => x.toLowerCase())}`) }
     case 'add_comment': return quote(c.body, 'Write the comment')

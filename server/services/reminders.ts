@@ -25,7 +25,7 @@ export function remind(now = Date.now()) {
   // Time blocked without a person needs no reminder.
   const soon = listAppointments({ after: Math.max(from + AHEAD, now), to: now + AHEAD + 1, upcoming: true }).filter(a => a.contactId)
   // Everybody reads the time where they are.
-  for (const a of soon) for (const p of [a.assignedId ?? FIRST_ID, ...a.withIds].map(memberOf)) if (p) notify(`${a.title} starts at ${format(new TZDate(a.startAt, p.timezone ?? getAccount().timezone), 'h:mm a')}`, { to: [p.id], kind: 'meeting', body: [a.contactName, a.location].filter(Boolean).join(' · ') || undefined, link: `/calendar?appointment=${a.id}` })
+  for (const a of soon) for (const p of [a.assignedId ?? FIRST_ID, ...a.withIds].map(memberOf)) if (p) notify(`${a.title} starts at ${format(new TZDate(a.startAt, p.timezone ?? getAccount().timezone), 'h:mm a')}`, { to: [p.id], kind: 'soon', body: [a.contactName, a.location].filter(Boolean).join(' · ') || undefined, link: `/calendar?appointment=${a.id}` })
   if (due.length || soon.length) setSetting(CHECKED, now)
   checked = now
 }

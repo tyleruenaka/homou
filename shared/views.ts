@@ -167,3 +167,5 @@ export type DeletedKind = 'contact' | 'company' | 'opportunity'
 export type DeletedItem = { id: string; kind: DeletedKind; name: string; detail: string | null; actor: Actor; byName: string | null; deletedAt: number; /** Who deleted it, and whose it was. */ memberId: string | null; assignedId: string | null }
 /** `ids`: everything that matches, only with the first page. */
 export type DeletedList = { total: number; ids?: string[]; rows: DeletedItem[] }
+
+export type PushView = { key: string; phones: { id: string; device: string | null; here: boolean }[] }

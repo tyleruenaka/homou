@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { NeedNote, NeedsLine } from '@/features/needs/line'
 import { useGo, useNeed } from '@/features/needs/use-need'
 import { NeedMark } from '@/features/needs/window'
-import { NEED_STATES, useAccount, useCalendars } from '@/lib/queries'
+import { NEED_STATES, useAccount, useCalendars, useMe } from '@/lib/queries'
 
 type Name = UseKey | NeedKey
 /** `ask_opened` is only in the menu, see picker.tsx. */
@@ -42,9 +42,11 @@ export function MissingNotes({ graph, skip = [] }: { graph: WorkflowGraph; skip?
     </>
   )
 }
+const SENT_BY: Record<string, [through: Name, yours: Name]> = { email: ['email', 'your_email'], sms: ['texts', 'your_phone'] }
 /** In the panel of a step. */
 export function StepNeeds({ step }: { step: WorkflowStep }) {
-  const names = needsOf(step), texts = useNeed('texts'), { data: calendars } = useCalendars()
+  const alone = useMe()?.alone, by = step.type === 'notify_me' ? SENT_BY[step.config.type] : undefined
+  const names = by ? (alone && !step.config.custom ? by : by.slice(0, 1)) : needsOf(step), texts = useNeed('texts'), { data: calendars } = useCalendars()
   const meets = step.type === 'book_appointment' && calendars?.find(c => c.id === step.config.calendarId)?.locationType === 'google_meet'
   return <><div className="flex flex-col gap-1.5 empty:hidden">{names.map(n => <NeedsLine key={n} name={n} full />)}</div>{names[0] === 'texts' && !texts.missing && <NeedsLine name="texts_to_us" full />}{meets && <NeedsLine name="meet_links" full />}</>
 }

@@ -4,22 +4,19 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import type { MeNow } from '@shared/people'
-import { FIRST_ID, MAILED, type NoticeKind, type Notices } from '@shared/team'
+import { FIRST_ID } from '@shared/team'
 import { DateTimePicker } from '@/components/app/date-time'
 import { FieldInput } from '@/components/app/field-input'
-import { MultiSelect } from '@/components/app/multi-select'
 import { Face } from '@/components/app/person'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
-import { BLOCKED, onComputer, showAlert, useAllowed } from '@/features/command/alerts'
-import { macApp } from '@/features/leads/app'
 import { signOut } from '@/features/team/frame'
 import { HoursField, OtherDay } from '@/features/team/hours'
 import { CodeSetup, PasswordForm } from '@/features/team/password'
 import { theirs, useMyWorkspaces, WorkspaceList } from '@/features/workspaces/list'
 import { api, type ApiError, showError, uploadFile } from '@/lib/api'
-import { ago, dayLabel, phoneText } from '@/lib/format'
+import { ago, dayLabel } from '@/lib/format'
 import { ME, putBack, queryClient, TEAM_DOOR, useMailboxes, useMe } from '@/lib/queries'
 import { Signature, TimeZone } from './business'
 import { MyBookingPage } from './calendars'
@@ -30,7 +27,7 @@ import { MyNumbers } from './phone-numbers'
 import { signsIn } from './sections'
 
 type Patch = Partial<Pick<MeNow, 'name' | 'title' | 'phone' | 'email' | 'timezone' | 'signature' | 'hours' | 'daysOff' | 'awayUntil' | 'notices' | 'photoId'>>
-const save = (patch: Patch) => {
+export const save = (patch: Patch) => {
   queryClient.setQueryData(ME.queryKey, old => old && { ...old, ...patch })
   return api.patch<MeNow>('/me', patch).then(now => { queryClient.setQueryData(ME.queryKey, now); return true }, (err: ApiError) => { if (err.code === 'cancelled') void queryClient.invalidateQueries({ queryKey: ['me'] }); else putBack('me')(err); return false })
 }
@@ -49,7 +46,6 @@ export function ProfileSettings() {
         {!me.alone && <Group id="calls" title="Calls"><MyNumbers /></Group>}
         <Times me={me} />
       </>}
-      <Hearing me={me} />
       {signsIn(me) && <SigningIn me={me} />}
       <MyWorkspaces />
     </div>
@@ -119,35 +115,6 @@ function Times({ me }: { me: MeNow }) {
         </div>
         {off.length > 0 && <ul className="divide-y rounded-lg border sm:max-w-xl">{off.map(d => <OtherDay key={d.from} value={d} onChange={next => void save({ daysOff: off.map(x => (x === d ? next : x)) })} onRemove={() => void save({ daysOff: off.filter(x => x !== d) })} />)}</ul>}
         {MyBookingPage && <MyBookingPage />}
-      </div>
-    </Group>
-  )
-}
-
-const NEWS: { value: NoticeKind; label: string }[] = [
-  { value: 'given', label: 'Things given to me' }, { value: 'mention', label: 'Mentions' }, { value: 'meeting', label: 'Meetings' }, { value: 'summary', label: 'Daily summary' },
-  { value: 'message', label: 'Messages and calls' }, { value: 'task', label: 'Tasks due' }, { value: 'question', label: 'Questions' }, { value: 'trouble', label: 'Something stopped working' },
-]
-const ALONE = NEWS.filter(n => !['given', 'mention', 'summary'].includes(n.value))
-type Way = 'crm' | 'email' | 'text' | 'computer'
-const wants = (notices: Notices, kind: NoticeKind, way: Way) => way === 'computer' ? onComputer(notices, kind) : notices[kind]?.[way] ?? (way === 'crm' || (way === 'email' && MAILED.includes(kind)))
-/** One list, because nearly everybody only wants to choose what comes by email. */
-function Hearing({ me }: { me: MeNow }) {
-  const changed = NEWS.some(n => !wants(me.notices, n.value, 'crm') || wants(me.notices, n.value, 'text')), [more, setMore] = useState(changed)
-  const { allowed, ask } = useAllowed(), [tried, setTried] = useState(false), news = me.alone ? ALONE : NEWS
-  const field = (way: Way, label: string, hint?: ReactNode) => (
-    <Field label={label} hint={hint}>{id => <MultiSelect id={id} options={news} value={news.filter(n => wants(me.notices, n.value, way)).map(n => n.value)} placeholder="Nothing" onChange={list => void save({ notices: { ...me.notices, ...Object.fromEntries(news.map(n => [n.value, { ...me.notices[n.value], [way]: list.includes(n.value) }])) } })} />}</Field>
-  )
-  const tryIt = () => { if (showAlert('This is how it looks', { body: 'A click brings you to what it is about.' })) setTried(true); else toast.error('This browser cannot show alerts') }
-  return (
-    <Group id="notices" title="Notices" description="Everything also stands under the bell.">
-      <div className="cols-72 gap-4">
-        {allowed === 'granted' ? field('computer', 'Show on my computer', <>While you are in another window{macApp ? ', also when this one is closed' : '. The CRM has to stay open in a tab'}. {tried && `Nothing came? Allow ${macApp ? 'Homou' : 'your browser'} in the notification settings of your computer. `}<button type="button" className="text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline" onClick={tryIt}>Show one now</button></>)
-          : <Field label="Show on my computer" hint={allowed === 'default' ? 'Messages, calls and reminders, while you are in another window.' : undefined}>{() => (allowed === 'default' ? <Button variant="outline" size="sm" onClick={ask}>Turn on</Button> : <p className="text-[13px] text-pretty text-muted-foreground">{allowed === 'denied' ? BLOCKED : 'This browser cannot show alerts.'}</p>)}</Field>}
-        {!me.alone && <>
-          {field('email', 'Email me about')}
-          {more ? <>{me.phone && field('text', 'Text me about', `To ${phoneText(me.phone)}. Twilio charges for each text.`)}{field('crm', 'Under the bell')}</> : <div className="self-end"><Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setMore(true)}>More options</Button></div>}
-        </>}
       </div>
     </Group>
   )

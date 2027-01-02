@@ -14,7 +14,8 @@ export type Input =
   | 'select' | 'tag' | 'tags' | 'pipeline' | 'stage' | 'calendar' | 'workflow' | 'agent' | 'custom_value' | 'smart_list' | 'step' | 'phone_numbers'
   | 'duration' | 'days' | 'fields' | 'date_field' | 'field_values' | 'extract_fields' | 'key_values' | 'schedule' | 'conditions' | 'files' | 'wordings' | 'call_results' | 'model' | 'accounts' | 'form' | 'form_end' | 'form_score'
   /** Only with a team. `give`: a Give. `who`: a Who. `person`: a Who that means one. `send_as`: a SendAs. `people`: a list of teammates by id. */
-  | 'give' | 'who' | 'person' | 'send_as' | 'people'
+  | 'give' | 'who' | 'person' | 'send_as' | 'people' | 'notify_to'
+type When = { key: string; is: unknown[] | 'some' }
 export type ConfigField = {
   key: string
   label: string
@@ -29,7 +30,7 @@ export type ConfigField = {
   /** Of files, only pictures, because a text cannot carry anything else. */
   pictures?: boolean
   /** Only show and check this field when another field has one of these values. `undefined` is one that was never set. */
-  when?: { key: string; is: unknown[] | 'some' }
+  when?: When | When[]
 }
 /** What the richer inputs store. `tags` and `fields` are lists of ids or paths, `phone_numbers` is a list of your numbers (none is the default one, several take turns), `days` is a DayKey list, `date_field` is a path. */
 export type FieldValue = { field: string; value: string } // 'field_values'. A blank value clears the field.
@@ -124,6 +125,7 @@ const CONTEXT = [
   c('includeKnowledge', 'Give it your business knowledge', 'toggle', { default: true }),
 ]
 
+const IN_APP: When = { key: 'type', is: ['notification', undefined] }, BY_EMAIL: When = { key: 'type', is: ['email'] }, BY_SMS: When = { key: 'type', is: ['sms'] }, CUSTOM: When = { key: 'custom', is: [true] }
 export const STEPS: StepDef[] = [
   { type: 'send_sms', label: 'Send text', description: 'Text the contact', group: 'Messages', icon: 'message-square', needs: ['contact'], outbound: true, config: [c('body', 'Message', 'longtext', { merge: true, required: true }), c('fileIds', 'Pictures', 'files', { pictures: true }), c('about', 'What it is', 'select', { default: 'info', options: o(['info', 'Reminder or answer'], ['offer', 'Offer']), help: 'An offer only goes to people who agreed to marketing, anything else to people who agreed to information' }), c('fromNumbers', 'Send from', 'phone_numbers'), c('approve', 'Ask me before sending', 'toggle', { default: false })], outputs: [{ key: 'body', label: 'Text that was sent' }] },
   { type: 'send_email', label: 'Send email', description: 'Email the contact, new or in the same thread', group: 'Messages', icon: 'mail', needs: ['contact'], outbound: true, config: [
@@ -131,7 +133,13 @@ export const STEPS: StepDef[] = [
     c('subject', 'Subject', 'text', { merge: true, required: true, when: { key: 'thread', is: ['new', undefined] } }), c('html', 'Email', 'html', { merge: true, required: true }), c('others', 'Other wordings', 'wordings', { merge: true, help: 'Each person gets one of them, and the numbers say which does best' }),
     c('cc', 'Cc', 'text', { merge: true }), c('fileIds', 'Attachments', 'files'), c('approve', 'Ask me before sending', 'toggle', { default: false }),
   ], outputs: [{ key: 'subject', label: 'Subject that was sent' }] },
-  { type: 'notify_me', label: 'Notify me', description: 'Send yourself an alert in the CRM', group: 'Messages', icon: 'bell', config: [c('title', 'Title', 'text', { merge: true, required: true }), c('body', 'Details', 'longtext', { merge: true })] },
+  { type: 'notify_me', label: 'Internal notification', description: 'Tell yourself or your team in the app, by email or by SMS', group: 'Messages', icon: 'bell', config: [
+    c('type', 'Type of notification', 'select', { default: 'notification', options: o(['notification', 'Notification'], ['email', 'Email'], ['sms', 'SMS']) }),
+    c('to', 'To', 'notify_to', { when: { key: 'type', is: ['email', 'sms'] } }), c('address', 'Email address', 'text', { required: true, placeholder: 'name@example.com', when: [BY_EMAIL, CUSTOM] }), c('phone', 'Phone number', 'text', { required: true, placeholder: '(415) 555-0123', when: [BY_SMS, CUSTOM] }),
+    c('subject', 'Subject', 'text', { merge: true, required: true, when: BY_EMAIL }), c('html', 'Message', 'html', { merge: true, required: true, when: BY_EMAIL }), c('cc', 'Cc', 'text', { placeholder: 'name@example.com', when: BY_EMAIL }), c('bcc', 'Bcc', 'text', { placeholder: 'name@example.com', when: BY_EMAIL }),
+    c('message', 'Message', 'longtext', { merge: true, required: true, when: BY_SMS }), c('fileIds', 'Attachments', 'files', { when: BY_EMAIL }), c('fileIds', 'Pictures', 'files', { pictures: true, when: BY_SMS }),
+    c('title', 'Title', 'text', { merge: true, required: true, when: IN_APP }), c('body', 'Message', 'longtext', { merge: true, when: IN_APP }), c('page', 'Redirect page', 'select', { default: 'contact', options: o(['contact', 'Contact'], ['conversation', 'Conversation'], ['opportunity', 'Opportunity']), help: 'What opens when somebody clicks it', when: IN_APP }),
+  ] },
   { type: 'add_comment', label: 'Internal comment', description: 'Add a private comment to the conversation', group: 'Messages', icon: 'message-square-lock', needs: ['contact'], config: [c('body', 'Comment', 'longtext', { merge: true, required: true })] },
   { type: 'update_conversation', label: 'Update conversation', description: 'Close, open, star or mark as read', group: 'Messages', icon: 'inbox', needs: ['contact'], config: [c('action', 'Do this', 'select', { required: true, default: 'close', options: o(['close', 'Close it'], ['open', 'Open it'], ['read', 'Mark as read'], ['unread', 'Mark as unread'], ['star', 'Star it'], ['unstar', 'Remove the star']) })] },
 
@@ -200,7 +208,7 @@ export const TEAM_STEPS: StepDef[] = [
 const FOR = c('for', 'For', 'person'), ASK_WHOM = c('askWho', 'Ask whom', 'person', { when: { key: 'approve', is: [true] } }), WHOSE = c('whose', 'With any of these teammates', 'people', { help: 'Leave empty for any teammate' }), BY = c('by', 'Changed by', 'people', { help: 'Leave empty for anybody' })
 /** What a trigger or a step can say besides, once there is a team. Left out, a person is the assigned one, and of "Notify" whoever made the automation, as before there was a team. */
 export const TEAM_FIELDS: Record<string, ConfigField[]> = {
-  send_sms: [c('sendAs', 'From', 'send_as'), ASK_WHOM], send_email: [ASK_WHOM], notify_me: [c('to', 'Who', 'who', { default: { kind: 'assigned' } satisfies Who }), c('mail', 'Also by email', 'toggle', { default: true })],
+  send_sms: [c('sendAs', 'From', 'send_as'), ASK_WHOM], send_email: [ASK_WHOM], notify_me: [c('to', 'To', 'notify_to', { default: { kind: 'assigned' } satisfies Who }), c('followers', 'Also tell followers of the contact', 'toggle'), c('mail', 'Also by email', 'toggle', { default: true, when: IN_APP })],
   add_comment: [c('names', 'Name with @', 'who', { help: 'They hear of it, if they see the contact' })], create_task: [FOR], create_opportunity: [FOR], split: [c('turns', 'Even turns instead of chance', 'toggle')],
   task_completed: [c('by', 'Done by', 'people', { help: 'Leave empty for anybody' }), c('whose', 'Whose task', 'people', { help: 'Leave empty for any teammate' })],
   appointment_booked: [WHOSE, { ...BY, label: 'Booked by' }], appointment_status: [WHOSE, BY], appointment_moved: [WHOSE, { ...BY, label: 'Moved by' }],
@@ -212,7 +220,7 @@ export const teamSteps = (team: boolean) => (team ? TEAM_STEPS : TEAM_STEPS.filt
 /** The settings of a trigger or a step, as they are shown. Whom something is for comes first. */
 export function fieldsOf(def: Pick<StepDef, 'type' | 'config'>, team: boolean): ConfigField[] {
   if (!team) return WHOSE_IT_IS.includes(def.type) ? [...def.config.filter(f => f.input !== 'people'), ...(TEAM_FIELDS[def.type] ?? [])] : def.config
-  const more = TEAM_FIELDS[def.type] ?? [], own = def.config.map(f => (TEAM_LABELS[f.key] ? { ...f, label: TEAM_LABELS[f.key] } : def.type === 'goal' && f.key === 'event' ? { ...f, options: [...f.options!, { value: 'answered', label: 'A teammate answers' }] } : f))
+  const extra = TEAM_FIELDS[def.type] ?? [], instead = (f: ConfigField) => extra.find(x => x.key === f.key), more = extra.filter(x => !def.config.some(f => f.key === x.key)), own = def.config.map(f => instead(f) ?? (TEAM_LABELS[f.key] ? { ...f, label: TEAM_LABELS[f.key] } : def.type === 'goal' && f.key === 'event' ? { ...f, options: [...f.options!, { value: 'answered', label: 'A teammate answers' }] } : f))
   return [...more.filter(f => f.input === 'who'), ...own, ...more.filter(f => f.input !== 'who')]
 }
 /** "Wait for reply", the other way round. */
@@ -365,7 +373,7 @@ export function emailFields(graph: WorkflowGraph, stepId: string): FieldDef[] {
 }
 
 /** Said another way once it is about teammates. */
-export const teamTitle = (s: WorkflowStep) => (s.type === 'notify_me' && s.config.to ? 'Notify' : s.type === 'wait_reply' && s.config.from === 'teammate' ? 'Wait for a teammate' : null)
+export const teamTitle = (s: WorkflowStep) => (s.type === 'wait_reply' && s.config.from === 'teammate' ? 'Wait for a teammate' : null)
 const TASKS: Record<string, string> = { call: 'Call task', sms: 'Text task', email: 'Email task' }
 const DID: Record<string, string> = { opened: 'open', clicked: 'click a link in', answered: 'reply to', sent: 'get' }
 /** "Did they open Email 1?", when that is all an If / else asks. */
@@ -400,7 +408,8 @@ export type Fix = { label: string; settings?: SettingsPatch; step?: { id: string
  */
 export type Problem = { message: string; stepId?: string; triggerId?: string; tab?: 'steps' | 'people' | 'settings' | 'mailboxes'; at?: 'tracking' | 'business'; need?: UseKey | NeedKey; link?: string; fix?: Fix }
 const blank = (v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && 'conditions' in v! && !(v as ConditionGroup).conditions.length) || (typeof v === 'object' && 'amount' in v! && !(Number((v as Duration).amount) > 0)) || (typeof v === 'object' && 'kind' in v! && noOne(v as Give))
-export const visible = (f: ConfigField, config: Record<string, any>) => !f.when || (f.when.is === 'some' ? !blank(config[f.when.key]) : f.when.is.includes(config[f.when.key]))
+export const conditionsOf = (f: ConfigField) => [f.when ?? []].flat()
+export const visible = (f: ConfigField, config: Record<string, any>) => conditionsOf(f).every(w => (w.is === 'some' ? !blank(config[w.key]) : w.is.includes(config[w.key])))
 /** Pictures count: some emails are only one. */
 const noText = (html: string) => !/<img/i.test(html) && !html.replace(/<[^>]*>|&nbsp;/g, '').trim()
 /** A condition without a value fits everyone or nobody, depending on its operator. Never what was meant. */

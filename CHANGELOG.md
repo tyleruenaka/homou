@@ -2,6 +2,14 @@
 
 ## Next
 
+**Notifications**
+- **A screen of their own:** Settings, Notifications. For each kind you choose whether it comes in the app, as a push notification, by email or by SMS. Missed calls, filled-in forms and meetings that are about to start are kinds of their own now, and go by what you chose for messages and meetings until you choose something else.
+- **Push notifications on your phone,** also while the CRM is closed. With the CRM online, open it on your phone, add it to your home screen, and turn them on there. They stop when you sign out on that phone.
+- **Email and SMS when you work alone.** Before, only teams got them. Both are off until you choose them. Email goes out from your main mailbox, SMS from your Twilio number.
+- **A daily summary** of your tasks and meetings when you work alone too, once you choose it.
+- **The step "Notify me" is called "Internal notification" now** and works like the one in GoHighLevel: choose Notification, Email or SMS, whom it goes to, and write it yourself. An email has a subject, Cc, Bcc and attachments, an SMS can have pictures, and both take your templates. It can go to an address or a number outside your team too. For a notification you choose what opens with a click: the contact, the conversation or the opportunity. In a team, followers of the contact can hear of it as well. "Send me a test" sends you one. What you have already goes on as it is.
+- When more than three people wrote within a few minutes, the notification about all of them comes by email as well. Before, it only stood under the bell.
+
 **Ask AI**
 - **Projects and segments:** Ask AI makes, renames, archives and deletes them, and puts contacts, companies and opportunities into one when you say its name. Before, it could not look them up, so it said that it cannot set a project.
 - **Many at once:** "set the project to Marketing for all of them" works, and so does any other field of many contacts, companies or opportunities. Past 25 it asks you first. Automations do not start because of it.

@@ -15,6 +15,7 @@ import { todayIn } from '../services/metrics.ts'
 import { letGo } from '../workflows/boxes.ts'
 import { changesOf, checkWorkflow } from '../workflows/check.ts'
 import { previewStep, testStep } from '../workflows/email.ts'
+import { testNotification } from '../workflows/notify.ts'
 import { retry } from '../workflows/engine.ts'
 import { addPeople, listActivity, listPeople, personsOf, removePeople, updatePeople } from '../workflows/people.ts'
 import { nudge } from '../workflows/sender.ts'
@@ -85,5 +86,6 @@ r.post('/:id/mailboxes/:mailboxId/let-go', c => c.json({ people: letGo(c.req.par
 
 r.post('/:id/preview', async c => c.json(previewStep(c.req.param('id'), await body(c, email))))
 r.post('/:id/test-email', async c => c.json(await testStep(c.req.param('id'), await body(c, email.extend({ to: z.string().max(320) })))))
+r.post('/:id/test-notification', async c => c.json(await testNotification(c.req.param('id'), await body(c, z.object({ stepId: id, contactId: id.optional() })))))
 r.post('/:id/test', async c => { const { contactId, stepId } = await body(c, z.object({ contactId: z.string(), stepId: z.string().optional() })); return c.json(await testWorkflow(c.req.param('id'), contactId, stepId)) })
 r.get('/:id/runs', c => c.json(listRuns(c.req.param('id'), c.req.query('status') as WorkflowRun['status'] | undefined, c.req.query('stepId'))))

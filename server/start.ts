@@ -21,6 +21,7 @@ import { finishLeaving } from './services/leave.ts'
 import { keepInStep } from './services/logins.ts'
 import { sendNotices } from './services/notices.ts'
 import { releaseMoves, tellMoves } from './services/opportunities.ts'
+import { startPush } from './services/push.ts'
 import { remind } from './services/reminders.ts'
 import { inStep, lastSync, share, startSync } from './services/sync.ts'
 import { emptyWhenDue } from './services/trash.ts'
@@ -45,6 +46,7 @@ export function startWork() {
   tellAppointments()
   every(15_000, 'reminders', () => remind(), { quiet: true })
   every(60_000, 'news for teammates', () => sendNotices(), { quiet: true })
+  startPush()
   every(60_000, 'whoever left the team', finishLeaving)
   void every(60_000, 'logins of other workspaces', keepInStep, { everywhere: true })()
   if (!WORKSPACE) every(60_000, 'Supabase of all workspaces', () => share(), { everywhere: true })

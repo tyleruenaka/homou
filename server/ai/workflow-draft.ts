@@ -3,7 +3,7 @@ import { appointmentFields, companyFields, contactFields, formFields, messageFie
 import { settingsPatchInput } from '../../shared/inputs.ts'
 import { isModelChoice, type ModelChoice } from '../../shared/models.ts'
 import type { Condition, ConditionGroup, SettingsPatch, WorkflowBranch, WorkflowGraph, WorkflowStep, WorkflowTrigger } from '../../shared/types.ts'
-import { branchId, byResult, eachStep, emailFields, emailSteps, fieldsOf, findProblems, newStep, newTrigger, STEPS, stepDef, teamSteps, teamTriggers, threadOf, TRIGGERS, triggerDef, waitForTeammate, wordingsOf, type ConfigField, type KeyValue } from '../../shared/workflows.ts'
+import { branchId, byResult, conditionsOf, eachStep, emailFields, emailSteps, fieldsOf, findProblems, newStep, newTrigger, STEPS, TEAM_FIELDS, stepDef, teamSteps, teamTriggers, threadOf, TRIGGERS, triggerDef, waitForTeammate, wordingsOf, type ConfigField, type KeyValue } from '../../shared/workflows.ts'
 import { agents, db } from '../db/index.ts'
 import { AppError } from '../lib/errors.ts'
 import { formatPhone } from '../lib/phone.ts'
@@ -41,11 +41,12 @@ type Account = ReturnType<typeof account>
 const SHAPES: Partial<Record<ConfigField['input'], string>> = {
   duration: '{"amount": 2, "unit": "minutes|hours|days|weeks"}', tags: '["tag name"]', stage: 'stage id', pipeline: 'pipeline id', calendar: 'calendar id', workflow: 'automation id', agent: 'agent id', phone_numbers: '["phone number id"], only when the owner names one', smart_list: 'list id', step: 'step id',
   people: '["teammate id"]', person: '{"kind": "assigned"} for whoever has the contact, or {"kind": "members", "ids": ["teammate id"]}', who: '{"kind": "assigned|deal|host|followers|admins|everyone"} or {"kind": "members", "ids": ["teammate id"]}. "deal" is whoever has the opportunity, "host" whoever has the appointment',
+  notify_to: '{"kind": "assigned|deal|host|followers|admins|everyone"} or {"kind": "members", "ids": ["teammate id"]}. Leave it out when the owner works alone',
   give: '{"kind": "member", "id": "teammate id"} or {"kind": "shared", "people": "everyone" or [{"id": "teammate id", "share": 1}], "skipAway": true} or {"kind": "nobody"} or {"kind": "field", "path": "call.answered_by"} for whoever took the call. Shares are 1 each, or percent that add up to 100', send_as: '{"kind": "usual"} or {"kind": "assigned", "otherwise": "usual|skip"} or {"kind": "member", "id": "teammate id", "otherwise": "usual|skip"}',
   html: 'simple HTML, <p> and <a> only', toggle: 'true|false', number: 'number', time: '"HH:MM"', days: '["mon","tue"]', schedule: '{"every": "hour|day|week|month", "time": "HH:MM", "day": "mon", "dayOfMonth": 1, "weekdaysOnly": false}', conditions: 'a filter group',
   fields: '["contact.city"]', date_field: '"contact.date_of_birth"', field_values: '[{"field": "contact.city", "value": "..."}]', extract_fields: '[{"key": "budget", "label": "Budget", "hint": "...", "kind": "text|number|date|checkbox", "saveTo": "contact.<key> (optional)"}]', key_values: '[{"key": "...", "value": "..."}]', custom_value: 'custom value key', files: 'leave out, only the owner can attach files', wordings: '[{"subject": "...", "html": "..."}], only when a test of several wordings is asked for', call_results: '["call result id"]', form: 'form id', form_end: 'id of one of its results', form_score: 'number, only for a quiz', accounts: '["account name"], only when the owner names a site where they are signed in',
 }
-const configText = (fields: ConfigField[]) => fields.map(f => `${f.key}${f.required ? ' (required)' : ''}: ${f.options ? f.options.map(o => o.value).join('|') : SHAPES[f.input] ?? 'text'}${f.merge ? ', merge tags allowed' : ''}${f.default !== undefined ? `, default ${JSON.stringify(f.default)}` : ''}${f.when ? `, only when ${f.when.key} is ${f.when.is === 'some' ? 'not empty' : f.when.is.filter(Boolean).join(' or ')}` : ''}${f.help ? `. ${f.help}` : ''}`).join('; ')
+const configText = (fields: ConfigField[]) => fields.map(f => `${f.key}${f.required ? ' (required)' : ''}: ${f.options ? f.options.map(o => o.value).join('|') : SHAPES[f.input] ?? 'text'}${f.merge ? ', merge tags allowed' : ''}${f.default !== undefined ? `, default ${JSON.stringify(f.default)}` : ''}${conditionsOf(f).map((w, i) => `${i ? ' and' : ', only when'} ${w.key} is ${w.is === 'some' ? 'not empty' : w.is.filter(Boolean).join(' or ')}`).join('')}${f.help ? `. ${f.help}` : ''}`).join('; ')
 /** Only a team hears of what is for one. */
 const catalog = (team: boolean) => `TRIGGERS
 ${[...TRIGGERS.filter(t => !t.hidden), ...teamTriggers(team)].map(t => `- ${t.type}: ${t.description}.${fieldsOf(t, team).length ? ` Config: { ${configText(fieldsOf(t, team))} }` : ''}`).join('\n')}
@@ -98,7 +99,7 @@ function accountText(a: Account) {
 // ---- Turning the answer into a graph that runs ----
 
 const same = (a: unknown, b: string) => String(a).trim().toLowerCase() === b.toLowerCase()
-const TEAM_INPUTS: ConfigField['input'][] = ['give', 'who', 'person', 'send_as', 'people']
+const TEAM_INPUTS: ConfigField['input'][] = ['give', 'who', 'person', 'send_as', 'people', 'notify_to']
 const EMAIL_FIELD = /^emails\.(\w+)\.(opened|clicked|answered|sent)$/
 /** Checks everything Claude wrote against the catalog and the account. Names become ids, and whatever does not exist is dropped and listed. `before` is what it was asked to change. */
 function build(raw: any, a: Account, before?: WorkflowGraph) {
@@ -131,7 +132,7 @@ function build(raw: any, a: Account, before?: WorkflowGraph) {
       share.delete(undefined)
       return kind === 'nobody' ? { kind } : kind === 'shared' && (v.people === 'everyone' || share.size) ? { kind, people: v.people === 'everyone' ? 'everyone' : [...share].map(([id, share]) => ({ id, share })), skipAway: v.skipAway !== false } : undefined
     }
-    return kind === 'members' ? { kind, ids: input === 'person' ? ids(v.ids).slice(0, 1) : ids(v.ids) } : ['assigned', 'deal', 'host', ...(input === 'who' ? ['followers', 'admins', 'everyone'] : [])].includes(kind) ? { kind } : undefined
+    return kind === 'members' ? { kind, ids: input === 'person' ? ids(v.ids).slice(0, 1) : ids(v.ids) } : ['assigned', 'deal', 'host', ...(input === 'person' ? [] : ['followers', 'admins', 'everyone'])].includes(kind) ? { kind } : undefined
   }
   function filters(group: any): ConditionGroup | undefined {
     const conditions = (Array.isArray(group?.conditions) ? group.conditions : []).flatMap((c: Condition): Condition[] => {
@@ -185,7 +186,7 @@ function build(raw: any, a: Account, before?: WorkflowGraph) {
         // What is not in the catalog, such as the id of the first wording, is not Claude's to change. An email from before there were threads keeps going out the way it did.
         for (const [k, v] of Object.entries(was.config)) if (!fields.some(f => f.key === k)) step.config[k] = v
         // The same for whom it is for: what nobody asked to change stays, also when that was never set.
-        for (const { key } of fields) if (s.config?.[key] == null && !def.config.some(f => f.key === key)) { if (key in was.config) step.config[key] = was.config[key]; else delete step.config[key] }
+        for (const { key } of fields) if (s.config?.[key] == null && TEAM_FIELDS[def.type]?.some(f => f.key === key)) { if (key in was.config) step.config[key] = was.config[key]; else delete step.config[key] }
         if (def.type === 'send_email' && !was.config.thread && !s.config?.thread) delete step.config.thread
       }
       if (def.type === 'send_email') {

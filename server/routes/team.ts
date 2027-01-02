@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { deleteCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { addPeopleInput, giveInput, intoWorkspaceInput, leavingInput, meInput, personInput, teamSettingsInput } from '../../shared/inputs.ts'
+import { addPeopleInput, giveInput, intoWorkspaceInput, leavingInput, meInput, personInput, pushInput, teamSettingsInput } from '../../shared/inputs.ts'
 import { isSecure } from '../lib/address.ts'
 import { LOOKING_AS, visitorOf } from '../lib/door.ts'
 import { AppError } from '../lib/errors.ts'
@@ -10,6 +10,7 @@ import { note, teamLog } from '../services/audit.ts'
 import { bringMemberBack, has, leave } from '../services/leave.ts'
 import * as logins from '../services/logins.ts'
 import { alone, isAdmin, lite, savePerson, team } from '../services/members.ts'
+import { addPhone, pushView, removePhone, tryPush } from '../services/push.ts'
 import * as people from '../services/team.ts'
 import { fromOf } from './in.ts'
 
@@ -42,6 +43,10 @@ meRoutes.get('/workspaces', async c => { const v = visitorOf(c); return c.json(a
 meRoutes.get('/devices', async c => c.json(await logins.devices(visitorOf(c))))
 /** `others`: everywhere but here. */
 meRoutes.delete('/devices/:id', async c => { await logins.endDevice(visitorOf(c), c.req.param('id')); return c.json(ok) })
+meRoutes.get('/push', async c => c.json(await pushView(visitorOf(c))))
+meRoutes.post('/push', async c => { await addPhone(visitorOf(c), await body(c, pushInput)); return c.json(ok) })
+meRoutes.post('/push/test', async c => { await tryPush(visitorOf(c)); return c.json(ok) })
+meRoutes.delete('/push/:id', c => { removePhone(visitorOf(c), c.req.param('id')); return c.json(ok) })
 
 export const teamRoutes = new Hono()
 teamRoutes.get('/', c => { const all = alone() ? [] : team(); return c.json(isAdmin(visitorOf(c).as ?? visitorOf(c).person) ? all.map(people.viewOf) : all.map(lite)) })

@@ -2,7 +2,7 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { and, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
-import { FIRST_ID, MAILED, RIGHTS, type Eyes, type Give, type MemberLite, type NewContacts, type NoticeKind, type Right, type Share, type Shares, type Who } from '../../shared/team.ts'
+import { FIRST_ID, RIGHTS, type Eyes, type Give, type MemberLite, type NewContacts, type NoticeKind, type NoticeWay, type Right, type Share, type Shares, wantsNotice, type Who } from '../../shared/team.ts'
 import type { ConditionGroup } from '../../shared/types.ts'
 import { withMe } from '../../shared/conditions.ts'
 import { dayOffOn } from '../../shared/slots.ts'
@@ -161,7 +161,7 @@ export function whoseOnly(column: SQLiteColumn, who: string | undefined): SQL | 
   return who === 'none' ? isNull(column) : who === 'both' ? or(mine, isNull(column)) : who === 'me' ? mine : eq(column, who)
 }
 /** Whether they want to hear of this in this way. */
-export const wants = (p: Person, kind: NoticeKind, way: 'crm' | 'email' | 'text') => p.notices[kind]?.[way] ?? (way === 'crm' || (way === 'email' && MAILED.includes(kind)))
+export const wants = (p: Person, kind: NoticeKind, way: NoticeWay) => wantsNotice(p.notices, kind, way, alone())
 
 // ---- Changing somebody ----
 

@@ -33,7 +33,7 @@ describe('alone', () => {
     put('contacts', { id: 'c', first_name: 'Maya', last_name: 'Chen' }); put('calendars', { id: 'cal', name: 'Demo', slug: 'solo', availability: {} })
     put('tasks', { id: 't', title: 'Call Maya', due_at: NOW + MIN }); put('appointments', { id: 'a', calendar_id: 'cal', contact_id: 'c', title: 'Demo', start_at: NOW + 11 * MIN, end_at: NOW + HOUR })
     remind(NOW); remind(NOW + MIN)
-    expect(db.select().from(notifications).all().map(n => [n.title.replace(/ at .*/, ''), n.memberId, n.kind, n.mail])).toEqual([['Due now: Call Maya', null, 'task', null], ['Demo starts', null, 'meeting', null]])
+    expect(db.select().from(notifications).all().map(n => [n.title.replace(/ at .*/, ''), n.memberId, n.kind, n.mail])).toEqual([['Due now: Call Maya', null, 'task', null], ['Demo starts', null, 'soon', null]])
     await sendNotices(NOW + 2 * MIN)
     expect(db.select().from(notifications).all()).toHaveLength(2)
     expect(catalogInfo().some(s => s.key === 'team')).toBe(false)

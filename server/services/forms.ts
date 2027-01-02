@@ -274,7 +274,7 @@ function take(row: Row, e: FormEvent, at: number, files: Map<string, Buffer>) {
   const link = `/forms/${row.id}?tab=answers&answer=${e.id}`
   if (settings.notify) {
     const who = contact?.name ?? (first('name', 'contact.name') || 'Somebody'), body = [graded, ...said.filter(a => !fields.some(f => f.label === a.label && f.type in SAVES)).sort((a, b) => Number(b.long) - Number(a.long)).slice(0, 3).map(a => `${a.label.replace(/[:?]+$/, '')}: ${a.value.replace(/\s+/g, ' ').slice(0, 160)}`)].filter(Boolean).reduce<string>((all, part) => (all ? `${all}${/[.!?]$/.test(all) ? ' ' : '. '}${part}` : String(part)), '')
-    notify(`${who} filled in "${row.name}"`, { body, link, who, group: 'forms', kind: 'message', about: contact?.id ?? e.id, to: contact?.assignedId ? [contact.assignedId] : { kind: 'everyone' } })
+    notify(`${who} filled in "${row.name}"`, { body, link, who, group: 'forms', kind: 'form', about: contact?.id ?? e.id, to: contact?.assignedId ? [contact.assignedId] : { kind: 'everyone' } })
   }
   if (mailsAnswers(settings.email)) mailAnswer(e.id, link)
   changed('form-answers', 'forms')

@@ -32,7 +32,7 @@ import { useBuilder } from './context'
 import { useAgents, useConditionFields, useForms, useSmartLists, useWorkflows } from './data'
 import { DAY_NAMES, DAYS, stepTitle } from './describe'
 import { find } from './graph'
-import { GiveInput, TextFrom, WhoInput } from './team-inputs'
+import { NotifyTo, GiveInput, TextFrom, WhoInput } from './team-inputs'
 
 type Config = Record<string, any>
 type Where = { triggerId?: string; stepId?: string }
@@ -114,6 +114,7 @@ function Control({ field: f, config, set, at, id }: InputProps & { id: string })
     case 'conditions': return <Conditions value={value} onChange={type} at={at} />
     case 'give': return <GiveInput id={id} value={value} onChange={type} stepId={at.stepId} />
     case 'who': case 'person': return <WhoInput id={id} value={value} onChange={type} one={f.input === 'person'} none={f.key === 'names'} stepId={at.stepId} />
+    case 'notify_to': return <NotifyTo id={id} config={config} set={set} stepId={at.stepId} />
     case 'send_as': return <TextFrom id={id} value={value} numbers={config.fromNumbers} onChange={set} />
     case 'people': return <PeopleSelect value={value ?? []} onChange={ids => pick(ids.length ? ids : undefined)} everyone={false} placeholder="Any teammate" aria-label={f.label} />
     default: return f.merge ? <MergeField id={id} multiline={false} value={value ?? ''} onChange={type} placeholder={f.placeholder} extra={earlier} /> : <Input id={id} type={f.input === 'url' ? 'url' : 'text'} value={value ?? ''} placeholder={f.placeholder} onChange={e => type(e.target.value)} />

@@ -104,7 +104,7 @@ function Inside({ me, p, settings, onClose, ...makes }: Makes & { me: Me; p: Mem
       <div className="flex items-center gap-3 p-4 pb-3"><PersonAvatar id={p.id} className="size-11 text-base" /><div className="min-w-0 flex-1">{edit ? <><label htmlFor="teammate" className="sr-only">Name</label><FieldInput id="teammate" kind="text" value={p.name} onChange={v => { if (v?.trim()) save({ name: v.trim() }) }} className={cn(BARE, '-mx-2 text-[15px] font-semibold md:text-[15px]')} /></> : <><p className="truncate text-[15px] font-semibold">{p.name}</p><p className="truncate text-[13px] text-muted-foreground tabular-nums">{[p.title, p.email, p.phone && phoneText(p.phone)].filter(Boolean).join(' · ')}</p></>}</div></div>
       <Joined p={p} first={first} show={change && !self && p.id !== FIRST_ID} {...makes} />
       {here && !self && <Away p={p} first={first} save={save} />}
-      {self && <p className="px-4 pb-3 text-[13px] text-muted-foreground">Your signature, picture and notices are under <Link to="/settings/profile" className="text-foreground underline underline-offset-4">My profile</Link>.</p>}
+      {self && <p className="px-4 pb-3 text-[13px] text-muted-foreground">Your signature and picture are under <Link to="/settings/profile" className="text-foreground underline underline-offset-4">My profile</Link>.</p>}
       {edit && <div className="space-y-0.5 px-4 pb-4">
         <Own label="Title" value={p.title} onSave={title => save({ title })} />
         {p.id === FIRST_ID && !self ? <Row label="Email" note={`Only ${first} changes it.`}><Said>{p.email ?? 'None'}</Said></Row> : <Own label="Email" kind="email" value={p.email} note={p.joinedAt ? `${first} signs in with it.` : undefined} onSave={email => save({ email })} />}

@@ -1,10 +1,12 @@
-import { Bell } from 'lucide-react'
+import { Bell, Settings } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { shortWhen } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { BLOCKED, useAllowed, useNews } from './alerts'
+import { onPhone } from './push'
 
 export function NotificationsMenu({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
@@ -23,7 +25,10 @@ export function NotificationsMenu({ className }: { className?: string }) {
       <PopoverContent align="start" className="w-[min(22rem,calc(100vw-1rem))] p-0" collisionPadding={8}>
         <div className="flex h-10 items-center border-b pr-1.5 pl-3">
           <h2 className="font-medium">Notifications</h2>
-          {unread > 0 && <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={() => markRead()}>Mark all read</Button>}
+          <div className="ml-auto flex items-center">
+            {unread > 0 && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => markRead()}>Mark all read</Button>}
+            <Button variant="ghost" size="icon-xs" aria-label="Notification settings" title="Notification settings" className="text-muted-foreground" asChild><Link to="/settings/notifications" onClick={() => setOpen(false)}><Settings /></Link></Button>
+          </div>
         </div>
         {!rows.length ? <p className="px-6 py-8 text-center text-[13px] text-pretty text-muted-foreground">{error ? error.message : 'Nothing yet. New messages, missed calls and things that need your OK show up here.'}</p> : (
           <ul className="max-h-[min(26rem,60vh)] overflow-y-auto p-1">
@@ -42,7 +47,7 @@ export function NotificationsMenu({ className }: { className?: string }) {
         )}
         {allowed === 'default' && (
           <div className="flex items-center gap-3 border-t py-2 pr-2 pl-3 text-[13px] text-muted-foreground">
-            <p className="flex-1 text-pretty">Also show them on your computer while you are in another window.</p>
+            <p className="flex-1 text-pretty">{onPhone() ? 'Also show them on this phone while the CRM is closed.' : 'Also show them on your computer while you are in another window.'}</p>
             <Button variant="outline" size="sm" onClick={ask}>Turn on</Button>
           </div>
         )}

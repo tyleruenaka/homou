@@ -52,7 +52,7 @@ describe('My profile of somebody alone', () => {
   it('is in the menu, with what is about them and nothing of a team', async () => {
     expect(sectionsFor(person())[0]).toMatchObject({ key: 'profile', description: 'Your name and signature, and your own email and calendar.' })
     await show(createElement(ProfileSettings))
-    for (const said of ['Add a picture', 'Name', 'Signature', 'My email and calendar', 'Show on my computer']) expect(text()).toContain(said)
+    for (const said of ['Add a picture', 'Name', 'Signature', 'My email and calendar']) expect(text()).toContain(said)
     for (const said of ['Title', 'Working hours', 'Email me about', 'Signing in', 'teammates', 'Nobody else']) expect(text()).not.toContain(said)
   })
   it('has their picture, and their initials where it is gone', async () => {

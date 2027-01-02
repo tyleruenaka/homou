@@ -277,6 +277,8 @@ Read on 2026-12-25. The CRM runs there in one [Sandbox](https://vercel.com/docs/
 - A box with `type="email"` or `type="url"` does not say where the cursor is. The opening needs to know, so its boxes are plain text with an `inputMode`.
 - `EventSource` does not say why it was refused. `queries.ts` asks `/api/health` after that, and the answer says when it is only the free day at Cloudflare.
 - Chrome on Android allows notifications and then throws when one is made (`alerts.ts`).
+- On an iPhone push only exists in an app on the home screen, from iOS 16.4 on. In Safari itself `PushManager` is missing. Asking for permission has to come right after a tap ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)).
+- Every push has to show a notification at once, or Safari takes the permission away. The pass that signs a push may be at most a day old and must not be made anew more than once an hour, and a message has 4 KB ([Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)).
 - A browser holds on to something on the page while the rest grows. The empty part at the end of a long list has `overflow-anchor: none`, or a jump into it runs on to the very end.
 
 ## SQLite
